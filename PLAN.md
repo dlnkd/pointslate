@@ -50,7 +50,16 @@ A task is ticked off only once its Evidence field in the Build Checklist is fill
 
 - **Not PointKeys.** PointKeys uses uinput and the KWin input method. Pinrow uses the consent portal, so it needs no udev rule. It has its own app ID, data and releases, and must leave PointKeys and the KWin virtual keyboard setting alone (part of P01's acceptance).
 - **Hardware limits.** The host has a TV with a mouse, a US layout and scale 1. Touch, German-layout and 150–200% scale tests need other equipment; mark touch unverified until then. The fedora-vboard and kubuntu-vboard VMs can serve as the second setup (Kubuntu target).
-- **Publishing.** Publish as dlnkd (`git@dlnkd.com`) and build releases with `--remap-path-prefix`. Check that the "Pinrow" name is free before anything goes public. Use a private working app ID until then.
+- **Publishing.** Publish as dlnkd (`git@dlnkd.com`) and build releases with `--remap-path-prefix`. The name was screened on 2026-12-18 (below). Check it again at P28.
+- **Name screening (2026-12-18): no conflict found.** This was a screening, not a legal clearance. Redo it at P28.
+  - **USPTO:** no "PINROW" or "PIN ROW" marks, live or dead. Live marks one letter away are PINLOW (drinks), INROW (APC air conditioners) and PINDOW (food). In classes 9 and 42, the nearest are PINDROP (call-fraud software), PINDOT, PENROE and PINORO (a Chinese brand of keyboards and mice).
+  - **Registries:** nothing called pinrow on crates.io, AUR, PyPI, npm, Flathub, Debian or the KDE Store.
+  - **Web:** no product or company named Pinrow. The nearest are Pinro, a London software agency, and PINROSE, a beauty brand.
+  - **GitHub:** a user account named `pinrow` exists (one RHCSA study repo). Two repos use "pin row" in an unrelated sense.
+  - **Domains:** pinrow.com is registered (since 2012) and parked for sale at Squadhelp. The .app, .dev, .io, .org and .net domains are unregistered. None is needed; the page is dlnkd.com/pinrow/.
+  - **Downside:** "pin row" is a common term, both for electronics pin headers and for pinning rows in data-grid libraries, so web searches will be noisy.
+  - **Not checked:** EUIPO and WIPO (their search pages only render with JavaScript) and the app stores beyond a web search.
+  - **App ID:** something like `com.dlnkd.Pinrow`, under the owned domain.
 - **Website.** The website plan is in `~/claude/dlnkd-site/PLAN.md`. A website or payment delay never holds up a tested release.
 
 ## First session (2 hours)
