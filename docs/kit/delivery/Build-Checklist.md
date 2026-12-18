@@ -8,11 +8,11 @@ Weeks 1 and 2 cover 20 hours. Run one button on a real Plasma desktop.
 
 ### P01 · Set up a separate project
 
-- [ ] Create the Cargo workspace, pin the toolchain and lockfile, and add a build check. Record the host versions and a baseline. Use a private working ID until naming review.
+- [x] Create the Cargo workspace, pin the toolchain and lockfile, and add a build check. Record the host versions and a baseline. Use a private working ID until naming review.
 - **Estimate**  3 hours
 - **Dependencies**  None
 - **Acceptance**  Fresh checkout builds. PointKeys files and KWin keyboard selection are unchanged.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P01.md](../../evidence/P01.md), commit `7bf676f`
 
 ### P02 · Draw one live tile
 

@@ -2,7 +2,9 @@
 
 PointSlate (called Pinrow, its working name, in the kit) is a standalone floating shortcut panel for KDE Plasma 6 on Wayland. Tap a tile and the focused app gets a shortcut such as Reopen tab, with no loss of keyboard focus. It's free, with one Flatpak and no accounts. Imported 2026-12-18 from Pinrow-Planning-Kit-v2. The full kit is in [docs/kit/](docs/kit/README.md).
 
-Status: unbuilt. Next task is **P01**.
+Status: P01 is done ([evidence](docs/evidence/P01.md)). Next task is **P02**.
+
+Run `./check.sh` before every commit, and `./check.sh --fresh` to build a clean checkout in a container. `tools/record-env.sh` prints the details each test record needs, and `tools/pointkeys-baseline.sh` shows whether PointKeys or KWin's keyboard setting changed.
 
 ## Key documents
 
@@ -12,7 +14,7 @@ Status: unbuilt. Next task is **P01**.
 - [Build checklist](docs/kit/delivery/Build-Checklist.md), with one file per task in [docs/kit/delivery/issues/](docs/kit/delivery/issues/)
 - [Release tests T01–T22](docs/kit/delivery/Release-Tests.md). Copy this file for each release candidate.
 - [Pilot worksheet](docs/kit/delivery/Research-Worksheet.md)
-- Data contract: [panel.schema.json](docs/kit/spec/panel.schema.json), 12 [examples](docs/kit/spec/examples/), [expected.json](docs/kit/spec/expected.json) and [check_examples.py](docs/kit/spec/check_examples.py). The expected output is `17/17 checks passed`; this hasn't been run yet.
+- Data contract: [panel.schema.json](docs/kit/spec/panel.schema.json), 12 [examples](docs/kit/spec/examples/), [expected.json](docs/kit/spec/expected.json) and [check_examples.py](docs/kit/spec/check_examples.py). It gives `17/17 checks passed` (run 2026-12-18; needs Python's `jsonschema`).
 
 ## Shape
 
@@ -22,6 +24,7 @@ Status: unbuilt. Next task is **P01**.
   - `pointslate-platform`: ashpd RemoteDesktop portal (keyboard only), EIS via reis, xkbcommon, MPRIS via zbus
   - `pointslate-store`: strict serde reader, atomic revisions
   - `pointslate-app`: single instance
+- Only `pointslate-core` and `pointslate-app` exist so far. The other parts start inside the app and become crates when their interfaces settle, as the engineering notes suggest.
 - Supporting folders: `tools/receiver` (a test target, never shipped), `tests/contracts` and `packaging`.
 - Version 1 scope:
   - Panel: one 3×2 grid with 1–6 tiles, four corners, three sizes and a collapse handle.
@@ -56,7 +59,7 @@ A task is ticked off only once its Evidence field in the Build Checklist is fill
   - **Registries and GitHub:** nothing on crates.io, AUR or Flathub, and no GitHub repo with the name. A web search found no product or company.
   - **Domain:** pointslate.com is registered (since 2010) and shows only a "The Point Slate · Stay tuned!" placeholder. It isn't needed; the page is dlnkd.com/pointslate/.
   - **Not checked:** EUIPO and WIPO.
-  - **App ID:** something like `com.dlnkd.PointSlate`, under the owned domain.
+  - **App ID:** `com.dlnkd.PointSlate`, under the owned domain.
   - **Why not Pinrow:** it also screened clean, but "pin row" is a common term (electronics pin headers, data-grid row pinning), so searches are noisy. PointSlate also pairs with PointKeys.
   - **Other candidates:** PointPad and TapRow were also clear. TapKeys, CouchPad, SideKeys, ChordPad, TapTiles, HotTiles, Armrest and ReachKeys were taken or too close to existing tools.
 - **Website.** The website plan is in `~/claude/dlnkd-site/PLAN.md`. A website or payment delay never holds up a tested release.
