@@ -35,13 +35,16 @@ def axis(v, n): return max(0, min(32767, round(v * 32767 / (n - 1))))
 def move(x, y): send({"type": "abs", "data": {"axis": "x", "value": axis(x, W)}}, {"type": "abs", "data": {"axis": "y", "value": axis(y, H)}})
 def button(down, which="left"): send({"type": "btn", "data": {"button": which, "down": down}})
 def click(x, y, hold=0.05, which="left"):
-    move(x, y); time.sleep(0.05); button(True, which); time.sleep(hold); button(False, which); time.sleep(0.05)
+    # QEMU's position and buttons are separate devices. The first one sleeps after two seconds, and then its first event
+    # arrives late, even after the button's. So wake it first.
+    move(x + 1, y); time.sleep(0.08); move(x, y); time.sleep(0.05); button(True, which); time.sleep(hold); button(False, which); time.sleep(0.05)
 def key(*codes):
     for c in codes: send({"type": "key", "data": {"key": {"type": "qcode", "data": c}, "down": True}})
     for c in reversed(codes): send({"type": "key", "data": {"key": {"type": "qcode", "data": c}, "down": False}})
     time.sleep(0.03)
 def text(s):
-    for ch in s: key({" ": "spc", "\n": "ret"}.get(ch, ch))
+    names = {" ": ["spc"], "\n": ["ret"], ".": ["dot"], "/": ["slash"], "-": ["minus"], ":": ["shift", "semicolon"]}
+    for ch in s: key(*names.get(ch, [ch]))
 def finger(kind, slot, x=None, y=None):
     ev = []
     if kind in ("begin", "end", "cancel"):
@@ -78,6 +81,16 @@ def box():
     im=Image.open(shot(f"{OUT}/box.png")).convert("RGB"); px=im.load()
     pts=[(x,y) for x in range(600,1280,2) for y in range(300,752,2) if px[x,y]==(0x18,0x26,0x3b)]
     return (min(p[0] for p in pts),min(p[1] for p in pts),max(p[0] for p in pts)+2,max(p[1] for p in pts)+2)
+
+def plug():
+    """Adds a virtual touchscreen to the VM. It goes away when the VM shuts down."""
+    try: qmp("device_add",{"driver":"virtio-multitouch-pci","id":"pstouch","bus":os.environ.get("PS_VM_BUS","pci.10")})
+    except RuntimeError as e:
+        if "Duplicate" not in str(e): raise
+    time.sleep(2.5); print("touch device:", sh("grep -i -A0 'multitouch\\|Touch' /proc/bus/input/devices | head -2"))
+def tap(p,hold=.05,slot=0):
+    """Like click(), with a finger."""
+    finger("begin",slot,*p); time.sleep(hold); finger("end",slot); time.sleep(.05)
 
 res = []
 def ok(name, got, want):

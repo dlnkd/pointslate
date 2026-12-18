@@ -36,7 +36,7 @@ Weeks 1 and 2 cover 20 hours. Run one button on a real Plasma desktop.
 - **Estimate**  4 hours
 - **Dependencies**  P03
 - **Acceptance**  Log the count, focus, cancels and permission friction. Stop if the native test fails.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P04.md](../../evidence/P04.md), commit `12ca8b6`. The tests passed. Waiting for the user's decision.
 
 ## 2. Harden input
 

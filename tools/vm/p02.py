@@ -62,13 +62,6 @@ def resized():
         move(*s["grip"]); time.sleep(.2); click(*s["grip"]); time.sleep(.4); h=box(); hc=((h[0]+h[2])//2,(h[1]+h[3])//2)
         click(*hc); time.sleep(.5); button(True); time.sleep(.05); button(False); time.sleep(.4); b=box(); n+= b==s["box"]
     ok("5 times: handle clicked twice without moving, panel stays open", n, 5)
-def plug():
-    try: qmp("device_add",{"driver":"virtio-multitouch-pci","id":"pstouch","bus":os.environ.get("PS_VM_BUS","pci.10")})
-    except RuntimeError as e:
-        if "Duplicate" not in str(e): raise
-    time.sleep(2.5); print("touch device:", sh("grep -i -A0 'multitouch\\|Touch' /proc/bus/input/devices | head -2"))
-def tap(p,hold=.05,slot=0):
-    finger("begin",slot,*p); time.sleep(hold); finger("end",slot); time.sleep(.05)
 def touch():
     plug(); s=ready(); T=s["tile"]; base=recv(); l,t,r,b=s["box"]; out=(l-150,t-100)
     lost=lambda: (recv()["losses"]-base["losses"], recv()["caret_off"]-base["caret_off"])
