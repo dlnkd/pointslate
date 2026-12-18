@@ -16,11 +16,11 @@ Weeks 1 and 2 cover 20 hours. Run one button on a real Plasma desktop.
 
 ### P02 · Draw one live tile
 
-- [ ] Use one GTK layer surface with no keyboard focus. Add a collapse grip and a normal editor window that suspends output. Start with an event counter.
+- [x] Use one GTK layer surface with no keyboard focus. Add a collapse grip and a normal editor window that suspends output. Start with an event counter.
 - **Estimate**  5 hours
 - **Dependencies**  P01
 - **Acceptance**  Mouse and touch increment once each. A text caret in the test app stays active.
-- **Evidence**  [docs/evidence/P02.md](../../evidence/P02.md), commit `be1d84c`. Waiting for a try with a real mouse.
+- **Evidence**  [docs/evidence/P02.md](../../evidence/P02.md), commit `be1d84c`. Touch is verified only with a simulated touchscreen.
 
 ### P03 · Prove a consented shortcut
 
