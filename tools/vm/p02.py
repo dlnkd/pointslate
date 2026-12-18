@@ -86,7 +86,7 @@ def touch():
     for name,path in [("drags off the panel",(T,out)),("drags out and back",(T,out,T)),("drags onto the status button and back",(T,s["status"],T)),("touches from the edge onto the tile",((l+5,(t+b)//2),T))]:
         for _ in range(5): drag(*path)
         ok("touch: 5 "+name, taps()-n, 0)
-    T2=(T[0]+60,T[1])
+    T2=(T[0]+45,T[1])
     for order in ((0,1),(1,0)):
         for _ in range(5):
             finger("begin",0,*T); time.sleep(.05); finger("begin",1,*T2); time.sleep(.05)

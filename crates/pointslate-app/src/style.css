@@ -7,9 +7,14 @@ window.panel { background: none; }
 .slate button:hover { background: #3e5370; }
 .slate button:active { background: #26364b; }
 .slate.handle { padding: 6px; }
-.tile { min-width: 130px; min-height: 92px; border-radius: 10px; background: #cdc3ff; color: #142334; outline: 3px solid transparent; outline-offset: -3px; }
-.tile.off { background: #8f8ab0; }
-.tile.pressed { background: #b3a6f5; outline-color: #ffffff; }
-.tile .name { font-size: 18px; font-weight: bold; }
-.tile .detail { font-family: monospace; font-size: 14px; }
+.tile { min-width: 130px; min-height: 92px; border-radius: 10px; color: #142334; outline: 3px solid transparent; outline-offset: -3px; }
+.tile.sky { background: #b3d9fe; }
+.tile.lilac { background: #cdc3ff; }
+.tile.sky.off { background: #7d98b2; }
+.tile.lilac.off { background: #8f8ab0; }
+.tile.pressed { outline-color: #ffffff; }
+.tile.sky.pressed { background: #93c5f5; }
+.tile.lilac.pressed { background: #b3a6f5; }
+.tile .name { font-size: 17px; font-weight: bold; }
+.tile .detail { font-family: monospace; font-size: 13px; }
 .note { min-height: 38px; font-size: 13px; color: #dbe2ea; }

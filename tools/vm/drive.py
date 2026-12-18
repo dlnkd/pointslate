@@ -100,8 +100,8 @@ def where():
     """Where the panel's parts are on the screen. Stops if something covers the tile."""
     l, t, r, b = box()
     tile = Image.open(f"{OUT}/box.png").convert("RGB").getpixel((l + 20, t + 130))
-    assert tile in ((0x8f, 0x8a, 0xb0), (0xcd, 0xc3, 0xff)), f"something covers the panel: {tile}"
-    return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), "tile": ((l+r)//2, t+110)}
+    assert tile in ((0x7d, 0x98, 0xb2), (0xb3, 0xd9, 0xfe)), f"something covers the panel: {tile}"
+    return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), "tile": (l+78, t+112), "reopen": (r-78, t+112)}
 def request(answer):
     """Asks for access from the panel, and answers Plasma's dialog: allow, deny or close."""
     s = where(); click(*s["status"]); time.sleep(1.2); shot(f"{OUT}/setup.png")

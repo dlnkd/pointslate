@@ -17,9 +17,19 @@ use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 
 /// Space between the panel and the corner of the screen.
 const MARGIN: i32 = 16;
-const TILE: Tile = Tile(0);
-/// What the tile sends: in a browser, this selects the address bar.
-const CHORD: Chord = Chord { shift: false, letter: 'l' };
+
+struct Action {
+    name: &'static str,
+    chord: Chord,
+    /// The tile's style class.
+    color: &'static str,
+}
+
+/// The panel's tiles, from the left. Both are shortcuts that browsers have.
+const ACTIONS: [Action; 2] = [
+    Action { name: "Address", chord: Chord { shift: false, letter: 'l' }, color: "sky" },
+    Action { name: "Reopen tab", chord: Chord { shift: true, letter: 't' }, color: "lilac" },
+];
 
 pub fn load_style() {
     let css = gtk::CssProvider::new();
@@ -34,7 +44,8 @@ struct Ui {
     body: gtk::Box,
     slate: gtk::Box,
     status: gtk::Button,
-    tile: gtk::Box,
+    row: gtk::Box,
+    tiles: [gtk::Box; ACTIONS.len()],
     note: gtk::Label,
     setup: RefCell<Option<Setup>>,
     editor: RefCell<Option<gtk::ApplicationWindow>>,
@@ -92,6 +103,28 @@ fn panel_button(label: &str, name: &str) -> gtk::Button {
     button
 }
 
+/// What a tile does. Every tile on the panel comes from [`ACTIONS`].
+fn action(tile: Tile) -> &'static Action {
+    &ACTIONS[usize::from(tile.0)]
+}
+
+impl Action {
+    fn tile(&self) -> gtk::Box {
+        let name = gtk::Label::builder().label(self.name).css_classes(["name"]).build();
+        let keys = gtk::Label::builder().label(self.chord.to_string()).css_classes(["detail"]).build();
+        let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        words.set_valign(gtk::Align::Center);
+        words.set_vexpand(true);
+        words.append(&name);
+        words.append(&keys);
+        let tile = gtk::Box::builder().accessible_role(gtk::AccessibleRole::Button).css_classes(["tile", self.color]).build();
+        words.set_hexpand(true);
+        tile.append(&words);
+        tile.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", self.name, self.chord))]);
+        tile
+    }
+}
+
 /// An ordinary window, with its buttons at the bottom right.
 fn dialog(app: &gtk::Application, title: &str, parts: &[&gtk::Widget], buttons: &[&gtk::Button]) -> gtk::ApplicationWindow {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -139,24 +172,19 @@ impl Ui {
         controls.append(&edit);
         header.append(&controls);
 
-        let name = gtk::Label::builder().label("Address").css_classes(["name"]).build();
-        let keys = gtk::Label::builder().label(CHORD.to_string()).css_classes(["detail"]).build();
-        let tile = gtk::Box::builder().orientation(gtk::Orientation::Vertical).accessible_role(gtk::AccessibleRole::Button).build();
-        tile.add_css_class("tile");
-        let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        words.set_valign(gtk::Align::Center);
-        words.set_vexpand(true);
-        words.append(&name);
-        words.append(&keys);
-        tile.append(&words);
-        tile.update_property(&[gtk::accessible::Property::Label(&format!("Address, {CHORD}"))]);
+        let row = gtk::Box::builder().spacing(6).homogeneous(true).build();
+        let tiles = ACTIONS.map(|action| {
+            let tile = action.tile();
+            row.append(&tile);
+            tile
+        });
         // Two lines, always, so that the panel keeps its size.
         let note = gtk::Label::builder().css_classes(["note"]).wrap(true).lines(2).max_width_chars(1).valign(gtk::Align::Center).build();
 
         let slate = gtk::Box::new(gtk::Orientation::Vertical, 6);
         slate.add_css_class("slate");
         slate.append(&header);
-        slate.append(&tile);
+        slate.append(&row);
         slate.append(&note);
         window.set_child(Some(&slate));
 
@@ -166,7 +194,8 @@ impl Ui {
             body: controls,
             slate,
             status,
-            tile,
+            row,
+            tiles,
             note,
             setup: RefCell::default(),
             editor: RefCell::default(),
@@ -267,8 +296,8 @@ impl Ui {
         let (left, top) = self.window.surface_transform();
         let mut widget = self.window.pick(x - left, y - top, gtk::PickFlags::DEFAULT);
         while let Some(found) = widget {
-            if found == self.tile {
-                return Some(TILE);
+            if let Some(slot) = self.tiles.iter().position(|tile| found == *tile) {
+                return Some(Tile(slot as u8));
             }
             widget = found.parent();
         }
@@ -295,11 +324,12 @@ impl Ui {
                 glib::spawn_future_local(self.clone().request_access());
                 return;
             }
-            Effect::Explain(_) => format!("This would send {CHORD}. Nothing was sent."),
-            Effect::Activate(_) => {
+            Effect::Explain(tile) => format!("This would send {}. Nothing was sent.", action(tile).chord),
+            Effect::Activate(tile) => {
+                let chord = action(tile).chord;
                 let keyboard = self.keyboard.borrow().clone();
-                match keyboard.map_or(Outcome::Unavailable("There is no keyboard access"), |keyboard| keyboard.send(CHORD)) {
-                    Outcome::Sent => format!("Sent {CHORD}."),
+                match keyboard.map_or(Outcome::Unavailable("There is no keyboard access"), |keyboard| keyboard.send(chord)) {
+                    Outcome::Sent => format!("Sent {chord}."),
                     Outcome::Unavailable(why) => format!("{why}. Nothing was sent."),
                     Outcome::Uncertain => {
                         self.panel_lost();
@@ -405,7 +435,7 @@ impl Ui {
         let panel = self.panel.borrow();
         let (mode, collapsed) = (panel.mode(), panel.collapsed());
         self.body.set_visible(!collapsed);
-        self.tile.set_visible(!collapsed);
+        self.row.set_visible(!collapsed);
         self.note.set_visible(!collapsed);
         if collapsed {
             self.slate.add_css_class("handle")
@@ -426,15 +456,18 @@ impl Ui {
         self.status.update_property(&[gtk::accessible::Property::Label(name)]);
 
         let note = match mode {
-            Mode::Preview => "Try the button. Nothing is sent to other apps.",
+            Mode::Preview => "Try the buttons. Nothing is sent to other apps.",
             Mode::Requesting => "Your desktop is asking you about keyboard access.",
             Mode::Paused => "Click the window you want to control, then Arm.",
             Mode::Ready => "Goes to the window you clicked last.",
             Mode::Editing => "Paused while the editor is open.",
         };
         self.note.set_label(self.result.borrow().as_deref().unwrap_or(note));
-        for (class, wanted) in [("off", !matches!(mode, Mode::Ready | Mode::Preview)), ("pressed", panel.pressed() == Some(TILE))] {
-            if wanted { self.tile.add_css_class(class) } else { self.tile.remove_css_class(class) }
+        let off = !matches!(mode, Mode::Ready | Mode::Preview);
+        for (slot, tile) in self.tiles.iter().enumerate() {
+            for (class, wanted) in [("off", off), ("pressed", panel.pressed() == Some(Tile(slot as u8)))] {
+                if wanted { tile.add_css_class(class) } else { tile.remove_css_class(class) }
+            }
         }
     }
 

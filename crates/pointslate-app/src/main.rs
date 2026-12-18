@@ -1,4 +1,4 @@
-//! PointSlate: a floating panel of shortcuts for KDE Plasma. So far it has one tile, which sends Ctrl+L.
+//! PointSlate: a floating panel of shortcuts for KDE Plasma. So far it has two fixed tiles.
 
 mod chord;
 mod input;
