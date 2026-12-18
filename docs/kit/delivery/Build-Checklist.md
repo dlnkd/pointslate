@@ -32,11 +32,11 @@ Weeks 1 and 2 cover 20 hours. Run one button on a real Plasma desktop.
 
 ### P04 · Run the first decision test
 
-- [ ] Add a fixed Reopen tab example with Ctrl+Shift+T. Run T01 to T04 on the lead setup. Compare with a physical keyboard. Show a captioned recording of the result.
+- [x] Add a fixed Reopen tab example with Ctrl+Shift+T. Run T01 to T04 on the lead setup. Compare with a physical keyboard. Show a captioned recording of the result.
 - **Estimate**  4 hours
 - **Dependencies**  P03
 - **Acceptance**  Log the count, focus, cancels and permission friction. Stop if the native test fails.
-- **Evidence**  [docs/evidence/P04.md](../../evidence/P04.md), commit `12ca8b6`. The tests passed. Waiting for the user's decision.
+- **Evidence**  [docs/evidence/P04.md](../../evidence/P04.md), commit `12ca8b6`. Decision: continue, with mouse support only until a real touchscreen is tested.
 
 ## 2. Harden input
 
