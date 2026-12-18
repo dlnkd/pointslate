@@ -1,0 +1,6 @@
+# rustup follows this file, and downloads this version if it is missing. A distribution's own Rust ignores it, so
+# check.sh compares the versions.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

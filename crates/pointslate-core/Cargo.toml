@@ -1,0 +1,11 @@
+[package]
+name = "pointslate-core"
+description = "PointSlate's data model and rules, without any display or desktop code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

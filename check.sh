@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The build check: run it before every commit. Add --fresh to build a clean checkout of the last commit in a container
+# with the pinned Rust instead, which shows that nothing depends on this machine.
+set -euo pipefail
+cd "$(dirname "$0")"
+# Where rustup is installed, use it for every step: it follows the pin, and fetches that version if it is missing.
+export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+want=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+
+if [[ ${1:-} == --fresh ]]; then
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  git clone --quiet --no-local . "$dir/src"
+  echo "Fresh checkout of $(git -C "$dir/src" log -1 --format='%h %s')"
+  exec_in=(podman run --rm --security-opt label=disable -v "$dir/src:/src" -w /src "docker.io/library/rust:$want-slim")
+  "${exec_in[@]}" sh -c 'rustup component add clippy rustfmt >/dev/null 2>&1; ./check.sh'
+  exit
+fi
+
+have=$(rustc --version | awk '{print $2}')
+if [[ $have != "$want" ]]; then
+  echo "Rust $have is installed, but this project is pinned to $want (rust-toolchain.toml)." >&2
+  echo "Run ./check.sh --fresh to use the pinned version, or update the pin and check again." >&2
+  exit 1
+fi
+cargo fmt --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked --quiet --tests
+cargo build --workspace --release --locked
+echo "All checks passed with Rust $have."

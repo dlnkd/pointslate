@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+# The only version this is built and tested with. Keep it equal to rust-toolchain.toml.
+rust-version = "1.100"
+authors = ["dlnkd"]
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
