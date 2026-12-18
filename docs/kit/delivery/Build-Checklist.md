@@ -1,0 +1,291 @@
+# Pinrow build checklist
+
+One person, eight two-week iterations at ten hours per week. Reserve two additional weeks for fixes, distribution delays or a repeated test. Estimates include testing and documentation. Mark tasks complete only after attaching the listed evidence. Tasks are sequenced for one contributor. Dependencies describe technical prerequisites. Each release gate still applies.
+
+## 1. Prove the tap
+
+Weeks 1 and 2 cover 20 hours. Run one button on a real Plasma desktop.
+
+### P01 · Set up a separate project
+
+- [ ] Create the Cargo workspace, pin the toolchain and lockfile, and add a build check. Record the host versions and a baseline. Use a private working ID until naming review.
+- **Estimate**  3 hours
+- **Dependencies**  None
+- **Acceptance**  Fresh checkout builds. PointKeys files and KWin keyboard selection are unchanged.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P02 · Draw one live tile
+
+- [ ] Use one GTK layer surface with no keyboard focus. Add a collapse grip and a normal editor window that suspends output. Start with an event counter.
+- **Estimate**  5 hours
+- **Dependencies**  P01
+- **Acceptance**  Mouse and touch increment once each. A text caret in the test app stays active.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P03 · Prove a consented shortcut
+
+- [ ] Use the keyboard-only RemoteDesktop portal and EIS. Deliver one Ctrl+L chord to a disposable target. Try a minimal per-user Flatpak build on the lead system.
+- **Estimate**  8 hours
+- **Dependencies**  P02
+- **Acceptance**  Allow, deny, revoke and restart have recorded results. No screen sharing, device rule or root access. Save a clip.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P04 · Run the first decision test
+
+- [ ] Add a fixed Reopen tab example with Ctrl+Shift+T. Run T01 to T04 on the lead setup. Compare with a physical keyboard. Show a captioned recording of the result.
+- **Estimate**  4 hours
+- **Dependencies**  P03
+- **Acceptance**  Log the count, focus, cancels and permission friction. Stop if the native test fails.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+## 2. Harden input
+
+Weeks 3 and 4 cover 20 hours. Keep every chord balanced, including during interruptions.
+
+### P05 · Model activation states
+
+- [ ] Write a pure Rust reducer for press, release, cancel, pointer ownership, edit, lock and suspend. Reject stale events by generation.
+- **Estimate**  5 hours
+- **Dependencies**  P04
+- **Acceptance**  T05 and T06 pass with synthetic traces. A second touch or an out-of-bounds release sends nothing.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P06 · Map logical shortcuts
+
+- [ ] Map Ctrl, optional Shift and a letter or Tab using the EIS keymap. Track group changes. Disable ambiguous keys and conflicting modifier state.
+- **Estimate**  5 hours
+- **Dependencies**  P05
+- **Acceptance**  T07 passes on US and German layouts or unsupported combinations are visibly disabled.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P07 · Handle failures and rearming
+
+- [ ] Add a single in-flight action. Drop late work. Release only keys the app owns and stop on session loss. Cover cancellation and lock.
+- **Estimate**  6 hours
+- **Dependencies**  P06
+- **Acceptance**  T08 and T09 pass. No replay or silent retry on unlock, crash or reconnect.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P08 · Repeat on a second machine
+
+- [ ] Reproduce the first-use flow on the second target. Record portal, GTK, Plasma and Wayland versions. Publish an internal support matrix.
+- **Estimate**  4 hours
+- **Dependencies**  P07
+- **Acceptance**  One complete install-to-tap record per proposed platform. Document pass, fail or untested.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+## 3. Build the panel
+
+Weeks 5 and 6 cover 20 hours. A new user can run the preset, move it and recover it.
+
+### P09 · Define the panel model
+
+- [ ] Implement typed v1 data, structural and semantic checks. Load the two supplied valid fixtures and reject the ten invalid ones.
+- **Estimate**  4 hours
+- **Dependencies**  P04
+- **Acceptance**  Results match expected.json. Unknown fields and actions cannot reach an adapter.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P10 · Render the browser preset
+
+- [ ] Draw the 3 by 2 layout. Add active, pressed, blocked and unavailable states. Use text and icon cues.
+- **Estimate**  6 hours
+- **Dependencies**  P07, P09
+- **Acceptance**  Six default tiles match the contract. A missing permission explains how to recover.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P11 · Remember placement
+
+- [ ] Add four anchored corners, three sizes and a persistent collapse handle. Provide reposition and reset from the normal window.
+- **Estimate**  5 hours
+- **Dependencies**  P10
+- **Acceptance**  T10 passes after unplug, rotate, scaling change and restart. Controls remain reachable.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P12 · Guide first use
+
+- [ ] Implement device support check, plain-language permission rationale and a safe preview. Reopening the app reveals a lost panel. Prepare a tester build.
+- **Estimate**  5 hours
+- **Dependencies**  P08, P11
+- **Acceptance**  A tester can try preview without permission and can enable shortcuts later without rebuilding the panel.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+## 4. Make it editable
+
+Weeks 7 and 8 cover 20 hours. A tester can change the panel without triggering a command.
+
+### P13 · Edit one tile
+
+- [ ] Open a normal GTK window on a working copy. Support named presets, constrained chord choices, labels, 12 icons and six colors. Show the canonical action.
+- **Estimate**  6 hours
+- **Dependencies**  P12
+- **Acceptance**  Preview never dispatches. Cancel restores the original layout. T11 passes.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P14 · Arrange and resize
+
+- [ ] Implement drag to swap or move. Add a keyboard and touch alternative. Support wide tiles when the adjacent cell is clear.
+- **Estimate**  5 hours
+- **Dependencies**  P13
+- **Acceptance**  T12 passes. An invalid drop leaves the layout unchanged and explains the conflict.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P15 · Save and recover
+
+- [ ] Commit a validated new revision atomically. Keep a known-good backup, manage conflicts, support undo and test disk errors.
+- **Estimate**  5 hours
+- **Dependencies**  P14
+- **Acceptance**  T13 passes on truncated data, a failed write and a restart after commit.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P16 · Observe the first five users
+
+- [ ] Give five volunteers the written tasks. Collect timings and private feedback. Count successful installs separately from editor success.
+- **Estimate**  4 hours
+- **Dependencies**  P15
+- **Acceptance**  Record a denominator for each task, permission refusals and the highest-frequency issue. Decide whether to revise.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+## 5. Add media and sharing
+
+Weeks 9 and 10 cover 20 hours. A second person can inspect and use an exported panel.
+
+### P17 · Control a selected player
+
+- [ ] List MPRIS players and support Play/Pause, Next and Previous. Respect capabilities. Ask when multiple players are available.
+- **Estimate**  5 hours
+- **Dependencies**  P10
+- **Acceptance**  T14 passes. Disappearing or unavailable players never redirect to a different device or shortcut.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P18 · Import with a review screen
+
+- [ ] Use the file chooser. Read once within the cap, validate in memory and show resolved actions. Require confirmation and preserve the old profile.
+- **Estimate**  5 hours
+- **Dependencies**  P15
+- **Acceptance**  T15 and T16 pass. No live input occurs while importing or previewing a panel.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P19 · Export a portable copy
+
+- [ ] Export one validated panel with stable order, no session state and no machine paths. Include a clear user-initiated replace step.
+- **Estimate**  4 hours
+- **Dependencies**  P18
+- **Acceptance**  Both examples round-trip without changed button intent, even on another machine.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P20 · Fix the first-use failures
+
+- [ ] Resolve the top observed issue. Check large text, contrast, motion, labels and pointer-free editing. Seek one week of repeat-use feedback.
+- **Estimate**  6 hours
+- **Dependencies**  P16, P17, P19
+- **Acceptance**  T17 passes. Repeat the failed task with fresh testers and record results.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+## 6. Prepare one free release
+
+Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover their work.
+
+### P21 · Support multiple profiles
+
+- [ ] Enable create, rename, duplicate, switch and delete for everyone. Include Browser and Listening. Keep at least one profile. Validate imports as new profiles.
+- **Estimate**  5 hours
+- **Dependencies**  P20
+- **Acceptance**  At 12 profiles, explain the capacity limit and preserve all layouts. Switching while holding a tile cancels it. No account or supporter state exists.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P22 · Package a single free release
+
+- [ ] Build a per-user Flatpak on a clean runner. Use a stable app ID. Document runtime needs, install size and permissions.
+- **Estimate**  5 hours
+- **Dependencies**  P21
+- **Acceptance**  T18 passes. The same artifact contains all features and works offline after setup.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P23 · Prove updates and rollback
+
+- [ ] Back up a customized profile, update the package in place, compare settings and restore on a fresh profile. Document rollback.
+- **Estimate**  5 hours
+- **Dependencies**  P22
+- **Acceptance**  T19 passes. Preserve customized panels, reject unsupported files and offer safe recovery.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P24 · Prepare a test build
+
+- [ ] Write a short setup guide with supported versions, known issues, a consent note, issue form and third-party notices. Draft the project page.
+- **Estimate**  5 hours
+- **Dependencies**  P23
+- **Acceptance**  A new tester can find the build and complete every step without live help. Keep the test build clearly labeled.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+## 7. Run a release candidate
+
+Weeks 13 and 14 cover 20 hours. Test distribution, input integrity and recovery on the exact build.
+
+### P25 · Verify the native input matrix
+
+- [ ] Run T20 and T21 on every advertised setup, including one physical touchscreen. Capture action counts and timings from a harmless test app.
+- **Estimate**  6 hours
+- **Dependencies**  P24
+- **Acceptance**  Record per-machine results, exact builds and logs of failures. Remove untested claims.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P26 · Check the free download path
+
+- [ ] Test the project page in a private preview on desktop and mobile. Try with the optional support destination disabled and verify a direct release link.
+- **Estimate**  4 hours
+- **Dependencies**  P24
+- **Acceptance**  T22 passes. Users can get the complete build without a sign-in, contribution or payment prompt. No money is transferred during testing.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P27 · Triage and retest
+
+- [ ] Repair blockers first. Add regression cases for each. Rerun affected flows and reproduce failures on the packaged build.
+- **Estimate**  6 hours
+- **Dependencies**  P25, P26
+- **Acceptance**  No unresolved launch blockers. Escalate misses to the reserved weeks.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P28 · Freeze a candidate
+
+- [ ] Tag the tested revision. Verify signatures or checksums and publishable install, recovery and compatibility notes. Check name and licenses.
+- **Estimate**  4 hours
+- **Dependencies**  P27
+- **Acceptance**  Reinstall the exact artifact and compare its digest with release notes. Keep the previous build ready.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+## 8. Launch and measure
+
+Weeks 15 and 16 cover 20 hours. Ship only a passing candidate and collect useful feedback.
+
+### P29 · Produce a silent walkthrough
+
+- [ ] Record the browser use case, show the editor and display the tested platform and free download location. Provide captions, stills and alt text.
+- **Estimate**  5 hours
+- **Dependencies**  P28
+- **Acceptance**  A muted viewer sees the original problem and result within 15 seconds.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P30 · Prepare the project page
+
+- [ ] Use the website brief for the release page. Include compatibility, permissions, changes, recovery, downloads and issue reporting. Keep optional support separate.
+- **Estimate**  4 hours
+- **Dependencies**  P26, P29
+- **Acceptance**  A visitor can distinguish available and planned software. The download and issue links work without a funding link.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P31 · Make the release decision
+
+- [ ] Recheck the release criteria. If they pass, publish, verify the live download and share only in permitted communities.
+- **Estimate**  5 hours
+- **Dependencies**  P30
+- **Acceptance**  Record the release URL, exact package digest and first-run result, or record the reason for holding.
+- **Evidence**  _Link the test result, build, image or decision here._
+
+### P32 · Support and decide
+
+- [ ] Check issues after 48 hours and seven days. Schedule the day-30 review. Record repeat use, recurring issues and support minutes.
+- **Estimate**  6 hours
+- **Dependencies**  P31
+- **Acceptance**  Keep a written decision log. Pause affected downloads for critical failures. Tie the next feature to repeated evidence.
+- **Evidence**  _Link the test result, build, image or decision here._

@@ -1,0 +1,14 @@
+{
+  "valid-browser.json": "ok",
+  "valid-listening.json": "ok",
+  "reject-overlap.json": "overlap",
+  "reject-row-overflow.json": "row-overflow",
+  "reject-duplicate-id.json": "duplicate-id",
+  "reject-unknown-action.json": "schema",
+  "reject-extra-field.json": "schema",
+  "reject-modifier-only.json": "schema",
+  "reject-blank-label.json": "label",
+  "reject-future.json": "version",
+  "reject-mixed-direction-control.json": "schema",
+  "reject-long-label.json": "schema"
+}

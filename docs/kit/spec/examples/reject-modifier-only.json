@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "name": "Browser",
+  "grid": {
+    "columns": 3,
+    "rows": 2
+  },
+  "buttons": [
+    {
+      "id": "new",
+      "slot": 0,
+      "span": 1,
+      "label": "New tab",
+      "icon": "plus",
+      "color": "mint",
+      "action": {
+        "type": "chord",
+        "keys": [
+          "Ctrl",
+          "Shift"
+        ]
+      }
+    },
+    {
+      "id": "next",
+      "slot": 1,
+      "span": 1,
+      "label": "Next tab",
+      "icon": "next-tab",
+      "color": "sky",
+      "action": {
+        "type": "chord",
+        "keys": [
+          "Ctrl",
+          "Tab"
+        ]
+      }
+    },
+    {
+      "id": "restore",
+      "slot": 2,
+      "span": 1,
+      "label": "Reopen tab",
+      "icon": "restore",
+      "color": "lilac",
+      "action": {
+        "type": "chord",
+        "keys": [
+          "Ctrl",
+          "Shift",
+          "T"
+        ]
+      }
+    },
+    {
+      "id": "find",
+      "slot": 3,
+      "span": 1,
+      "label": "Find",
+      "icon": "search",
+      "color": "slate",
+      "action": {
+        "type": "chord",
+        "keys": [
+          "Ctrl",
+          "F"
+        ]
+      }
+    },
+    {
+      "id": "address",
+      "slot": 4,
+      "span": 1,
+      "label": "Address",
+      "icon": "globe",
+      "color": "slate",
+      "action": {
+        "type": "chord",
+        "keys": [
+          "Ctrl",
+          "L"
+        ]
+      }
+    },
+    {
+      "id": "toggle",
+      "slot": 5,
+      "span": 1,
+      "label": "Play / pause",
+      "icon": "play",
+      "color": "amber",
+      "action": {
+        "type": "media",
+        "command": "play_pause"
+      }
+    }
+  ]
+}
