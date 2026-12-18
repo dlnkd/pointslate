@@ -20,7 +20,7 @@ Weeks 1 and 2 cover 20 hours. Run one button on a real Plasma desktop.
 - **Estimate**  5 hours
 - **Dependencies**  P01
 - **Acceptance**  Mouse and touch increment once each. A text caret in the test app stays active.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P02.md](../../evidence/P02.md), commit `be1d84c`. Waiting for a try with a real mouse.
 
 ### P03 · Prove a consented shortcut
 

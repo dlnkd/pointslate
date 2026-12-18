@@ -2,9 +2,9 @@
 
 PointSlate (called Pinrow, its working name, in the kit) is a standalone floating shortcut panel for KDE Plasma 6 on Wayland. Tap a tile and the focused app gets a shortcut such as Reopen tab, with no loss of keyboard focus. It's free, with one Flatpak and no accounts. Imported 2026-12-18 from Pinrow-Planning-Kit-v2. The full kit is in [docs/kit/](docs/kit/README.md).
 
-Status: P01 is done ([evidence](docs/evidence/P01.md)). Next task is **P02**.
+Status: P01 is done ([evidence](docs/evidence/P01.md)). **P02** works in a VM ([evidence](docs/evidence/P02.md)) and is waiting for a try with a real mouse. Next task is **P03**.
 
-Run `./check.sh` before every commit, and `./check.sh --fresh` to build a clean checkout in a container. `tools/record-env.sh` prints the details each test record needs, and `tools/pointkeys-baseline.sh` shows whether PointKeys or KWin's keyboard setting changed.
+Run `./check.sh` before every commit, and `./check.sh --fresh` to build a clean checkout in a container. `tools/vm/p02.py` runs the P02 checks in a test VM; make sure that no other session is using that VM. `tools/record-env.sh` prints the details each test record needs, and `tools/pointkeys-baseline.sh` shows whether PointKeys or KWin's keyboard setting changed.
 
 ## Key documents
 

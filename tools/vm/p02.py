@@ -82,7 +82,7 @@ def plug():
         if "Duplicate" not in str(e): raise
     time.sleep(2.5); print("touch device:", sh("grep -i -A0 'multitouch\\|Touch' /proc/bus/input/devices | head -2"))
 def tap(p,hold=.05,slot=0):
-    touch("begin",slot,*p); time.sleep(hold); touch("end",slot); time.sleep(.05)
+    finger("begin",slot,*p); time.sleep(hold); finger("end",slot); time.sleep(.05)
 def touch():
     plug(); fresh(); s=spots(); T=s["tile"]; base=recv(); l,t,r,b=s["box"]; out=(l-150,t-100)
     lost=lambda: (recv()["losses"]-base["losses"], recv()["caret_off"]-base["caret_off"])
@@ -94,22 +94,22 @@ def touch():
     ok("25 letters typed right after the touches reached the receiver", recv()["keys"]-base["keys"], 25)
     ok("times the receiver lost (focus, caret)", lost(), (0,0)); n=taps()
     def drag(*path):
-        touch("begin",0,*path[0]); time.sleep(.05)
-        for p in path[1:]: touch("move",0,*p); time.sleep(.05)
-        touch("end",0); time.sleep(.1)
+        finger("begin",0,*path[0]); time.sleep(.05)
+        for p in path[1:]: finger("move",0,*p); time.sleep(.05)
+        finger("end",0); time.sleep(.1)
     for name,path in [("drags off the panel",(T,out)),("drags out and back",(T,out,T)),("drags onto the status button and back",(T,s["status"],T)),("touches from the edge onto the tile",((l+5,(t+b)//2),T))]:
         for _ in range(5): drag(*path)
         ok("touch: 5 "+name, taps()-n, 0)
     T2=(T[0]+60,T[1])
     for order in ((0,1),(1,0)):
         for _ in range(5):
-            touch("begin",0,*T); time.sleep(.05); touch("begin",1,*T2); time.sleep(.05)
-            for slot in order: touch("end",slot); time.sleep(.05)
+            finger("begin",0,*T); time.sleep(.05); finger("begin",1,*T2); time.sleep(.05)
+            for slot in order: finger("end",slot); time.sleep(.05)
     ok("5 + 5 two-finger touches on the tile", taps()-n, 0)
     for _ in range(5):
-        touch("begin",0,*T); time.sleep(.05); touch("begin",1,300,200); time.sleep(.05); touch("end",1); time.sleep(.05); touch("end",0); time.sleep(.05)
+        finger("begin",0,*T); time.sleep(.05); finger("begin",1,300,200); time.sleep(.05); finger("end",1); time.sleep(.05); finger("end",0); time.sleep(.05)
     time.sleep(.2); print("      second finger on another window, then release on the tile: counted", taps()-n, "of 5"); n=taps()
-    move(*s["status"]); time.sleep(.2); touch("begin",0,*T); time.sleep(.2); click(*s["status"]); time.sleep(.2); touch("end",0); time.sleep(.2); ok("finger down, paused with a mouse already on the panel, finger up", taps()-n, 0)
+    move(*s["status"]); time.sleep(.2); finger("begin",0,*T); time.sleep(.2); click(*s["status"]); time.sleep(.2); finger("end",0); time.sleep(.2); ok("finger down, paused with a mouse already on the panel, finger up", taps()-n, 0)
     click(*s["status"]); time.sleep(.2); tap(T); tap(T); time.sleep(.2); ok("two separate touches after all that", taps()-n, 2)
     ok("times the receiver lost (focus, caret), whole run", (recv()["losses"]-base["losses"], 0), (0,0)); shot(f"{OUT}/after-touch.png"); print("     ", panel_log()[1])
 

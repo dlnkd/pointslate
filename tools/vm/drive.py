@@ -39,7 +39,7 @@ def key(*codes):
     time.sleep(0.03)
 def text(s):
     for ch in s: key({" ": "spc", "\n": "ret"}.get(ch, ch))
-def touch(kind, slot, x=None, y=None):
+def finger(kind, slot, x=None, y=None):
     ev = []
     if kind in ("begin", "end", "cancel"):
         ev.append({"type": "mtt", "data": {"type": kind, "slot": slot, "tracking-id": slot + 1 if kind == "begin" else -1, "axis": "x", "value": 0}})
