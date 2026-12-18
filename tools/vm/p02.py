@@ -54,8 +54,8 @@ def editor():
     key("alt","f4"); time.sleep(.8); shot(f"{OUT}/closed.png")
     click(*T); time.sleep(.2); ok("after closing it, the panel is paused", taps(), 1)
     click(*s["status"]); time.sleep(.2); click(*T); time.sleep(.2); ok("and works again once armed", taps(), 2)
-    sh("$HOME/ps/pointslate"); ok("a second start leaves one copy running", sh("pgrep -x -c pointslate"), "1")
-    click(*s["grip"]); time.sleep(.4); sh("$HOME/ps/pointslate"); time.sleep(.6); ok("a second start brings back a collapsed panel", where()["box"], s["box"])
+    sh(RUN); ok("a second start leaves one copy running", sh("pgrep -x -c pointslate"), "1")
+    click(*s["grip"]); time.sleep(.4); sh(RUN); time.sleep(.6); ok("a second start brings back a collapsed panel", where()["box"], s["box"])
 def resized():
     s=ready(); n=0
     for _ in range(5):

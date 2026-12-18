@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PointSlate
+Comment=A floating panel of shortcuts
+Exec=pointslate
+Terminal=false
+Categories=Utility;
+Keywords=shortcut;panel;touch;mouse;

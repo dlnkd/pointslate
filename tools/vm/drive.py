@@ -3,6 +3,8 @@
 It never touches the desktop it runs on. Settings come from the environment:
   PS_VM      the libvirt domain, with a Plasma session at 1280x800 and scale 1
   PS_VM_SSH  user@address, reachable with PS_VM_KEY, without a password
+  PS_RUN     what starts PointSlate in the VM (default: the release build, which is copied there). For the Flatpak, after
+             installing it there: "flatpak run com.dlnkd.PointSlate"
   PS_OUT     where screenshots go (default: a new temporary directory)
 Needs virsh, ssh and Pillow. Make sure that nobody else is using the VM.
 """
@@ -12,6 +14,7 @@ from PIL import Image
 
 VM, HOST, KEY = os.environ["PS_VM"], os.environ["PS_VM_SSH"], os.environ["PS_VM_KEY"]
 OUT = os.environ.get("PS_OUT") or tempfile.mkdtemp(prefix="pointslate-")
+RUN = os.environ.get("PS_RUN", "$HOME/ps/pointslate")
 W, H = 1280, 800
 SSH = ["ssh", "-o", "BatchMode=yes", "-i", KEY, HOST]
 ENV = ("export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus XDG_CURRENT_DESKTOP=KDE "
@@ -65,7 +68,7 @@ def install():
 def panel():
     """Starts the panel, with the pointer elsewhere: clicks don't count until the pointer has moved on the panel."""
     move(400, 200)
-    start("$HOME/ps/pointslate", "$HOME/ps/panel.log"); time.sleep(2.5)
+    start(RUN, "$HOME/ps/panel.log"); time.sleep(2.5)
 def fresh():
     """Starts the receiver with the keyboard focus, and then the panel."""
     sh("pkill -x pointslate; pkill -x receiver; sleep .5"); start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5)

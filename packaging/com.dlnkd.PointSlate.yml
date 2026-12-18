@@ -1,0 +1,49 @@
+# A test build of PointSlate. From the top folder of a checkout:
+#   flatpak-builder --user --install --force-clean target/flatpak packaging/com.dlnkd.PointSlate.yml
+id: com.dlnkd.PointSlate
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: pointslate
+# Only a window on the screen. Keyboard access goes through the desktop's portal, which asks the user, and needs no
+# permission here. There is no access to devices, files, the network or other programs.
+finish-args:
+  - --socket=wayland
+cleanup:
+  - /include
+  - /lib/pkgconfig
+modules:
+  - name: gtk4-layer-shell
+    buildsystem: meson
+    config-opts:
+      - -Dexamples=false
+      - -Ddocs=false
+      - -Dtests=false
+      - -Dsmoke-tests=false
+      - -Dintrospection=false
+      - -Dvapi=false
+    sources:
+      - type: git
+        url: https://github.com/wmww/gtk4-layer-shell
+        tag: v1.3.0
+        commit: 1c963c51514581c41b9bdae08cdf69171265cdda
+  - name: pointslate
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      # P22 replaces this with a list of checked sources. Cargo.lock already pins every version and checksum.
+      build-args:
+        - --share=network
+    build-commands:
+      - rustc --version
+      - cargo build --release --locked --package pointslate-app --target-dir /run/build/pointslate/out
+      - install -Dm755 out/release/pointslate /app/bin/pointslate
+      - install -Dm644 packaging/com.dlnkd.PointSlate.desktop -t /app/share/applications
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - target
+          - .git
