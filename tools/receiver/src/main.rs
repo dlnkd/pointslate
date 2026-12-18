@@ -1,5 +1,5 @@
-//! A maximized text window that prints when it gains or loses the keyboard focus, and how many keys reached it.
-//! It only sees events sent to itself, and prints counts, never which keys they were.
+//! A maximized text window that prints when it gains or loses the keyboard focus, and the keys that reach it.
+//! It only sees events sent to itself, but it prints all of those, so don't type anything private into it.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -29,11 +29,13 @@ fn main() -> glib::ExitCode {
         let count = Rc::new(Cell::new(0));
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        keys.connect_key_pressed(move |_, _, _, _: gdk::ModifierType| {
+        keys.connect_key_pressed(move |_, key, _, _| {
             count.set(count.get() + 1);
+            println!("down {}", name(key));
             println!("key presses={}", count.get());
             glib::Propagation::Proceed
         });
+        keys.connect_key_released(|_, key, _, _| println!("up {}", name(key)));
         text.add_controller(keys);
 
         window.maximize();
@@ -41,4 +43,8 @@ fn main() -> glib::ExitCode {
         text.grab_focus();
     });
     app.run()
+}
+
+fn name(key: gdk::Key) -> glib::GString {
+    key.name().unwrap_or_else(|| "unknown".into())
 }

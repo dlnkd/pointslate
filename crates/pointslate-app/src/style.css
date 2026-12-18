@@ -3,14 +3,13 @@ window.panel { background: none; }
 .slate { background: #18263b; color: #ffffff; border-radius: 16px; padding: 12px; }
 .slate button { min-width: 48px; min-height: 48px; padding: 0 4px; border: none; border-radius: 10px; box-shadow: none; background: #32445c; color: #ffffff; font-weight: bold; }
 /* Wide enough for its longest label, so that the panel keeps its size when the label changes. */
-.slate .status { min-width: 120px; }
+.slate .status { min-width: 136px; }
 .slate button:hover { background: #3e5370; }
 .slate button:active { background: #26364b; }
-/* The theme fades disabled labels, but this one says why taps do nothing. */
-.slate button:disabled, .slate button:disabled label { opacity: 1; filter: none; color: #dbe2ea; }
 .slate.handle { padding: 6px; }
 .tile { min-width: 130px; min-height: 92px; border-radius: 10px; background: #cdc3ff; color: #142334; outline: 3px solid transparent; outline-offset: -3px; }
 .tile.off { background: #8f8ab0; }
 .tile.pressed { background: #b3a6f5; outline-color: #ffffff; }
-.tile .count { font-size: 30px; font-weight: bold; }
-.tile .detail { font-size: 13px; }
+.tile .name { font-size: 18px; font-weight: bold; }
+.tile .detail { font-family: monospace; font-size: 14px; }
+.note { min-height: 38px; font-size: 13px; color: #dbe2ea; }

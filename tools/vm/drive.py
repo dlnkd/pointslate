@@ -51,8 +51,9 @@ def shot(path):
     subprocess.run(["virsh", "-c", "qemu:///system", "screenshot", VM, path], capture_output=True, check=True)
     return path
 
-def panel_log(): return sh("grep -a '^tap' ps/panel.log | wc -l; grep -a '^tap' ps/panel.log | tail -1").splitlines()
-def taps(): return int(panel_log()[0])
+def taps():
+    """How many taps were sent to the app."""
+    return len(log("^tap.*: Sent"))
 def recv():
     s=sh("grep -a -c 'caret off' ps/receiver.log; grep -a 'window active' ps/receiver.log | tail -1; grep -a 'key presses' ps/receiver.log | tail -1")
     return {"caret_off":int(s.splitlines()[0]),"losses":int(re.search(r'losses=(\d+)',s).group(1)),"keys":int((re.search(r'presses=(\d+)',s) or [0,0])[1])}
@@ -62,6 +63,8 @@ def install():
     sh("mkdir -p ps; pkill -x pointslate; pkill -x receiver; sleep .5")
     subprocess.run(["scp", "-q", *SSH[1:-1], f"{target}/pointslate", f"{target}/receiver", f"{HOST}:ps/"], check=True)
 def panel():
+    """Starts the panel, with the pointer elsewhere: clicks don't count until the pointer has moved on the panel."""
+    move(400, 200)
     start("$HOME/ps/pointslate", "$HOME/ps/panel.log"); time.sleep(2.5)
 def fresh():
     """Starts the receiver with the keyboard focus, and then the panel."""
@@ -72,8 +75,33 @@ def box():
     im=Image.open(shot(f"{OUT}/box.png")).convert("RGB"); px=im.load()
     pts=[(x,y) for x in range(600,1280,2) for y in range(300,752,2) if px[x,y]==(0x18,0x26,0x3b)]
     return (min(p[0] for p in pts),min(p[1] for p in pts),max(p[0] for p in pts)+2,max(p[1] for p in pts)+2)
-def spots():
-    l,t,r,b=box()
-    im=Image.open(f"{OUT}/box.png").convert("RGB"); tile=im.getpixel((l+20,b-30))
-    assert tile in ((0x8f,0x8a,0xb0),(0xcd,0xc3,0xff)), f"something covers the panel: {tile}"
-    return {"box":(l,t,r,b),"grip":(l+36,t+36),"edit":(r-36,t+36),"status":((l+36+r-36)//2,t+36),"tile":((l+r)//2,b-60)}
+
+res = []
+def ok(name, got, want):
+    res.append(got == want)
+    print("PASS" if got == want else "FAIL", name, "" if got == want else f"| got {got}, want {want}", flush=True)
+def run(parts, chosen):
+    """Installs the build, runs the chosen parts or all of them, and exits with the result."""
+    install()
+    for part in chosen or parts:
+        print(f"== {part}", flush=True); parts[part]()
+    sh("pkill -x pointslate; pkill -x receiver")
+    print(f"{sum(res)} of {len(res)} passed. Screenshots: {OUT}")
+    raise SystemExit(not all(res))
+
+def log(pattern): return sh(f"grep -a '{pattern}' ps/panel.log").splitlines()
+def portal(kind):
+    """How many questions ("request") or grants ("session") Plasma's portal has open now, except GTK's own sessions."""
+    return int(sh(f"busctl --user tree --list org.freedesktop.impl.portal.desktop.kde | grep -v '/gtk[0-9]*$' | grep -c '/{kind}/[^/]*/[^/]*$'").splitlines()[-1])
+def where():
+    """Where the panel's parts are on the screen. Stops if something covers the tile."""
+    l, t, r, b = box()
+    tile = Image.open(f"{OUT}/box.png").convert("RGB").getpixel((l + 20, t + 130))
+    assert tile in ((0x8f, 0x8a, 0xb0), (0xcd, 0xc3, 0xff)), f"something covers the panel: {tile}"
+    return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), "tile": ((l+r)//2, t+110)}
+def request(answer):
+    """Asks for access from the panel, and answers Plasma's dialog: allow, deny or close."""
+    s = where(); click(*s["status"]); time.sleep(1.2); shot(f"{OUT}/setup.png")
+    key("tab"); key("ret"); time.sleep(2.5); shot(f"{OUT}/dialog.png")
+    ok("Plasma asks", portal("request"), 1)
+    key(*{"allow": ["alt", "a"], "deny": ["alt", "d"], "close": ["alt", "f4"]}[answer]); time.sleep(1.8)

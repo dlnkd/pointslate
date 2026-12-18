@@ -25,12 +25,6 @@ pub enum Event {
     Cancel(Contact),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Effect {
-    /// Run the tile's action, once.
-    Activate(Tile),
-}
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
     /// Every contact that is down, including those that can no longer become a tap. A new tap can't start until all
@@ -52,9 +46,9 @@ impl State {
     }
 }
 
-/// Returns the state after `event`, and what to do about it.
-pub fn update(mut state: State, event: Event) -> (State, Vec<Effect>) {
-    let mut effects = Vec::new();
+/// Returns the state after `event`, and the tile that it completed a tap on.
+pub fn update(mut state: State, event: Event) -> (State, Option<Tile>) {
+    let mut tapped = None;
     match event {
         Event::Press(contact, over) => {
             // A second contact spoils the first one, and isn't a tap itself.
@@ -72,7 +66,7 @@ pub fn update(mut state: State, event: Event) -> (State, Vec<Effect>) {
             if let Some((_, tile)) = state.candidate.take_if(|&mut (c, _)| c == contact)
                 && over == Some(tile)
             {
-                effects.push(Effect::Activate(tile));
+                tapped = Some(tile);
             }
         }
         Event::Cancel(contact) => {
@@ -80,5 +74,5 @@ pub fn update(mut state: State, event: Event) -> (State, Vec<Effect>) {
             state.candidate = state.candidate.filter(|&(c, _)| c != contact);
         }
     }
-    (state, effects)
+    (state, tapped)
 }
