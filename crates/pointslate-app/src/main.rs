@@ -1,9 +1,18 @@
-//! PointSlate: a floating panel of shortcuts for KDE Plasma. There is no panel yet; P02 draws the first tile.
+//! PointSlate: a floating panel of shortcuts for KDE Plasma. So far it has one tile that counts taps, and sends nothing.
+
+mod input;
+mod ui;
+
+use gtk::prelude::*;
+use gtk::{gio, glib};
 
 /// Also the name of the desktop file and the Flatpak, so it can't change after the first release.
 const APP_ID: &str = "com.dlnkd.PointSlate";
 
-fn main() {
-    println!("PointSlate {} ({APP_ID})", env!("CARGO_PKG_VERSION"));
-    println!("Nothing to show yet: the panel isn't built.");
+fn main() -> glib::ExitCode {
+    let app = gtk::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::empty()).build();
+    app.connect_startup(|_| ui::load_style());
+    // Starting PointSlate again only reaches the copy that is running, which shows its panel.
+    app.connect_activate(ui::show);
+    app.run()
 }

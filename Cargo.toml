@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "tools/receiver"]
 
 [workspace.package]
 version = "0.0.0"
@@ -9,6 +9,12 @@ edition = "2024"
 rust-version = "1.100"
 authors = ["dlnkd"]
 publish = false
+
+[workspace.dependencies]
+# v4_12 is the oldest GTK that has everything used here.
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_12"] }
+gtk4-layer-shell = "0.9.0"
+pointslate-core = { path = "crates/pointslate-core" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

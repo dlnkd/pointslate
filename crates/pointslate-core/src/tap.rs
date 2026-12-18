@@ -3,7 +3,7 @@
 //! A tap needs one contact (a finger or the mouse button) that goes down on a tile, never leaves it, and comes up on
 //! it. Anything else does nothing. There is no clock here, so however long a tile is held, it acts once, on release.
 //!
-//! Modes such as Paused and Editing, and what happens when the session is lost, come with P05.
+//! Whether the panel may act at all is up to [`crate::panel`].
 
 /// One finger or mouse button, from when it goes down until it comes up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,6 +44,11 @@ impl State {
     /// The tile to draw as pressed.
     pub fn pressed(&self) -> Option<Tile> {
         self.candidate.map(|(_, tile)| tile)
+    }
+
+    /// Makes sure that no contact that is down now can act. They are still tracked, so that their release is harmless.
+    pub fn spoil(&mut self) {
+        self.candidate = None;
     }
 }
 

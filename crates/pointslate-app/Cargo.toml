@@ -11,5 +11,10 @@ publish.workspace = true
 name = "pointslate"
 path = "src/main.rs"
 
+[dependencies]
+gtk.workspace = true
+gtk4-layer-shell.workspace = true
+pointslate-core.workspace = true
+
 [lints]
 workspace = true
