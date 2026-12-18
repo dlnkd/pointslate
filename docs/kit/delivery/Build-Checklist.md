@@ -24,11 +24,11 @@ Weeks 1 and 2 cover 20 hours. Run one button on a real Plasma desktop.
 
 ### P03 · Prove a consented shortcut
 
-- [ ] Use the keyboard-only RemoteDesktop portal and EIS. Deliver one Ctrl+L chord to a disposable target. Try a minimal per-user Flatpak build on the lead system.
+- [x] Use the keyboard-only RemoteDesktop portal and EIS. Deliver one Ctrl+L chord to a disposable target. Try a minimal per-user Flatpak build on the lead system.
 - **Estimate**  8 hours
 - **Dependencies**  P02
 - **Acceptance**  Allow, deny, revoke and restart have recorded results. No screen sharing, device rule or root access. Save a clip.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P03.md](../../evidence/P03.md), commit `e0bd643`, [clip](../../evidence/P03-demo.webm)
 
 ### P04 · Run the first decision test
 
