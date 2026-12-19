@@ -116,7 +116,7 @@ def t03():
 def t04():
     global seen
     plug(); fresh(); seen = 0; s = where(); arm(s); keys(); click(*s["tile"]); time.sleep(.4); ok("before", keys(), CTRL_L)
-    click(952, 777); time.sleep(1); click(978, 735); time.sleep(1); shot(f"{OUT}/t04-lost.png")
+    end_access(); shot(f"{OUT}/t04-lost.png")
     ok("End in Plasma's tray", (log("keyboard")[-1], portal("session")), ("keyboard: Lost", 0))
     click(*s["tile"]); click(*s["reopen"]); time.sleep(.3); ok("taps only explain", (keys(), len(log("access requested"))), ([], 1))
     request("allow"); click(*PAGE); time.sleep(.2); click(*s["tile"]); time.sleep(.3); ok("allowed again, not armed: nothing", keys(), [])

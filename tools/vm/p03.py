@@ -56,7 +56,7 @@ def held():
         hold(code, False); time.sleep(.2); keys(); click(400, 200); click(*s["tile"]); time.sleep(.3); ok(f"{code} released: it works again", keys(), CTRL_L)
 def revoke():
     s = allowed(); click(*s["tile"]); time.sleep(.3); ok("before", keys(), CTRL_L)
-    click(952, 777); time.sleep(1); click(978, 735); time.sleep(1)
+    end_access()
     ok("End in Plasma's tray: access is lost", (log("keyboard")[-1], portal("session")), ("keyboard: Lost", 0)); shot(f"{OUT}/revoked.png")
     click(400, 200); click(*s["tile"]); time.sleep(.3); ok("a tap only explains", ("Nothing was sent" in log("^tap")[-1], keys(), len(log("access requested"))), (True, [], 1))
     request("allow"); click(400, 200); click(*s["tile"]); time.sleep(.3); ok("allowed again: paused until armed", keys(), [])

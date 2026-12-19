@@ -68,8 +68,8 @@ def early():
     """Shift goes down before there is access, and stays down."""
     global seen
     layouts("us,de"); layout(DE); fresh(); seen = 0; s = where(); click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(2.5)
-    # "Allow" is in one of these places, with the app's name in the question and without.
-    hold("shift", True); time.sleep(.1); click(717, 446); click(786, 452); time.sleep(1.8); click(400, 200); click(*s["status"]); time.sleep(.3); got()
+    # "Allow" or "Approve" is in one of these places, depending on the question.
+    hold("shift", True); time.sleep(.1); click(717, 446); click(786, 452); click(722, 450); time.sleep(1.8); click(400, 200); click(*s["status"]); time.sleep(.3); got()
     # The VM loses a key press now and then, so make sure that Shift is down.
     key("a"); time.sleep(.3); ok("access is granted, and Shift is still held", (log("access")[-1], events()), ("access granted", ["down A", "up A"])); click(*s["undo"]); time.sleep(.4)
     ok("the first tap with Shift still held: nothing", (events(), log("^tap")[-1].split(": ")[1]), ([], "Let go of the keyboard first. Nothing was sent.")); hold("shift", False); time.sleep(.3); got()

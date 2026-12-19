@@ -109,6 +109,12 @@ def log(pattern): return sh(f"grep -a '{pattern}' ps/panel.log").splitlines()
 def portal(kind):
     """How many questions ("request") or grants ("session") Plasma's portal has open now, except GTK's own sessions."""
     return int(sh(f"busctl --user tree --list org.freedesktop.impl.portal.desktop.kde | grep -v '/gtk[0-9]*$' | grep -c '/{kind}/[^/]*/[^/]*$'").splitlines()[-1])
+def end_access():
+    """Chooses End in the menu of Plasma's Remote Control tray icon. Over D-Bus, because the icon isn't always in the same place, and can be behind the arrow."""
+    sh("""for item in $(busctl --user call org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.freedesktop.DBus.Properties Get ss org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep -o ':[0-9.]*/StatusNotifierItem' | cut -d/ -f1); do
+        busctl --user get-property $item /StatusNotifierItem org.kde.StatusNotifierItem Id | grep -q xdg-desktop-portal-kde || continue
+        id=$(busctl --user call $item /MenuBar com.canonical.dbusmenu GetLayout iias -- 0 -1 0 | grep -o '"submenu" [0-9]* (ia{sv}av) [0-9]*' | awk '{print $4}')
+        busctl --user call $item /MenuBar com.canonical.dbusmenu Event isvu $id clicked s "" 0; done"""); time.sleep(1)
 NAMES = ["new", "next", "reopen", "find", "tile", "undo"]
 def where():
     """Where the panel's parts are on the screen. "tile" is Address. Stops if something covers the panel."""

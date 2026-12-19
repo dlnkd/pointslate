@@ -624,7 +624,7 @@ impl Ui {
         setup.enable.set_sensitive(!asking);
         setup.text.set_label(problem.as_deref().unwrap_or(
             "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next.\n\n\
-             It only asks for the keyboard, although Plasma's question mentions the pointer too. It doesn't ask to see your screen or what you type. \
+             It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. \
              The permission ends when you quit.\n\n\
              A shortcut goes to the window that has the keyboard, usually the one you clicked last.",
         ));
