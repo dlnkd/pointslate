@@ -52,11 +52,11 @@ Weeks 3 and 4 cover 20 hours. Keep every chord balanced, including during interr
 
 ### P06 · Map logical shortcuts
 
-- [ ] Map Ctrl, optional Shift and a letter or Tab using the EIS keymap. Track group changes. Disable ambiguous keys and conflicting modifier state.
+- [x] Map Ctrl, optional Shift and a letter or Tab using the EIS keymap. Track group changes. Disable ambiguous keys and conflicting modifier state.
 - **Estimate**  5 hours
 - **Dependencies**  P05
 - **Acceptance**  T07 passes on US and German layouts or unsupported combinations are visibly disabled.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P06.md](../../evidence/P06.md), commit `f84a831`
 
 ### P07 · Handle failures and rearming
 
