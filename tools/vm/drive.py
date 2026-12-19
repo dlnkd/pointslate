@@ -17,7 +17,7 @@ OUT = os.environ.get("PS_OUT") or tempfile.mkdtemp(prefix="pointslate-")
 RUN = os.environ.get("PS_RUN", "$HOME/ps/pointslate")
 W, H = 1280, 800
 SSH = ["ssh", "-o", "BatchMode=yes", "-i", KEY, HOST]
-ENV = ("export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus XDG_CURRENT_DESKTOP=KDE "
+ENV = ("export PATH=$PATH:$HOME/ps; export XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus XDG_CURRENT_DESKTOP=KDE "
        "WAYLAND_DISPLAY=$(cd $XDG_RUNTIME_DIR && ls -d wayland-? | head -1); ")
 
 def qmp(cmd, args=None):

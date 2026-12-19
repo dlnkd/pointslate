@@ -87,7 +87,7 @@ def list_():
     s = begin(US, "us,de"); layouts("de,us"); time.sleep(.5); shot(f"{OUT}/t07-unknown.png"); got()
     click(*s["undo"]); time.sleep(.3); ok("the list of layouts changes: the panel is paused", got(), [])
     click(*s["status"]); time.sleep(.3); click(*s["undo"]); time.sleep(.4); first = events(); note = log("^tap")[-1].split(": ")[1]
-    print("      Undo right after that:", first or "nothing", "|", note); ok("it is either right or refused", first in ([], CTRL_Z), True)
+    print("      Undo right after that:", first or "nothing", "|", note); ok("it is either right or refused, and the panel says how to go on", first == CTRL_Z or (first == [] and note.startswith("Press Shift once")), True)
     click(*s["tile"]); time.sleep(.4); ok("Address is on the same keys in both layouts, so it works", events(), CTRL_L)
     key("shift"); time.sleep(.4); got(); click(*s["undo"]); time.sleep(.4); ok("after Shift was pressed once: Undo is right", events(), CTRL_Z)
     layouts("us"); time.sleep(.5); click(*s["status"]); time.sleep(.3); got(); click(*s["undo"]); time.sleep(.4); ok("only one layout left: no question which one", events(), CTRL_Z)

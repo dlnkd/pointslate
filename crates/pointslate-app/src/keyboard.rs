@@ -420,7 +420,7 @@ impl State {
         // A layout that was once right is no good if the desktop wouldn't tell about a change.
         let group = keys.group.filter(|_| self.reports);
         Some(chord.keys(self.keymap.as_ref()?, Keys { group, ..keys }).map_err(|problem| match problem {
-            Problem::UnknownLayout if self.tested => Problem::UnreportedLayout,
+            Problem::UnknownLayout if self.tested && !self.reports => Problem::UnreportedLayout,
             problem => problem,
         }))
     }
