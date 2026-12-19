@@ -44,11 +44,11 @@ Weeks 3 and 4 cover 20 hours. Keep every chord balanced, including during interr
 
 ### P05 · Model activation states
 
-- [ ] Write a pure Rust reducer for press, release, cancel, pointer ownership, edit, lock and suspend. Reject stale events by generation.
+- [x] Write a pure Rust reducer for press, release, cancel, pointer ownership, edit, lock and suspend. Reject stale events by generation.
 - **Estimate**  5 hours
 - **Dependencies**  P04
 - **Acceptance**  T05 and T06 pass with synthetic traces. A second touch or an out-of-bounds release sends nothing.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P05.md](../../evidence/P05.md), commit `8daaaee`
 
 ### P06 · Map logical shortcuts
 
