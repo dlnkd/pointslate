@@ -1,10 +1,16 @@
 //! Whether the panel may act, and what changes that.
 //!
 //! Every change of mode spoils a tap that is in progress. Only Ready lets a tap reach another app, and the only way
-//! there is: the user asks for access, the desktop grants it, and the user arms the panel. P05 and P07 add locking,
-//! stale events and interrupted sends.
+//! there is: the user asks for access, the desktop grants it, and the user arms the panel.
+//!
+//! News about access can arrive late, so it carries the number of the request it belongs to. News about any other
+//! request than the current one is ignored.
 
-use crate::tap::{self, Tile};
+use crate::tap::{self, Tile, Time};
+
+/// One request for keyboard access, and the access that came of it. Each request has its own number.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Session(u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -18,19 +24,23 @@ pub enum Mode {
     Ready,
     /// The editor is open. Taps do nothing, and the panel can't be armed.
     Editing,
+    /// The screen is locked, or the computer is going to sleep. Nothing works until that is over.
+    Suspended,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    Tap(tap::Event),
+    Tap(tap::Event, Time),
     /// The user asked for keyboard access.
     Enable,
     /// The desktop gave access, and a keyboard is ready for use.
-    Granted,
+    Granted(Session),
     /// The user or the desktop said no, or there was no usable keyboard.
-    Refused,
+    Refused(Session),
+    /// The desktop takes no keys for now. There is still access.
+    Stalled(Session),
     /// Access ended: revoked, disconnected or failed.
-    Lost,
+    Lost(Session),
     Arm,
     Pause,
     Collapse,
@@ -38,18 +48,23 @@ pub enum Event {
     Expand,
     OpenEditor,
     CloseEditor,
+    /// The panel has other tiles now, or others in the same places.
+    Replaced,
+    /// The screen is being locked, or the computer is going to sleep.
+    Suspend,
+    Resume,
     /// The panel left the screen, so the release of any contact that was down may never arrive.
     Unmapped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Run the tile's action, once.
-    Activate(Tile),
+    /// Run the tile's action, once, and only with the access from this session.
+    Activate(Tile, Session),
     /// Say what the tile would do. Nothing may be sent.
     Explain(Tile),
     /// Ask the desktop for keyboard access, once.
-    RequestAccess,
+    RequestAccess(Session),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -63,9 +78,12 @@ enum Access {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Panel {
     access: Access,
-    /// Only ever true with access, outside the editor and while the whole panel shows.
+    /// The latest request. News about earlier ones is out of date.
+    session: Session,
+    /// Only ever true with access, outside the editor, while the whole panel shows and the screen isn't locked.
     armed: bool,
     editing: bool,
+    suspended: bool,
     collapsed: bool,
     tap: tap::State,
 }
@@ -73,6 +91,7 @@ pub struct Panel {
 impl Panel {
     pub fn mode(&self) -> Mode {
         match self.access {
+            _ if self.suspended => Mode::Suspended,
             _ if self.editing => Mode::Editing,
             Access::None => Mode::Preview,
             Access::Requested => Mode::Requesting,
@@ -83,6 +102,11 @@ impl Panel {
 
     pub fn collapsed(&self) -> bool {
         self.collapsed
+    }
+
+    /// Whether this session has access now.
+    pub fn has_access(&self, session: Session) -> bool {
+        self.access == Access::Granted && self.session == session
     }
 
     /// The tile to draw as pressed.
@@ -96,25 +120,28 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
     let before = panel.mode();
     let mut effects = Vec::new();
     match event {
-        Event::Tap(event) => {
+        Event::Tap(event, now) => {
             let tapped;
-            (panel.tap, tapped) = tap::update(panel.tap, event);
+            (panel.tap, tapped) = tap::update(panel.tap, event, now);
             match before {
-                Mode::Ready => effects.extend(tapped.map(Effect::Activate)),
+                Mode::Ready => effects.extend(tapped.map(|tile| Effect::Activate(tile, panel.session))),
                 Mode::Preview => effects.extend(tapped.map(Effect::Explain)),
                 // Keep track of contacts in every mode, but let none of them become a tap.
-                Mode::Requesting | Mode::Paused | Mode::Editing => panel.tap.spoil(),
+                Mode::Requesting | Mode::Paused | Mode::Editing | Mode::Suspended => panel.tap.spoil(),
             }
         }
-        Event::Enable if panel.access == Access::None => {
+        Event::Enable if panel.access == Access::None && !panel.suspended => {
             panel.access = Access::Requested;
-            effects.push(Effect::RequestAccess);
+            panel.session.0 += 1;
+            effects.push(Effect::RequestAccess(panel.session));
         }
-        // An answer that nobody is waiting for any more gives nothing.
-        Event::Granted if panel.access == Access::Requested => panel.access = Access::Granted,
-        Event::Refused if panel.access == Access::Requested => panel.access = Access::None,
-        Event::Enable | Event::Granted | Event::Refused => {}
-        Event::Lost => {
+        Event::Enable => {}
+        Event::Granted(session) | Event::Refused(session) | Event::Stalled(session) | Event::Lost(session) if session != panel.session => {}
+        Event::Granted(_) if panel.access == Access::Requested => panel.access = Access::Granted,
+        Event::Refused(_) if panel.access == Access::Requested => panel.access = Access::None,
+        Event::Granted(_) | Event::Refused(_) => {}
+        Event::Stalled(_) => panel.armed = false,
+        Event::Lost(_) => {
             panel.access = Access::None;
             panel.armed = false;
         }
@@ -131,6 +158,15 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
             panel.armed = false;
         }
         Event::CloseEditor => panel.editing = false,
+        Event::Replaced => {
+            panel.armed = false;
+            panel.tap.spoil();
+        }
+        Event::Suspend => {
+            panel.suspended = true;
+            panel.armed = false;
+        }
+        Event::Resume => panel.suspended = false,
         Event::Unmapped => {
             panel.armed = false;
             panel.tap = tap::State::default();

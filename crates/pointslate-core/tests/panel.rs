@@ -1,10 +1,30 @@
-use pointslate_core::panel::{Effect, Event, Mode, Panel, update};
-use pointslate_core::tap::{self, Contact, Tile};
+use pointslate_core::panel::{Effect, Event, Mode, Panel, Session, update};
+use pointslate_core::tap::{self, Contact, Tile, Time};
 
-const DOWN: Event = Event::Tap(tap::Event::Press(Contact(1), Some(Tile(0))));
-const UP: Event = Event::Tap(tap::Event::Release(Contact(1), Some(Tile(0))));
-const ACT: Effect = Effect::Activate(Tile(0));
+const DOWN: Event = Event::Tap(tap::Event::Press(Contact::Mouse, Some(Tile(0))), Time(0));
+const UP: Event = Event::Tap(tap::Event::Release(Contact::Mouse, Some(Tile(0))), Time(0));
 const EXPLAIN: Effect = Effect::Explain(Tile(0));
+
+/// The panel's nth request for access, counted from 1.
+fn session(n: usize) -> Session {
+    let mut panel = Panel::default();
+    let mut last = None;
+    for _ in 0..n {
+        let (next, effects) = update(panel, Event::Enable);
+        let [Effect::RequestAccess(session)] = effects[..] else { panic!("{effects:?}") };
+        panel = update(next, Event::Refused(session)).0;
+        last = Some(session);
+    }
+    last.expect("n is at least 1")
+}
+
+fn act(n: usize) -> Effect {
+    Effect::Activate(Tile(0), session(n))
+}
+
+fn request(n: usize) -> Effect {
+    Effect::RequestAccess(session(n))
+}
 
 fn feed(mut panel: Panel, events: &[Event]) -> (Panel, Vec<Effect>) {
     let mut all = Vec::new();
@@ -18,8 +38,8 @@ fn feed(mut panel: Panel, events: &[Event]) -> (Panel, Vec<Effect>) {
 
 /// Starts with a panel that has keyboard access and is paused.
 fn run(events: &[Event]) -> (Panel, Vec<Effect>) {
-    let (panel, effects) = feed(Panel::default(), &[Event::Enable, Event::Granted]);
-    assert_eq!((panel.mode(), effects), (Mode::Paused, vec![Effect::RequestAccess]));
+    let (panel, effects) = feed(Panel::default(), &[Event::Enable, Event::Granted(session(1))]);
+    assert_eq!((panel.mode(), effects), (Mode::Paused, vec![request(1)]));
     feed(panel, events)
 }
 
@@ -32,38 +52,38 @@ fn a_new_panel_only_explains() {
 #[test]
 fn each_request_asks_the_desktop_once() {
     let (panel, effects) = feed(Panel::default(), &[Event::Enable, Event::Enable, DOWN, UP, Event::Arm, DOWN, UP]);
-    assert_eq!((panel.mode(), effects), (Mode::Requesting, vec![Effect::RequestAccess]));
+    assert_eq!((panel.mode(), effects), (Mode::Requesting, vec![request(1)]));
     assert_eq!(run(&[Event::Enable]).1, [], "there is access already");
 }
 
 #[test]
 fn after_a_refusal_only_the_user_asks_again() {
-    let (panel, effects) = feed(Panel::default(), &[Event::Enable, Event::Refused, Event::Arm, DOWN, UP]);
-    assert_eq!((panel.mode(), effects), (Mode::Preview, vec![Effect::RequestAccess, EXPLAIN]));
-    assert_eq!(feed(panel, &[Event::Enable]).1, [Effect::RequestAccess]);
+    let (panel, effects) = feed(Panel::default(), &[Event::Enable, Event::Refused(session(1)), Event::Arm, DOWN, UP]);
+    assert_eq!((panel.mode(), effects), (Mode::Preview, vec![request(1), EXPLAIN]));
+    assert_eq!(feed(panel, &[Event::Enable]).1, [request(2)]);
 }
 
 #[test]
 fn an_answer_that_nobody_waits_for_gives_nothing() {
-    assert_eq!(feed(Panel::default(), &[Event::Granted]).0.mode(), Mode::Preview);
-    assert_eq!(feed(Panel::default(), &[Event::Enable, Event::Lost, Event::Granted]).0.mode(), Mode::Preview);
+    assert_eq!(feed(Panel::default(), &[Event::Granted(session(1))]).0.mode(), Mode::Preview);
+    assert_eq!(feed(Panel::default(), &[Event::Enable, Event::Lost(session(1)), Event::Granted(session(1))]).0.mode(), Mode::Preview);
 }
 
 #[test]
 fn losing_access_stops_everything_until_it_is_granted_and_armed_again() {
-    let (panel, effects) = run(&[Event::Arm, DOWN, Event::Lost, UP, Event::Arm, DOWN, UP]);
+    let (panel, effects) = run(&[Event::Arm, DOWN, Event::Lost(session(1)), UP, Event::Arm, DOWN, UP]);
     assert_eq!((panel.mode(), effects), (Mode::Preview, vec![EXPLAIN]));
-    let (panel, effects) = feed(panel, &[Event::Enable, Event::Granted, DOWN, UP]);
-    assert_eq!((panel.mode(), effects), (Mode::Paused, vec![Effect::RequestAccess]));
-    assert_eq!(feed(panel, &[Event::Arm, DOWN, UP]).1, [ACT]);
+    let (panel, effects) = feed(panel, &[Event::Enable, Event::Granted(session(2)), DOWN, UP]);
+    assert_eq!((panel.mode(), effects), (Mode::Paused, vec![request(2)]));
+    assert_eq!(feed(panel, &[Event::Arm, DOWN, UP]).1, [act(2)]);
 }
 
 #[test]
 fn access_can_change_while_the_editor_is_open() {
-    let (panel, _) = run(&[Event::OpenEditor, Event::Lost]);
+    let (panel, _) = run(&[Event::OpenEditor, Event::Lost(session(1))]);
     assert_eq!(panel.mode(), Mode::Editing);
     assert_eq!(feed(panel, &[Event::CloseEditor]).0.mode(), Mode::Preview);
-    let (panel, _) = feed(Panel::default(), &[Event::Enable, Event::OpenEditor, Event::Granted]);
+    let (panel, _) = feed(Panel::default(), &[Event::Enable, Event::OpenEditor, Event::Granted(session(1))]);
     assert_eq!(panel.mode(), Mode::Editing);
     assert_eq!(feed(panel, &[Event::CloseEditor]).0.mode(), Mode::Paused);
 }
@@ -77,15 +97,20 @@ fn a_paused_panel_does_nothing() {
 
 #[test]
 fn an_armed_panel_acts_until_it_is_paused() {
-    assert_eq!(run(&[Event::Arm, DOWN, UP, DOWN, UP, Event::Pause, DOWN, UP]).1, [ACT, ACT]);
+    assert_eq!(run(&[Event::Arm, DOWN, UP, DOWN, UP, Event::Pause, DOWN, UP]).1, [act(1), act(1)]);
+}
+
+/// Everything that interrupts a tap and leaves access in place (T05).
+fn changes() -> [Event; 7] {
+    [Event::Pause, Event::Collapse, Event::OpenEditor, Event::Unmapped, Event::Replaced, Event::Suspend, Event::Stalled(session(1))]
 }
 
 #[test]
 fn any_change_during_a_press_cancels_it() {
-    for change in [Event::Pause, Event::Collapse, Event::OpenEditor, Event::Unmapped] {
+    for change in changes() {
         assert_eq!(run(&[Event::Arm, DOWN, change, UP]).1, [], "{change:?}");
         // Even if the panel is armed again before the finger comes up.
-        assert_eq!(run(&[Event::Arm, DOWN, change, Event::Expand, Event::CloseEditor, Event::Arm, UP]).1, [], "{change:?}");
+        assert_eq!(run(&[Event::Arm, DOWN, change, Event::Expand, Event::CloseEditor, Event::Resume, Event::Arm, UP]).1, [], "{change:?}");
     }
 }
 
@@ -96,15 +121,15 @@ fn a_press_that_began_while_paused_does_nothing_after_arming() {
 
 #[test]
 fn the_panel_works_again_after_each_change() {
-    for change in [Event::Pause, Event::Collapse, Event::OpenEditor, Event::Unmapped] {
-        let events = [Event::Arm, DOWN, change, UP, Event::CloseEditor, Event::Expand, Event::Arm, DOWN, UP];
-        assert_eq!(run(&events).1, [ACT], "{change:?}");
+    for change in changes() {
+        let events = [Event::Arm, DOWN, change, UP, Event::CloseEditor, Event::Expand, Event::Resume, Event::Arm, DOWN, UP];
+        assert_eq!(run(&events).1, [act(1)], "{change:?}");
     }
 }
 
 #[test]
 fn a_release_that_never_arrives_does_not_block_the_panel() {
-    assert_eq!(run(&[Event::Arm, DOWN, Event::Unmapped, Event::Arm, DOWN, UP]).1, [ACT]);
+    assert_eq!(run(&[Event::Arm, DOWN, Event::Unmapped, Event::Arm, DOWN, UP]).1, [act(1)]);
 }
 
 #[test]
@@ -127,4 +152,34 @@ fn collapsing_pauses_and_the_handle_comes_back_paused() {
 #[test]
 fn collapsing_does_not_end_editing() {
     assert_eq!(run(&[Event::OpenEditor, Event::Collapse, Event::Expand, Event::Arm]).0.mode(), Mode::Editing);
+}
+
+#[test]
+fn old_news_about_access_is_ignored() {
+    // The first session ends, and the user allows a second one. Then late news of the first one arrives.
+    let (panel, _) = run(&[Event::Lost(session(1)), Event::Enable]);
+    for late in [Event::Granted(session(1)), Event::Refused(session(1)), Event::Lost(session(1))] {
+        assert_eq!(feed(panel.clone(), &[late]).0.mode(), Mode::Requesting, "{late:?}");
+    }
+    let (panel, _) = feed(panel, &[Event::Granted(session(2)), Event::Arm, DOWN]);
+    for late in [Event::Granted(session(1)), Event::Refused(session(1)), Event::Stalled(session(1)), Event::Lost(session(1))] {
+        let (after, effects) = feed(panel.clone(), &[late, UP]);
+        assert_eq!((after.mode(), effects), (Mode::Ready, vec![act(2)]), "{late:?}");
+    }
+    assert!(panel.has_access(session(2)) && !panel.has_access(session(1)));
+}
+
+#[test]
+fn nothing_works_while_suspended() {
+    let (panel, effects) =
+        run(&[Event::Arm, Event::Suspend, DOWN, UP, Event::Arm, DOWN, UP, Event::CloseEditor, Event::Expand, Event::Arm, DOWN, UP]);
+    assert_eq!((panel.mode(), effects), (Mode::Suspended, vec![]));
+    let (panel, effects) = feed(panel, &[Event::Resume, DOWN, UP]);
+    assert_eq!((panel.mode(), effects), (Mode::Paused, vec![]), "it has to be armed again");
+    assert_eq!(feed(Panel::default(), &[Event::Suspend, DOWN, UP, Event::Enable]).1, [], "not even an explanation or a request");
+}
+
+#[test]
+fn access_lost_while_suspended_stays_lost() {
+    assert_eq!(run(&[Event::Suspend, Event::Lost(session(1)), Event::Resume]).0.mode(), Mode::Preview);
 }

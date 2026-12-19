@@ -47,7 +47,7 @@ pub enum Outcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
     /// The desktop stopped taking keys for now.
-    Paused,
+    Stalled,
     /// Access has ended.
     Lost,
 }
@@ -160,11 +160,17 @@ impl Keyboard {
         while let Some(event) = events.next().await {
             let paused = self.state.borrow_mut().handle(&self.connection, event);
             if paused {
-                notify(Notice::Paused);
+                notify(Notice::Stalled);
             }
         }
-        let _ = self.session.close().await;
+        self.close().await;
         notify(Notice::Lost);
+    }
+
+    /// Gives the access back. [`Self::watch`] ends soon after.
+    pub async fn close(&self) {
+        // It may have ended already.
+        let _ = self.session.close().await;
     }
 
     /// Presses and releases the shortcut's keys, once.

@@ -8,11 +8,11 @@ use ashpd::WindowIdentifier;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use pointslate_core::panel::{self, Effect, Event, Mode, Panel};
-use pointslate_core::tap::Tile;
+use pointslate_core::panel::{self, Effect, Event, Mode, Panel, Session};
+use pointslate_core::tap::{Contact, Tile, Time};
 
 use crate::chord::Chord;
-use crate::input::{self, Device, Pointer};
+use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 
 /// Space between the panel and the corner of the screen.
@@ -51,11 +51,11 @@ struct Ui {
     editor: RefCell<Option<gtk::ApplicationWindow>>,
     panel: RefCell<Panel>,
     pointer: Cell<Pointer>,
-    keyboard: RefCell<Option<Rc<Keyboard>>>,
+    keyboard: RefCell<Option<(Session, Rc<Keyboard>)>>,
     /// The result of the last tap, shown until the mode changes.
     result: RefCell<Option<String>>,
-    /// What the last event came from, and the number of taps, for the log.
-    device: Cell<Device>,
+    /// What pressed on the panel last, and the number of taps, for the log.
+    contact: Cell<Contact>,
     taps: Cell<u32>,
 }
 
@@ -203,7 +203,7 @@ impl Ui {
             pointer: Cell::new(Pointer::new(Instant::now())),
             keyboard: RefCell::default(),
             result: RefCell::default(),
-            device: Cell::new(Device::Mouse),
+            contact: Cell::new(Contact::Mouse),
             taps: Cell::default(),
         });
 
@@ -225,7 +225,7 @@ impl Ui {
                 Mode::Preview => ui.open_setup(None),
                 Mode::Paused => ui.send(Event::Arm),
                 Mode::Ready => ui.send(Event::Pause),
-                Mode::Requesting | Mode::Editing => {}
+                Mode::Requesting | Mode::Editing | Mode::Suspended => {}
             }
         });
         on(&edit, Self::open_editor);
@@ -239,9 +239,10 @@ impl Ui {
             if !ui.trust(event) {
                 return glib::Propagation::Stop;
             }
-            if let Some((device, tap)) = input::translate(event, |x, y| ui.tile_at(x, y)) {
-                ui.device.set(device);
-                ui.send(Event::Tap(tap));
+            if let Some(tap) = input::translate(event, |x, y| ui.tile_at(x, y)) {
+                ui.contact.set(tap.contact());
+                let now = Time((glib::monotonic_time() / 1000) as u32);
+                ui.send(Event::Tap(tap, now));
             }
             glib::Propagation::Proceed
         });
@@ -320,31 +321,32 @@ impl Ui {
 
     fn perform(self: &Rc<Self>, effect: Effect) {
         let result = match effect {
-            Effect::RequestAccess => {
-                glib::spawn_future_local(self.clone().request_access());
+            Effect::RequestAccess(session) => {
+                glib::spawn_future_local(self.clone().request_access(session));
                 return;
             }
             Effect::Explain(tile) => format!("This would send {}. Nothing was sent.", action(tile).chord),
-            Effect::Activate(tile) => {
+            Effect::Activate(tile, session) => {
                 let chord = action(tile).chord;
-                let keyboard = self.keyboard.borrow().clone();
+                let keyboard = self.keyboard_of(session);
                 match keyboard.map_or(Outcome::Unavailable("There is no keyboard access"), |keyboard| keyboard.send(chord)) {
                     Outcome::Sent => format!("Sent {chord}."),
                     Outcome::Unavailable(why) => format!("{why}. Nothing was sent."),
                     Outcome::Uncertain => {
-                        self.panel_lost();
+                        self.end_access(session);
                         "It may have been sent. Check the app first.".to_owned()
                     }
                 }
             }
         };
         self.taps.set(self.taps.get() + 1);
-        println!("tap {} by={:?}: {result}", self.taps.get(), self.device.get());
+        let by = if self.contact.get() == Contact::Mouse { "Mouse" } else { "Touch" };
+        println!("tap {} by={by}: {result}", self.taps.get());
         self.result.replace(Some(result));
     }
 
     /// Asks for keyboard access, and uses it until it ends.
-    async fn request_access(self: Rc<Self>) {
+    async fn request_access(self: Rc<Self>, session: Session) {
         println!("access requested");
         let window = self.setup.borrow().as_ref().map(|setup| setup.window.clone());
         let parent = match window {
@@ -355,7 +357,7 @@ impl Ui {
             Ok(opened) => opened,
             Err(refusal) => {
                 println!("access refused: {refusal:?}");
-                self.send(Event::Refused);
+                self.send(Event::Refused(session));
                 self.open_setup(Some(match refusal {
                     Refusal::Denied => "Keyboard access is off. You can still edit and preview this panel.".to_owned(),
                     Refusal::Failed(why) => format!("Keyboard access didn't work: {why}\n\nYou can still edit and preview this panel."),
@@ -363,10 +365,15 @@ impl Ui {
                 return;
             }
         };
+        self.send(Event::Granted(session));
+        if !self.panel.borrow().has_access(session) {
+            // Nobody is waiting for it any more.
+            keyboard.close().await;
+            return;
+        }
         println!("access granted");
         let keyboard = Rc::new(keyboard);
-        self.keyboard.replace(Some(keyboard.clone()));
-        self.send(Event::Granted);
+        self.keyboard.replace(Some((session, keyboard.clone())));
         if let Some(setup) = self.setup.take() {
             setup.window.destroy();
         }
@@ -376,20 +383,30 @@ impl Ui {
             let Some(ui) = ui.upgrade() else { return };
             println!("keyboard: {notice:?}");
             match notice {
-                Notice::Paused => ui.send(Event::Pause),
-                Notice::Lost => {
-                    ui.panel_lost();
+                Notice::Stalled => ui.send(Event::Stalled(session)),
+                // Unless it was ended from here, and that already said why.
+                Notice::Lost if ui.keyboard_of(session).is_some() => {
+                    ui.end_access(session);
                     ui.result.replace(Some("Keyboard access has ended.".to_owned()));
                     ui.draw();
                 }
+                Notice::Lost => {}
             }
         };
         keyboard.watch(events, notify).await;
     }
 
-    fn panel_lost(self: &Rc<Self>) {
-        self.keyboard.take();
-        self.send(Event::Lost);
+    /// The keyboard, if it still belongs to this session.
+    fn keyboard_of(&self, session: Session) -> Option<Rc<Keyboard>> {
+        self.keyboard.borrow().as_ref().filter(|(owner, _)| *owner == session).map(|(_, keyboard)| keyboard.clone())
+    }
+
+    fn end_access(self: &Rc<Self>, session: Session) {
+        if let Some(keyboard) = self.keyboard_of(session) {
+            self.keyboard.take();
+            glib::spawn_future_local(async move { keyboard.close().await });
+        }
+        self.send(Event::Lost(session));
     }
 
     /// Opens the setup window, or raises it. `problem` says why the last request failed.
@@ -449,10 +466,11 @@ impl Ui {
             Mode::Paused => ("Paused · Arm", "Paused. Arm the panel"),
             Mode::Ready => ("Ready", "Ready. Pause the panel"),
             Mode::Editing => ("Editing", "Paused while the editor is open"),
+            Mode::Suspended => ("Locked", "Paused while the screen is locked"),
         };
         self.status.set_label(label);
         // Not set_sensitive(): GTK 4.24 leaves bits of the old label behind when it draws an insensitive button.
-        self.status.update_state(&[gtk::accessible::State::Disabled(matches!(mode, Mode::Editing | Mode::Requesting))]);
+        self.status.update_state(&[gtk::accessible::State::Disabled(matches!(mode, Mode::Editing | Mode::Requesting | Mode::Suspended))]);
         self.status.update_property(&[gtk::accessible::Property::Label(name)]);
 
         let note = match mode {
@@ -461,6 +479,7 @@ impl Ui {
             Mode::Paused => "Click the window you want to control, then Arm.",
             Mode::Ready => "Goes to the window you clicked last.",
             Mode::Editing => "Paused while the editor is open.",
+            Mode::Suspended => "Paused while the screen is locked.",
         };
         self.note.set_label(self.result.borrow().as_deref().unwrap_or(note));
         let off = !matches!(mode, Mode::Ready | Mode::Preview);

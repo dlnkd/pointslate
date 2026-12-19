@@ -50,8 +50,9 @@ def t01():
         for n in range(times):
             press(PAGE); time.sleep(.25); sh("wl-copy nothing > /dev/null 2>&1"); events()
             act(); time.sleep(.35); key("ctrl", "c"); time.sleep(.2)
-            got = (events(), sh("wl-paste -n")); good += got == (["key-ctrl-l", "left"], URL)
-            if got != (["key-ctrl-l", "left"], URL): print("      trial", n, got)
+            # The page reports these two in separate requests, which may overtake each other.
+            got = (sorted(events()), sh("wl-paste -n")); right = got == (["key-ctrl-l", "left"], URL); good += right
+            if not right: print("      trial", n, got)
         return good
     def reopen(act, times, first):
         good = 0

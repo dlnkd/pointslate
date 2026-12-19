@@ -5,31 +5,22 @@ use std::time::{Duration, Instant};
 use gtk::gdk;
 use pointslate_core::tap::{Contact, Event, Tile};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Device {
-    Mouse,
-    Touch,
-}
-
-/// The left mouse button. Touches use their sequence, which is never this.
-const MOUSE: Contact = Contact(u64::MAX);
-
 /// Returns None for events that can't be part of a tap, such as other mouse buttons. `tile_at` finds the tile at a
 /// position on the window's surface.
-pub fn translate(event: &gdk::Event, tile_at: impl Fn(f64, f64) -> Option<Tile>) -> Option<(Device, Event)> {
+pub fn translate(event: &gdk::Event, tile_at: impl Fn(f64, f64) -> Option<Tile>) -> Option<Event> {
     use gdk::EventType as Type;
     let over = || event.position().and_then(|(x, y)| tile_at(x, y));
     let left = || event.downcast_ref::<gdk::ButtonEvent>().is_some_and(|button| button.button() == gdk::BUTTON_PRIMARY);
-    let touch = || Contact(event.event_sequence().as_ptr() as usize as u64);
+    let touch = || Contact::Touch(event.event_sequence().as_ptr() as usize as u64);
     Some(match event.event_type() {
-        Type::ButtonPress if left() => (Device::Mouse, Event::Press(MOUSE, over())),
-        Type::ButtonRelease if left() => (Device::Mouse, Event::Release(MOUSE, over())),
-        Type::MotionNotify => (Device::Mouse, Event::Move(MOUSE, over())),
-        Type::GrabBroken => (Device::Mouse, Event::Cancel(MOUSE)),
-        Type::TouchBegin => (Device::Touch, Event::Press(touch(), over())),
-        Type::TouchUpdate => (Device::Touch, Event::Move(touch(), over())),
-        Type::TouchEnd => (Device::Touch, Event::Release(touch(), over())),
-        Type::TouchCancel => (Device::Touch, Event::Cancel(touch())),
+        Type::ButtonPress if left() => Event::Press(Contact::Mouse, over()),
+        Type::ButtonRelease if left() => Event::Release(Contact::Mouse, over()),
+        Type::MotionNotify => Event::Move(Contact::Mouse, over()),
+        Type::GrabBroken => Event::Cancel(Contact::Mouse),
+        Type::TouchBegin => Event::Press(touch(), over()),
+        Type::TouchUpdate => Event::Move(touch(), over()),
+        Type::TouchEnd => Event::Release(touch(), over()),
+        Type::TouchCancel => Event::Cancel(touch()),
         _ => return None,
     })
 }
