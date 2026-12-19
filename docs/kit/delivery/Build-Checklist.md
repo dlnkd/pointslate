@@ -88,11 +88,11 @@ Weeks 5 and 6 cover 20 hours. A new user can run the preset, move it and recover
 
 ### P10 · Render the browser preset
 
-- [ ] Draw the 3 by 2 layout. Add active, pressed, blocked and unavailable states. Use text and icon cues.
+- [x] Draw the 3 by 2 layout. Add active, pressed, blocked and unavailable states. Use text and icon cues.
 - **Estimate**  6 hours
 - **Dependencies**  P07, P09
 - **Acceptance**  Six default tiles match the contract. A missing permission explains how to recover.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P10.md](../../evidence/P10.md), commit `e15c759`
 
 ### P11 · Remember placement
 

@@ -13,8 +13,10 @@ if [[ ${1:-} == --fresh ]]; then
   trap 'rm -rf "$dir"' EXIT
   git clone --quiet --no-local . "$dir/src"
   echo "Fresh checkout of $(git -C "$dir/src" log -1 --format='%h %s')"
-  exec_in=(podman run --rm --security-opt label=disable -v "$dir/src:/src" -w /src "docker.io/library/rust:$want-slim")
-  "${exec_in[@]}" sh -euc '
+  engine=$(command -v podman || command -v docker)
+  "$engine" run --rm --security-opt label=disable -v "$dir/src:/src" -w /src "docker.io/library/rust:$want-slim" sh -euc '
+    # With Docker, what is built here would belong to root, and could not be deleted afterwards.
+    trap "chown -R $(stat -c %u:%g /src) /src" EXIT
     apt-get -qq update && apt-get -qq install -y --no-install-recommends libgtk-4-dev libgtk4-layer-shell-dev python3-jsonschema >/dev/null 2>&1
     echo "GTK $(pkg-config --modversion gtk4), GTK 4 Layer Shell $(pkg-config --modversion gtk4-layer-shell-0)"
     rustup component add clippy rustfmt >/dev/null 2>&1

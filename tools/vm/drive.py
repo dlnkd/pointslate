@@ -5,6 +5,7 @@ It never touches the desktop it runs on. Settings come from the environment:
   PS_VM_SSH  user@address, reachable with PS_VM_KEY, without a password
   PS_RUN     what starts PointSlate in the VM (default: the release build, which is copied there). For the Flatpak, after
              installing it there: "flatpak run com.dlnkd.PointSlate"
+  PS_BUILD   where that build is (default: target/release; after tools/in-container.sh it is target/container/release)
   PS_OUT     where screenshots go (default: a new temporary directory)
 Needs virsh, ssh and Pillow. Make sure that nobody else is using the VM.
 """
@@ -65,7 +66,7 @@ def recv():
     return {"caret_off":int(s.splitlines()[0]),"losses":int(re.search(r'losses=(\d+)',s).group(1)),"keys":int((re.search(r'presses=(\d+)',s) or [0,0])[1])}
 def install():
     """Copies the release build to the VM."""
-    target = os.path.join(os.path.dirname(__file__), "../../target/release")
+    target = os.environ.get("PS_BUILD") or os.path.join(os.path.dirname(__file__), "../../target/release")
     sh("mkdir -p ps; pkill -x pointslate; pkill -x receiver; sleep .5")
     subprocess.run(["scp", "-q", *SSH[1:-1], f"{target}/pointslate", f"{target}/receiver", f"{HOST}:ps/"], check=True)
 def panel():
