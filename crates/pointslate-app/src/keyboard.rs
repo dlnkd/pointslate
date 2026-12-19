@@ -9,6 +9,7 @@
 use std::cell::RefCell;
 use std::fs::File;
 use std::future::Future;
+use std::net::Shutdown;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
@@ -22,6 +23,7 @@ use ashpd::desktop::{PersistMode, ResponseError, Session};
 use futures_util::future::{Either, select};
 use futures_util::{StreamExt, pin_mut};
 use gtk::glib;
+use pointslate_core::panel::Job;
 use reis::PendingRequestResult;
 use reis::ei::{self, handshake::ContextType, keyboard::KeyState};
 use reis::event::{Connection, Device, DeviceCapability, EiEvent, EiEventConverter};
@@ -29,6 +31,7 @@ use reis::handshake::EiHandshaker;
 use xkbcommon::xkb;
 
 use crate::chord::{Chord, Keys, Problem};
+use crate::strike::{self, strike};
 
 /// Why there is no keyboard access.
 #[derive(Debug)]
@@ -41,8 +44,8 @@ pub enum Refusal {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Everything was handed to the desktop. What the app made of it isn't known.
-    Sent,
+    /// Everything was handed over. [`Notice::Done`] follows when the desktop has taken it in.
+    Sending,
     /// Nothing was sent.
     Unavailable(String),
     /// Sending failed part of the way.
@@ -55,6 +58,8 @@ pub enum Notice {
     Stalled,
     /// The layout in use changed, or the user's list of layouts.
     LayoutChanged,
+    /// The desktop has everything that belongs to this action. What the app made of it isn't known.
+    Done(Job),
     /// Access has ended.
     Lost,
 }
@@ -79,10 +84,30 @@ struct Link {
     context: ei::Context,
     converter: EiEventConverter,
     state: State,
+    /// Actions that the desktop has confirmed since the last read.
+    done: Rc<RefCell<Vec<Job>>>,
+}
+
+/// A keyboard on the way to the desktop.
+struct Wire<'a> {
+    connection: &'a Connection,
+    device: &'a Device,
+    keyboard: ei::Keyboard,
+}
+
+impl strike::Keys for Wire<'_> {
+    fn change(&mut self, key: u32, down: bool) -> Result<(), ()> {
+        self.keyboard.key(key, if down { KeyState::Press } else { KeyState::Released });
+        // Each change needs a frame of its own: a press and release in the same one cancel out.
+        self.device.device().frame(self.connection.serial(), glib::monotonic_time() as u64);
+        self.connection.flush().map_err(|_| ())
+    }
 }
 
 pub struct Keyboard {
     session: Rc<Session<RemoteDesktop>>,
+    /// The same connection as the link's, to cut it at once.
+    socket: UnixStream,
     link: RefCell<Link>,
     /// What the panel hasn't heard yet.
     notices: RefCell<Vec<Notice>>,
@@ -112,7 +137,7 @@ impl Keyboard {
         }
         let session = Rc::new(portal.create_session(Default::default()).await.map_err(portal_error)?);
         match Self::connect(&portal, &session, parent).await {
-            Ok((link, closed)) => Ok((Self { session, link: RefCell::new(link), notices: RefCell::default() }, closed)),
+            Ok((link, socket, closed)) => Ok((Self { session, socket, link: RefCell::new(link), notices: RefCell::default() }, closed)),
             Err(refusal) => {
                 // It may be closed already, for example because the user said no.
                 let _ = session.close().await;
@@ -125,7 +150,7 @@ impl Keyboard {
         portal: &RemoteDesktop,
         session: &Rc<Session<RemoteDesktop>>,
         parent: Option<WindowIdentifier>,
-    ) -> Result<(Link, Closed), Refusal> {
+    ) -> Result<(Link, UnixStream, Closed), Refusal> {
         let devices = SelectDevicesOptions::default().set_devices(DeviceType::KEYBOARD).set_persist_mode(PersistMode::DoNot);
         portal.select_devices(session, devices).await.and_then(|request| request.response()).map_err(portal_error)?;
         let ending = session.clone();
@@ -147,9 +172,10 @@ impl Keyboard {
         }
 
         let socket = portal.connect_to_eis(session, Default::default()).await.map_err(portal_error)?;
-        let context = ei::Context::new(UnixStream::from(socket)).map_err(failed)?;
+        let socket = UnixStream::from(socket);
+        let context = ei::Context::new(socket.try_clone().map_err(failed)?).map_err(failed)?;
         match glib::future_with_timeout(PATIENCE, Link::open(context)).await {
-            Ok(link) => Ok((link?, closed)),
+            Ok(link) => Ok((link?, socket, closed)),
             Err(_) => Err(failed("The desktop didn't offer a keyboard.")),
         }
     }
@@ -182,8 +208,15 @@ impl Keyboard {
         self.notices.take()
     }
 
+    /// Ends the connection at once. reis keeps what it couldn't send and would send it later, which must not happen.
+    /// The desktop releases any key that is still down.
+    pub fn hang_up(&self) {
+        let _ = self.socket.shutdown(Shutdown::Both);
+    }
+
     /// Gives the access back. [`Self::watch`] ends soon after.
     pub async fn close(&self) {
+        self.hang_up();
         // It may have ended already.
         let _ = self.session.close().await;
     }
@@ -207,13 +240,13 @@ impl Keyboard {
     }
 
     /// Presses and releases the shortcut's keys, once. There may be notices afterwards.
-    pub fn send(&self, chord: Chord) -> Outcome {
+    pub fn send(&self, chord: Chord, job: Job) -> Outcome {
         // A click can overtake the news that a key went down just before it, so hear that first.
         if !self.read() {
             return Outcome::Unavailable("Keyboard access has ended".to_owned());
         }
-        let Link { state, converter, .. } = &*self.link.borrow();
-        let connection = converter.connection();
+        let Link { state, converter, done, .. } = &mut *self.link.borrow_mut();
+        let connection = converter.connection().clone();
         let (Some(device), Some(keymap), true) = (&state.device, &state.keymap, state.resumed) else {
             return Outcome::Unavailable("Your desktop isn't taking keys now".to_owned());
         };
@@ -224,17 +257,19 @@ impl Keyboard {
         let Some(keyboard) = device.interface::<ei::Keyboard>() else {
             return Outcome::Unavailable("Your desktop isn't taking keys now".to_owned());
         };
-        let presses = keys.iter().map(|&key| (key, KeyState::Press));
-        let releases = keys.iter().rev().map(|&key| (key, KeyState::Released));
-        for (key, change) in presses.chain(releases) {
-            keyboard.key(key, change);
-            // Each step needs a frame of its own: a press and release in the same one cancel out.
-            device.device().frame(connection.serial(), glib::monotonic_time() as u64);
+        if strike(&keys, &mut Wire { connection: &connection, device, keyboard }).is_err() {
+            self.hang_up();
+            return Outcome::Uncertain;
         }
-        match connection.flush() {
-            Ok(()) => Outcome::Sent,
-            Err(_) => Outcome::Uncertain,
+        // The desktop answers this after it has handled everything before it.
+        let answer = connection.connection().sync(1);
+        let done = done.clone();
+        converter.add_callback_handler(answer, move |_| done.borrow_mut().push(job));
+        if connection.flush().is_err() {
+            self.hang_up();
+            return Outcome::Uncertain;
         }
+        Outcome::Sending
     }
 }
 
@@ -253,7 +288,7 @@ impl Link {
             context.read().map_err(failed)?;
         };
         let converter = EiEventConverter::new(&context, response);
-        let mut link = Self { context, converter, state: State::default() };
+        let mut link = Self { context, converter, state: State::default(), done: Rc::default() };
         loop {
             // There may be events already that arrived with the end of the handshake, so read before waiting.
             if !link.read(&mut Vec::new()) {
@@ -288,6 +323,7 @@ impl Link {
                 notices.extend(self.state.handle(self.converter.connection(), event));
             }
         }
+        notices.extend(self.done.borrow_mut().drain(..).map(Notice::Done));
         // Answers to the desktop, if any. If this fails, the next read fails too.
         let _ = self.converter.connection().flush();
         true

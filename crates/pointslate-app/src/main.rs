@@ -3,6 +3,7 @@
 mod chord;
 mod input;
 mod keyboard;
+mod strike;
 mod ui;
 
 use gtk::prelude::*;

@@ -2,18 +2,21 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ashpd::WindowIdentifier;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use pointslate_core::panel::{self, Effect, Event, Mode, Panel, Session};
+use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
 use pointslate_core::tap::{Contact, Tile, Time};
 
 use crate::chord::{Chord, Key, Problem};
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
+
+/// How long the desktop may take to confirm a shortcut. It normally takes a few milliseconds.
+const ANSWER: Duration = Duration::from_secs(1);
 
 /// Space between the panel and the corner of the screen.
 const MARGIN: i32 = 16;
@@ -67,6 +70,12 @@ struct Ui {
     /// What pressed on the panel last, and the number of taps, for the log.
     contact: Cell<Contact>,
     taps: Cell<u32>,
+    /// The shortcut that the desktop hasn't confirmed yet.
+    sending: Cell<Option<(Job, Chord)>>,
+    /// Why the panel will be paused after the screen is unlocked.
+    why_paused: Cell<Option<&'static str>>,
+    /// How long the computer had been asleep when this was last looked at.
+    slept: Cell<Duration>,
 }
 
 /// The window that explains keyboard access before the desktop asks for it.
@@ -111,6 +120,25 @@ fn panel_button(label: &str, name: &str) -> gtk::Button {
     let button = gtk::Button::builder().label(label).focusable(false).build();
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button
+}
+
+/// The grip's six dots. They are drawn, because not every system has a font with such a character.
+fn dots() -> gtk::DrawingArea {
+    const STEP: f64 = 7.0;
+    let area =
+        gtk::DrawingArea::builder().content_width(12).content_height(20).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
+    area.set_draw_func(|area, context, width, height| {
+        let color = area.color();
+        context.set_source_rgba(color.red().into(), color.green().into(), color.blue().into(), color.alpha().into());
+        for (column, row) in (0..6).map(|n| (n % 2, n / 2)) {
+            let x = f64::from(width) / 2.0 + (f64::from(column) - 0.5) * STEP;
+            let y = f64::from(height) / 2.0 + (f64::from(row) - 1.0) * STEP;
+            context.arc(x, y, 1.8, 0.0, std::f64::consts::TAU);
+            // Drawing can only fail if the surface is gone, and then nobody sees the dots anyway.
+            let _ = context.fill();
+        }
+    });
+    area
 }
 
 /// What a tile does. Every tile on the panel comes from [`ACTIONS`].
@@ -189,7 +217,8 @@ impl Ui {
             window.set_margin(edge, MARGIN);
         }
 
-        let grip = panel_button("⠿", "Collapse or restore the panel");
+        let grip = panel_button("", "Collapse or restore the panel");
+        grip.set_child(Some(&dots()));
         let status = panel_button("", "");
         status.add_css_class("status");
         status.set_hexpand(true);
@@ -234,6 +263,9 @@ impl Ui {
             result: RefCell::default(),
             contact: Cell::new(Contact::Mouse),
             taps: Cell::default(),
+            sending: Cell::default(),
+            why_paused: Cell::default(),
+            slept: Cell::new(time_asleep()),
         });
 
         let on = |button: &gtk::Button, act: fn(&Rc<Self>)| {
@@ -265,6 +297,7 @@ impl Ui {
         let weak = Rc::downgrade(&ui);
         contacts.connect_event(move |_, event| {
             let Some(ui) = weak.upgrade() else { return glib::Propagation::Proceed };
+            ui.notice_sleep();
             if !ui.trust(event) {
                 return glib::Propagation::Stop;
             }
@@ -281,6 +314,7 @@ impl Ui {
         let weak = Rc::downgrade(&ui);
         arrivals.connect_enter(move |_, _, _| {
             if let Some(ui) = weak.upgrade() {
+                ui.notice_sleep();
                 ui.update_pointer(Pointer::moved);
             }
         });
@@ -303,8 +337,48 @@ impl Ui {
                 ui.send(Event::Unmapped);
             }
         });
+        let weak = Rc::downgrade(&ui);
+        app.connect_screensaver_active_notify(move |app| {
+            if let Some(ui) = weak.upgrade() {
+                ui.follow_lock(app.is_screensaver_active());
+            }
+        });
+        if app.is_screensaver_active() {
+            ui.follow_lock(true);
+        }
         ui.draw();
         ui
+    }
+
+    /// The desktop takes keys while the screen is locked too, and gives them to the lock screen. So the panel has to
+    /// stop by itself.
+    fn follow_lock(self: &Rc<Self>, locked: bool) {
+        println!("screen: {}", if locked { "locked" } else { "unlocked" });
+        let was_ready = self.panel.borrow().mode() == Mode::Ready;
+        self.send(if locked { Event::Suspend } else { Event::Resume });
+        if was_ready {
+            self.why_paused.set(Some("Paused, because the screen was locked."));
+        }
+        if !locked && let Some(why) = self.why_paused.take() {
+            self.result.replace(Some(why.to_owned()));
+            self.draw();
+        }
+    }
+
+    /// Disarms the panel if the computer was asleep since the last event. Nothing reports that to a sandboxed app, and
+    /// the screen isn't always locked then.
+    fn notice_sleep(self: &Rc<Self>) {
+        let asleep = time_asleep();
+        if asleep < self.slept.replace(asleep) + Duration::from_millis(100) {
+            return;
+        }
+        println!("the computer was asleep");
+        if self.panel.borrow().mode() == Mode::Ready {
+            self.send(Event::Suspend);
+            self.send(Event::Resume);
+            self.result.replace(Some("Paused, because the computer was asleep.".to_owned()));
+            self.draw();
+        }
     }
 
     fn update_pointer(&self, change: fn(&mut Pointer, Instant)) {
@@ -355,30 +429,57 @@ impl Ui {
                 return;
             }
             Effect::Explain(tile) => format!("This would send {}. Nothing was sent.", action(tile).chord),
-            Effect::Activate(tile, session) => {
-                let chord = action(tile).chord;
-                let keyboard = self.keyboard_of(session);
-                let outcome = match &keyboard {
-                    Some(keyboard) => keyboard.send(chord),
-                    None => Outcome::Unavailable("There is no keyboard access".to_owned()),
-                };
-                for notice in keyboard.iter().flat_map(|keyboard| keyboard.take_notices()) {
-                    self.hear(session, notice);
-                }
-                match outcome {
-                    Outcome::Sent => format!("Sent {chord}."),
-                    Outcome::Unavailable(why) => format!("{why}. Nothing was sent."),
-                    Outcome::Uncertain => {
-                        self.end_access(session);
-                        "It may have been sent. Check the app first.".to_owned()
-                    }
-                }
-            }
+            Effect::Busy(_) => "Still sending the last one. This tap was ignored.".to_owned(),
+            Effect::Activate(tile, session, job) => match self.activate(action(tile).chord, session, job) {
+                Some(result) => result,
+                None => return,
+            },
         };
+        self.finish(result);
+    }
+
+    /// Sends a shortcut. Returns how that ended, or None if the desktop still has to confirm it.
+    fn activate(self: &Rc<Self>, chord: Chord, session: Session, job: Job) -> Option<String> {
+        let keyboard = self.keyboard_of(session);
+        let outcome = match &keyboard {
+            Some(keyboard) => keyboard.send(chord, job),
+            None => Outcome::Unavailable("There is no keyboard access".to_owned()),
+        };
+        for notice in keyboard.iter().flat_map(|keyboard| keyboard.take_notices()) {
+            self.hear(session, notice);
+        }
+        match outcome {
+            Outcome::Sending => {
+                self.sending.set(Some((job, chord)));
+                let ui = Rc::downgrade(self);
+                glib::spawn_future_local(async move {
+                    glib::timeout_future(ANSWER).await;
+                    if let Some(ui) = ui.upgrade().filter(|ui| ui.panel.borrow().is_sending(job)) {
+                        ui.sending.take();
+                        ui.end_access(session);
+                        ui.finish(format!("Your desktop didn't confirm {chord}. Check the app before trying again."));
+                    }
+                });
+                None
+            }
+            Outcome::Unavailable(why) => {
+                self.send(Event::Done(job));
+                Some(format!("{why}. Nothing was sent."))
+            }
+            Outcome::Uncertain => {
+                self.end_access(session);
+                Some(format!("{chord} may have been sent. Check the app before trying again."))
+            }
+        }
+    }
+
+    /// Shows how a tap ended.
+    fn finish(&self, result: String) {
         self.taps.set(self.taps.get() + 1);
         let by = if self.contact.get() == Contact::Mouse { "Mouse" } else { "Touch" };
         println!("tap {} by={by}: {result}", self.taps.get());
         self.result.replace(Some(result));
+        self.draw();
     }
 
     /// Asks for keyboard access, and uses it until it ends.
@@ -429,18 +530,31 @@ impl Ui {
 
     /// Passes on what the desktop said about the keyboard.
     fn hear(self: &Rc<Self>, session: Session, notice: Notice) {
-        println!("keyboard: {notice:?}");
+        if !matches!(notice, Notice::Done(_)) {
+            println!("keyboard: {notice:?}");
+        }
         match notice {
             Notice::Stalled => self.send(Event::Stalled(session)),
             Notice::LayoutChanged => {
                 self.result.take();
                 self.send(Event::LayoutChanged(session));
             }
+            Notice::Done(job) => {
+                self.send(Event::Done(job));
+                if let Some((_, chord)) = self.sending.take().filter(|&(sent, _)| sent == job) {
+                    self.finish(format!("Sent {chord}."));
+                }
+            }
             // Unless it was ended from here, and that already said why.
             Notice::Lost if self.keyboard_of(session).is_some() => {
                 self.end_access(session);
-                self.result.replace(Some("Keyboard access has ended.".to_owned()));
-                self.draw();
+                match self.sending.take() {
+                    Some((_, chord)) => self.finish(format!("{chord} may have been sent. Check the app before trying again.")),
+                    None => {
+                        self.result.replace(Some("Keyboard access has ended.".to_owned()));
+                        self.draw();
+                    }
+                }
             }
             Notice::Lost => {}
         }
@@ -470,6 +584,7 @@ impl Ui {
     fn end_access(self: &Rc<Self>, session: Session) {
         if let Some(keyboard) = self.keyboard_of(session) {
             self.keyboard.take();
+            keyboard.hang_up();
             glib::spawn_future_local(async move { keyboard.close().await });
         }
         self.send(Event::Lost(session));
@@ -596,4 +711,13 @@ impl Ui {
         self.editor.replace(Some(editor.clone()));
         editor.present();
     }
+}
+
+/// How long the computer has been asleep since it started: one clock stops then, and the other doesn't.
+fn time_asleep() -> Duration {
+    use rustix::time::{ClockId, clock_gettime};
+    let read = |clock| Duration::try_from(clock_gettime(clock)).unwrap_or_default();
+    // The difference comes out a little too large, by the time between the two readings: microseconds, normally.
+    let awake = read(ClockId::Monotonic);
+    read(ClockId::Boottime).saturating_sub(awake)
 }

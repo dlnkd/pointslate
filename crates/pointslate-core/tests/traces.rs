@@ -79,8 +79,8 @@ fn step(panel: Panel, trace: &mut Vec<Step>, event: Event, now: u32) -> Panel {
     let acts: Vec<_> = effects
         .iter()
         .filter_map(|effect| match *effect {
-            Effect::Activate(tile, _) | Effect::Explain(tile) => Some(tile),
-            Effect::RequestAccess(_) => None,
+            Effect::Activate(tile, ..) | Effect::Explain(tile) => Some(tile),
+            Effect::RequestAccess(_) | Effect::Busy(_) => None,
         })
         .collect();
     let expected: Vec<_> = completes_a_tap(trace).into_iter().collect();
@@ -93,8 +93,13 @@ fn step(panel: Panel, trace: &mut Vec<Step>, event: Event, now: u32) -> Panel {
         Effect::Activate(..) => mode == Mode::Ready,
         Effect::Explain(_) => mode == Mode::Preview,
         Effect::RequestAccess(_) => true,
+        Effect::Busy(_) => false,
     }));
-    panel
+    // The desktop confirms everything at once here.
+    effects.iter().fold(panel, |panel, effect| match *effect {
+        Effect::Activate(_, _, job) => update(panel, Event::Done(job)).0,
+        _ => panel,
+    })
 }
 
 /// Every event that a contact can cause.

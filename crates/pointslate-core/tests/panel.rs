@@ -1,9 +1,9 @@
-use pointslate_core::panel::{Effect, Event, Mode, Panel, Session, update};
+use pointslate_core::panel::{Effect, Event, Job, Mode, Panel, Session, update};
 use pointslate_core::tap::{self, Contact, Tile, Time};
 
 const DOWN: Event = Event::Tap(tap::Event::Press(Contact::Mouse, Some(Tile(0))), Time(0));
 const UP: Event = Event::Tap(tap::Event::Release(Contact::Mouse, Some(Tile(0))), Time(0));
-const EXPLAIN: Effect = Effect::Explain(Tile(0));
+const EXPLAIN: Did = Did::Other(Effect::Explain(Tile(0)));
 
 /// The panel's nth request for access, counted from 1.
 fn session(n: usize) -> Session {
@@ -18,26 +18,43 @@ fn session(n: usize) -> Session {
     last.expect("n is at least 1")
 }
 
-fn act(n: usize) -> Effect {
-    Effect::Activate(Tile(0), session(n))
+fn request(n: usize) -> Did {
+    Did::Other(Effect::RequestAccess(session(n)))
 }
 
-fn request(n: usize) -> Effect {
-    Effect::RequestAccess(session(n))
+fn act(n: usize) -> Did {
+    Did::Act(session(n))
 }
 
-fn feed(mut panel: Panel, events: &[Event]) -> (Panel, Vec<Effect>) {
+/// What a tap did, without the action's number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Did {
+    Act(Session),
+    Other(Effect),
+}
+
+/// Feeds the events in, and confirms every action at once. Returns what came of it.
+fn feed(mut panel: Panel, events: &[Event]) -> (Panel, Vec<Did>) {
     let mut all = Vec::new();
     for &event in events {
         let (next, effects) = update(panel, event);
         panel = next;
-        all.extend(effects);
+        for effect in effects {
+            all.push(match effect {
+                Effect::Activate(tile, session, job) => {
+                    assert_eq!(tile, Tile(0));
+                    panel = update(panel, Event::Done(job)).0;
+                    Did::Act(session)
+                }
+                other => Did::Other(other),
+            });
+        }
     }
     (panel, all)
 }
 
 /// Starts with a panel that has keyboard access and is paused.
-fn run(events: &[Event]) -> (Panel, Vec<Effect>) {
+fn run(events: &[Event]) -> (Panel, Vec<Did>) {
     let (panel, effects) = feed(Panel::default(), &[Event::Enable, Event::Granted(session(1))]);
     assert_eq!((panel.mode(), effects), (Mode::Paused, vec![request(1)]));
     feed(panel, events)
@@ -191,4 +208,62 @@ fn nothing_works_while_suspended() {
 #[test]
 fn access_lost_while_suspended_stays_lost() {
     assert_eq!(run(&[Event::Suspend, Event::Lost(session(1)), Event::Resume]).0.mode(), Mode::Preview);
+}
+
+/// An armed panel, and the effects of feeding it these events without confirming anything.
+fn unconfirmed(events: &[Event]) -> (Panel, Vec<Effect>) {
+    let (mut panel, _) = run(&[Event::Arm]);
+    let mut all = Vec::new();
+    for &event in events {
+        let (next, effects) = update(panel, event);
+        panel = next;
+        all.extend(effects);
+    }
+    (panel, all)
+}
+
+fn job(effect: Effect) -> Job {
+    let Effect::Activate(_, _, job) = effect else { panic!("{effect:?}") };
+    job
+}
+
+#[test]
+fn taps_during_an_action_are_forgotten() {
+    let (panel, effects) = unconfirmed(&[DOWN, UP, DOWN, UP, DOWN, UP]);
+    assert_eq!(effects[1..], [Effect::Busy(Tile(0)); 2]);
+    let (panel, late) = update(panel, Event::Done(job(effects[0])));
+    assert_eq!(late, [], "they don't follow later");
+    let (_, next) = feed(panel, &[DOWN, UP]);
+    assert_eq!(next, [act(1)], "a new tap works");
+}
+
+#[test]
+fn a_press_during_an_action_may_act_after_it() {
+    let (panel, effects) = unconfirmed(&[DOWN, UP, DOWN]);
+    let (panel, _) = update(panel, Event::Done(job(effects[0])));
+    assert_eq!(feed(panel, &[UP]).1, [act(1)], "it is the release that counts");
+}
+
+#[test]
+fn an_old_confirmation_is_ignored() {
+    let (panel, first) = unconfirmed(&[DOWN, UP]);
+    let (panel, _) = update(panel, Event::Done(job(first[0])));
+    let (panel, _) = update(panel, DOWN);
+    let (panel, second) = update(panel, UP);
+    let (panel, _) = update(panel, Event::Done(job(first[0])));
+    assert!(panel.is_sending(job(second[0])));
+    assert_ne!(job(first[0]), job(second[0]));
+}
+
+#[test]
+fn an_interrupted_action_never_comes_back() {
+    for interruption in [Event::Lost(session(1)), Event::Suspend, Event::OpenEditor, Event::Stalled(session(1))] {
+        let (panel, effects) = unconfirmed(&[DOWN, UP, interruption]);
+        let recovery =
+            [Event::CloseEditor, Event::Resume, Event::Enable, Event::Granted(session(2)), Event::Arm, Event::Done(job(effects[0]))];
+        let (panel, after) = feed(panel, &recovery);
+        assert!(!after.iter().any(|did| matches!(did, Did::Act(_))), "{interruption:?}: {after:?}");
+        assert_eq!(panel.mode(), Mode::Ready, "{interruption:?}");
+        assert!(matches!(feed(panel, &[DOWN, UP]).1[..], [Did::Act(_)]), "{interruption:?}: a new tap works");
+    }
 }

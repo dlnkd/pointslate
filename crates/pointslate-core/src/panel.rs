@@ -5,12 +5,19 @@
 //!
 //! News about access can arrive late, so it carries the number of the request it belongs to. News about any other
 //! request than the current one is ignored.
+//!
+//! Only one action is under way at a time. Until the desktop has confirmed it, further taps do nothing. They aren't
+//! saved up for later, because the user may have moved on by then.
 
 use crate::tap::{self, Tile, Time};
 
 /// One request for keyboard access, and the access that came of it. Each request has its own number.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Session(u64);
+
+/// One action that was started. Each has its own number.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Job(u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -43,6 +50,8 @@ pub enum Event {
     LayoutChanged(Session),
     /// Access ended: revoked, disconnected or failed.
     Lost(Session),
+    /// The desktop confirmed that it has everything that belongs to this action.
+    Done(Job),
     Arm,
     Pause,
     Collapse,
@@ -61,8 +70,11 @@ pub enum Event {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// Run the tile's action, once, and only with the access from this session.
-    Activate(Tile, Session),
+    /// Run the tile's action, once, and only with the access from this session. [`Event::Done`] has to follow, or
+    /// [`Event::Lost`] if that takes too long.
+    Activate(Tile, Session, Job),
+    /// Say that the last action is still under way. The tap is forgotten.
+    Busy(Tile),
     /// Say what the tile would do. Nothing may be sent.
     Explain(Tile),
     /// Ask the desktop for keyboard access, once.
@@ -82,6 +94,10 @@ pub struct Panel {
     access: Access,
     /// The latest request. News about earlier ones is out of date.
     session: Session,
+    /// The action that the desktop hasn't confirmed yet.
+    sending: Option<Job>,
+    /// The latest action.
+    job: Job,
     /// Only ever true with access, outside the editor, while the whole panel shows and the screen isn't locked.
     armed: bool,
     editing: bool,
@@ -111,6 +127,11 @@ impl Panel {
         self.access == Access::Granted && self.session == session
     }
 
+    /// Whether the desktop hasn't confirmed this action yet.
+    pub fn is_sending(&self, job: Job) -> bool {
+        self.sending == Some(job)
+    }
+
     /// The tile to draw as pressed.
     pub fn pressed(&self) -> Option<Tile> {
         self.tap.pressed()
@@ -126,7 +147,18 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
             let tapped;
             (panel.tap, tapped) = tap::update(panel.tap, event, now);
             match before {
-                Mode::Ready => effects.extend(tapped.map(|tile| Effect::Activate(tile, panel.session))),
+                Mode::Ready => {
+                    if let Some(tile) = tapped {
+                        effects.push(match panel.sending {
+                            Some(_) => Effect::Busy(tile),
+                            None => {
+                                panel.job.0 += 1;
+                                panel.sending = Some(panel.job);
+                                Effect::Activate(tile, panel.session, panel.job)
+                            }
+                        });
+                    }
+                }
                 Mode::Preview => effects.extend(tapped.map(Effect::Explain)),
                 // Keep track of contacts in every mode, but let none of them become a tap.
                 Mode::Requesting | Mode::Paused | Mode::Editing | Mode::Suspended => panel.tap.spoil(),
@@ -152,7 +184,10 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
         Event::Lost(_) => {
             panel.access = Access::None;
             panel.armed = false;
+            panel.sending = None;
         }
+        Event::Done(job) if panel.sending == Some(job) => panel.sending = None,
+        Event::Done(_) => {}
         Event::Arm => panel.armed = before == Mode::Ready || before == Mode::Paused && !panel.collapsed,
         Event::Pause => panel.armed = false,
         Event::Collapse => {

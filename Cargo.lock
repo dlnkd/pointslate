@@ -697,6 +697,7 @@ dependencies = [
  "gtk4-layer-shell",
  "pointslate-core",
  "reis",
+ "rustix",
  "xkbcommon",
 ]
 
