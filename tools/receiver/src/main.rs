@@ -29,9 +29,11 @@ fn main() -> glib::ExitCode {
         let count = Rc::new(Cell::new(0));
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        keys.connect_key_pressed(move |_, key, _, _| {
+        keys.connect_key_pressed(move |_, key, code, _| {
             count.set(count.get() + 1);
             println!("down {}", name(key));
+            // The place on the keyboard, whatever the layout has there.
+            println!("code {code}");
             println!("key presses={}", count.get());
             glib::Propagation::Proceed
         });

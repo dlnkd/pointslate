@@ -23,7 +23,7 @@ use reis::ei::{self, handshake::ContextType, keyboard::KeyState};
 use reis::event::{Connection, Device, DeviceCapability, EiEvent};
 use xkbcommon::xkb;
 
-use crate::chord::Chord;
+use crate::chord::{Chord, Keys, Problem};
 
 /// Why there is no keyboard access.
 #[derive(Debug)]
@@ -34,12 +34,12 @@ pub enum Refusal {
     Failed(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     /// Everything was handed to the desktop. What the app made of it isn't known.
     Sent,
     /// Nothing was sent.
-    Unavailable(&'static str),
+    Unavailable(String),
     /// Sending failed part of the way.
     Uncertain,
 }
@@ -48,6 +48,8 @@ pub enum Outcome {
 pub enum Notice {
     /// The desktop stopped taking keys for now.
     Stalled,
+    /// The layout in use changed, or the user's list of layouts.
+    LayoutChanged,
     /// Access has ended.
     Lost,
 }
@@ -62,10 +64,7 @@ struct State {
     keymap: Option<xkb::Keymap>,
     /// The device takes keys now.
     resumed: bool,
-    /// The layout in use, of those in the keymap.
-    group: u32,
-    /// Modifiers held down or latched, on any keyboard.
-    modifiers: u32,
+    keys: Keys,
     /// Counts the times that the device was resumed, as the protocol asks for.
     sequence: u32,
 }
@@ -158,9 +157,9 @@ impl Keyboard {
     /// Follows the connection until access ends.
     pub async fn watch(&self, mut events: Events, notify: impl Fn(Notice)) {
         while let Some(event) = events.next().await {
-            let paused = self.state.borrow_mut().handle(&self.connection, event);
-            if paused {
-                notify(Notice::Stalled);
+            let news = self.state.borrow_mut().handle(&self.connection, event);
+            if let Some(notice) = news {
+                notify(notice);
             }
         }
         self.close().await;
@@ -173,21 +172,35 @@ impl Keyboard {
         let _ = self.session.close().await;
     }
 
+    /// Tells which layout is in use, if the desktop hasn't said so itself. It only reports changes, so this is needed
+    /// when access begins. `names` are all the layouts that the hint counts through.
+    pub fn hint_layout(&self, group: u32, names: &[String]) {
+        let mut state = self.state.borrow_mut();
+        let ours: Vec<_> = state.keymap.iter().flat_map(|keymap| keymap.layouts().map(str::to_owned).collect::<Vec<_>>()).collect();
+        if state.keys.group.is_none() && ours == names && (group as usize) < names.len() {
+            state.keys.group = Some(group);
+        }
+    }
+
+    /// Why this shortcut can't be typed on the layout in use, if that is so. Held keys don't count here.
+    pub fn layout_problem(&self, chord: Chord) -> Option<Problem> {
+        let state = self.state.borrow();
+        let keys = Keys { group: state.keys.group, ..Keys::default() };
+        chord.keys(state.keymap.as_ref()?, keys).err()
+    }
+
     /// Presses and releases the shortcut's keys, once.
     pub fn send(&self, chord: Chord) -> Outcome {
         let state = self.state.borrow();
         let (Some(device), Some(keymap), true) = (&state.device, &state.keymap, state.resumed) else {
-            return Outcome::Unavailable("The desktop isn't taking keys now");
+            return Outcome::Unavailable("Your desktop isn't taking keys now".to_owned());
         };
-        // Held keys would turn this into another shortcut.
-        if state.modifiers != 0 {
-            return Outcome::Unavailable("Let go of the keyboard first");
-        }
-        let Some(keys) = chord.keys(keymap, state.group) else {
-            return Outcome::Unavailable("This keyboard layout can't type it");
+        let keys = match chord.keys(keymap, state.keys) {
+            Ok(keys) => keys,
+            Err(problem) => return Outcome::Unavailable(problem.to_string()),
         };
         let Some(keyboard) = device.interface::<ei::Keyboard>() else {
-            return Outcome::Unavailable("The desktop isn't taking keys now");
+            return Outcome::Unavailable("Your desktop isn't taking keys now".to_owned());
         };
         let presses = keys.iter().map(|&key| (key, KeyState::Press));
         let releases = keys.iter().rev().map(|&key| (key, KeyState::Released));
@@ -204,32 +217,41 @@ impl Keyboard {
 }
 
 impl State {
-    /// Takes note of an event. Returns true if the keyboard stopped taking keys.
-    fn handle(&mut self, connection: &Connection, event: EiEvent) -> bool {
+    /// Takes note of an event, and returns what the panel should know about it.
+    fn handle(&mut self, connection: &Connection, event: EiEvent) -> Option<Notice> {
+        let mut notice = None;
         match event {
             EiEvent::SeatAdded(event) => event.seat.bind_capabilities(DeviceCapability::Keyboard.into()),
             EiEvent::DeviceAdded(event) if self.device.is_none() && event.device.has_capability(DeviceCapability::Keyboard) => {
                 self.keymap = event.device.keymap().and_then(read_keymap);
                 self.device = Some(event.device);
+                notice = Some(Notice::LayoutChanged);
             }
             EiEvent::DeviceResumed(event) if self.device.as_ref() == Some(&event.device) => {
                 self.sequence += 1;
                 event.device.device().start_emulating(connection.serial(), self.sequence);
                 self.resumed = true;
             }
-            EiEvent::DevicePaused(event) if self.device.as_ref() == Some(&event.device) => self.resumed = false,
+            EiEvent::DevicePaused(event) if self.device.as_ref() == Some(&event.device) => {
+                self.resumed = false;
+                notice = Some(Notice::Stalled);
+            }
+            // KWin does this when the user's list of layouts changes, and adds a new one right after.
             EiEvent::DeviceRemoved(event) if self.device.as_ref() == Some(&event.device) => {
-                *self = Self { sequence: self.sequence, ..Self::default() }
+                *self = Self { sequence: self.sequence, ..Self::default() };
+                notice = Some(Notice::Stalled);
             }
             EiEvent::KeyboardModifiers(event) if self.device.as_ref() == Some(&event.device) => {
-                self.group = event.group;
-                self.modifiers = event.depressed | event.latched;
+                if self.keys.group != Some(event.group) {
+                    notice = Some(Notice::LayoutChanged);
+                }
+                self.keys = Keys { group: Some(event.group), held: event.depressed | event.latched, locked: event.locked };
             }
             _ => {}
         }
         // If this fails, the next read of the connection fails too, and ends it.
         let _ = connection.flush();
-        !self.resumed
+        notice
     }
 }
 

@@ -39,6 +39,8 @@ pub enum Event {
     Refused(Session),
     /// The desktop takes no keys for now. There is still access.
     Stalled(Session),
+    /// Another keyboard layout is in use. What a tile would press may have changed since the tap began.
+    LayoutChanged(Session),
     /// Access ended: revoked, disconnected or failed.
     Lost(Session),
     Arm,
@@ -136,11 +138,17 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
             effects.push(Effect::RequestAccess(panel.session));
         }
         Event::Enable => {}
-        Event::Granted(session) | Event::Refused(session) | Event::Stalled(session) | Event::Lost(session) if session != panel.session => {}
+        Event::Granted(session)
+        | Event::Refused(session)
+        | Event::Stalled(session)
+        | Event::LayoutChanged(session)
+        | Event::Lost(session)
+            if session != panel.session => {}
         Event::Granted(_) if panel.access == Access::Requested => panel.access = Access::Granted,
         Event::Refused(_) if panel.access == Access::Requested => panel.access = Access::None,
         Event::Granted(_) | Event::Refused(_) => {}
         Event::Stalled(_) => panel.armed = false,
+        Event::LayoutChanged(_) => panel.tap.spoil(),
         Event::Lost(_) => {
             panel.access = Access::None;
             panel.armed = false;

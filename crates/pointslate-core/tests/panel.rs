@@ -155,6 +155,15 @@ fn collapsing_does_not_end_editing() {
 }
 
 #[test]
+fn another_layout_cancels_a_tap_but_leaves_the_panel_armed() {
+    let change = Event::LayoutChanged(session(1));
+    let (panel, effects) = run(&[Event::Arm, DOWN, change, UP]);
+    assert_eq!((panel.mode(), effects), (Mode::Ready, vec![]));
+    assert_eq!(feed(panel, &[DOWN, UP]).1, [act(1)]);
+    assert_eq!(run(&[Event::Arm, DOWN, Event::LayoutChanged(session(2)), UP]).1, [act(1)], "news of another session");
+}
+
+#[test]
 fn old_news_about_access_is_ignored() {
     // The first session ends, and the user allows a second one. Then late news of the first one arrives.
     let (panel, _) = run(&[Event::Lost(session(1)), Event::Enable]);

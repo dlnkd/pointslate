@@ -8,13 +8,20 @@ window.panel { background: none; }
 .slate button:active { background: #26364b; }
 .slate.handle { padding: 6px; }
 .tile { min-width: 130px; min-height: 92px; border-radius: 10px; color: #142334; outline: 3px solid transparent; outline-offset: -3px; }
+.tile.mint { background: #9ceacd; }
 .tile.sky { background: #b3d9fe; }
 .tile.lilac { background: #cdc3ff; }
+.tile.amber { background: #ffd28d; }
+.tile.slate-blue { background: #32445c; color: #ffffff; }
+.tile.mint.off { background: #6da490; }
 .tile.sky.off { background: #7d98b2; }
 .tile.lilac.off { background: #8f8ab0; }
+.tile.amber.off { background: #b29363; }
+.tile.slate-blue.off { background: #28374b; color: #c3ccd8; }
 .tile.pressed { outline-color: #ffffff; }
-.tile.sky.pressed { background: #93c5f5; }
-.tile.lilac.pressed { background: #b3a6f5; }
+/* After the others, so that it wins. */
+.tile.blocked { background: #18263b; color: #c3ccd8; outline: 2px dashed #6f8096; outline-offset: -2px; }
 .tile .name { font-size: 17px; font-weight: bold; }
 .tile .detail { font-family: monospace; font-size: 13px; }
+.tile.blocked .detail { font-family: inherit; font-size: 12px; }
 .note { min-height: 38px; font-size: 13px; color: #dbe2ea; }

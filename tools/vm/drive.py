@@ -109,15 +109,24 @@ def log(pattern): return sh(f"grep -a '{pattern}' ps/panel.log").splitlines()
 def portal(kind):
     """How many questions ("request") or grants ("session") Plasma's portal has open now, except GTK's own sessions."""
     return int(sh(f"busctl --user tree --list org.freedesktop.impl.portal.desktop.kde | grep -v '/gtk[0-9]*$' | grep -c '/{kind}/[^/]*/[^/]*$'").splitlines()[-1])
+NAMES = ["new", "next", "reopen", "find", "tile", "undo"]
 def where():
-    """Where the panel's parts are on the screen. Stops if something covers the tile."""
+    """Where the panel's parts are on the screen. "tile" is Address. Stops if something covers the panel."""
     l, t, r, b = box()
-    tile = Image.open(f"{OUT}/box.png").convert("RGB").getpixel((l + 20, t + 130))
-    assert tile in ((0x7d, 0x98, 0xb2), (0xb3, 0xd9, 0xfe)), f"something covers the panel: {tile}"
-    return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), "tile": (l+78, t+112), "reopen": (r-78, t+112)}
-def request(answer):
+    lilac = Image.open(f"{OUT}/box.png").convert("RGB").getpixel((l + 294, t + 80))
+    assert lilac in ((0x8f, 0x8a, 0xb0), (0xcd, 0xc3, 0xff)), f"something covers the panel: {lilac}"
+    tiles = {name: (l + 78 + 137*(n % 3), t + 112 + 98*(n // 3)) for n, name in enumerate(NAMES)}
+    return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), **tiles}
+def layouts(names):
+    """Sets the user's keyboard layouts, and switches to the first one."""
+    sh(f"kwriteconfig6 --file kxkbrc --group Layout --key VariantList ''; kwriteconfig6 --file kxkbrc --group Layout --key Use true; "
+       f"kwriteconfig6 --notify --file kxkbrc --group Layout --key LayoutList {names}; gdbus emit --session --object-path /Layouts --signal org.kde.keyboard.reloadConfig"); time.sleep(1.5)
+    layout(0)
+def layout(n):
+    sh(f"busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts setLayout u {n}"); time.sleep(.6)
+def request(answer, french=False):
     """Asks for access from the panel, and answers Plasma's dialog: allow, deny or close."""
     s = where(); click(*s["status"]); time.sleep(1.2); shot(f"{OUT}/setup.png")
     key("tab"); key("ret"); time.sleep(2.5); shot(f"{OUT}/dialog.png")
     ok("Plasma asks", portal("request"), 1)
-    key(*{"allow": ["alt", "a"], "deny": ["alt", "d"], "close": ["alt", "f4"]}[answer]); time.sleep(1.8)
+    key(*{"allow": ["alt", "q" if french else "a"], "deny": ["alt", "d"], "close": ["alt", "f4"]}[answer]); time.sleep(1.8)

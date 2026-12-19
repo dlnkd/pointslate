@@ -11,8 +11,8 @@ authors = ["dlnkd"]
 publish = false
 
 [workspace.dependencies]
-# v4_12 is the oldest GTK that has everything used here.
-gtk = { package = "gtk4", version = "0.11.5", features = ["v4_12"] }
+# v4_18 is the oldest GTK that has everything used here: it says which keyboard layout is in use.
+gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
 gtk4-layer-shell = "0.9.0"
 # Without its default runtime (tokio): everything runs on GTK's main loop, with async-io watching the sockets.
 # "screencast" only adds types that "remote_desktop" 0.14.3 doesn't compile without. PointSlate never asks for the screen.

@@ -11,7 +11,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::panel::{self, Effect, Event, Mode, Panel, Session};
 use pointslate_core::tap::{Contact, Tile, Time};
 
-use crate::chord::Chord;
+use crate::chord::{Chord, Key, Problem};
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 
@@ -25,11 +25,21 @@ struct Action {
     color: &'static str,
 }
 
-/// The panel's tiles, from the left. Both are shortcuts that browsers have.
-const ACTIONS: [Action; 2] = [
-    Action { name: "Address", chord: Chord { shift: false, letter: 'l' }, color: "sky" },
-    Action { name: "Reopen tab", chord: Chord { shift: true, letter: 't' }, color: "lilac" },
+/// The panel's tiles, from the top left. They are the kit's Browser panel, with Undo in place of Play / pause, which
+/// comes with P17.
+const ACTIONS: [Action; 6] = [
+    Action { name: "New tab", chord: ctrl(Key::Letter('t')), color: "mint" },
+    Action { name: "Next tab", chord: ctrl(Key::Tab), color: "sky" },
+    Action { name: "Reopen tab", chord: Chord { shift: true, key: Key::Letter('t') }, color: "lilac" },
+    Action { name: "Find", chord: ctrl(Key::Letter('f')), color: "slate-blue" },
+    Action { name: "Address", chord: ctrl(Key::Letter('l')), color: "slate-blue" },
+    Action { name: "Undo", chord: ctrl(Key::Letter('z')), color: "amber" },
 ];
+const COLUMNS: usize = 3;
+
+const fn ctrl(key: Key) -> Chord {
+    Chord { shift: false, key }
+}
 
 pub fn load_style() {
     let css = gtk::CssProvider::new();
@@ -44,8 +54,8 @@ struct Ui {
     body: gtk::Box,
     slate: gtk::Box,
     status: gtk::Button,
-    row: gtk::Box,
-    tiles: [gtk::Box; ACTIONS.len()],
+    grid: gtk::Grid,
+    tiles: [TileView; ACTIONS.len()],
     note: gtk::Label,
     setup: RefCell<Option<Setup>>,
     editor: RefCell<Option<gtk::ApplicationWindow>>,
@@ -108,20 +118,40 @@ fn action(tile: Tile) -> &'static Action {
     &ACTIONS[usize::from(tile.0)]
 }
 
-impl Action {
-    fn tile(&self) -> gtk::Box {
-        let name = gtk::Label::builder().label(self.name).css_classes(["name"]).build();
-        let keys = gtk::Label::builder().label(self.chord.to_string()).css_classes(["detail"]).build();
+/// A tile's widgets that change.
+struct TileView {
+    root: gtk::Box,
+    detail: gtk::Label,
+}
+
+impl TileView {
+    fn new(action: &Action) -> Self {
+        let name = gtk::Label::builder().label(action.name).css_classes(["name"]).build();
+        let detail = gtk::Label::builder().css_classes(["detail"]).build();
         let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
         words.set_valign(gtk::Align::Center);
         words.set_vexpand(true);
-        words.append(&name);
-        words.append(&keys);
-        let tile = gtk::Box::builder().accessible_role(gtk::AccessibleRole::Button).css_classes(["tile", self.color]).build();
         words.set_hexpand(true);
-        tile.append(&words);
-        tile.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", self.name, self.chord))]);
-        tile
+        words.append(&name);
+        words.append(&detail);
+        let root = gtk::Box::builder().accessible_role(gtk::AccessibleRole::Button).css_classes(["tile", action.color]).build();
+        root.append(&words);
+        Self { root, detail }
+    }
+
+    /// `problem` says why the tile's shortcut can't be typed, if so. It shows in words and in the tile's outline, not
+    /// only in its color.
+    fn draw(&self, action: &Action, off: bool, pressed: bool, problem: Option<Problem>) {
+        for (class, wanted) in [("off", off), ("pressed", pressed), ("blocked", problem.is_some())] {
+            if wanted { self.root.add_css_class(class) } else { self.root.remove_css_class(class) }
+        }
+        let detail = match problem {
+            None => action.chord.to_string(),
+            Some(Problem::UnknownLayout) => "Which layout?".to_owned(),
+            Some(_) => "Not on this layout".to_owned(),
+        };
+        self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, {detail}", action.name))]);
+        self.detail.set_label(&detail);
     }
 }
 
@@ -172,19 +202,18 @@ impl Ui {
         controls.append(&edit);
         header.append(&controls);
 
-        let row = gtk::Box::builder().spacing(6).homogeneous(true).build();
-        let tiles = ACTIONS.map(|action| {
-            let tile = action.tile();
-            row.append(&tile);
-            tile
-        });
+        let grid = gtk::Grid::builder().row_spacing(6).column_spacing(6).column_homogeneous(true).row_homogeneous(true).build();
+        let tiles = ACTIONS.map(|action| TileView::new(&action));
+        for (slot, tile) in tiles.iter().enumerate() {
+            grid.attach(&tile.root, (slot % COLUMNS) as i32, (slot / COLUMNS) as i32, 1, 1);
+        }
         // Two lines, always, so that the panel keeps its size.
         let note = gtk::Label::builder().css_classes(["note"]).wrap(true).lines(2).max_width_chars(1).valign(gtk::Align::Center).build();
 
         let slate = gtk::Box::new(gtk::Orientation::Vertical, 6);
         slate.add_css_class("slate");
         slate.append(&header);
-        slate.append(&row);
+        slate.append(&grid);
         slate.append(&note);
         window.set_child(Some(&slate));
 
@@ -194,7 +223,7 @@ impl Ui {
             body: controls,
             slate,
             status,
-            row,
+            grid,
             tiles,
             note,
             setup: RefCell::default(),
@@ -297,7 +326,7 @@ impl Ui {
         let (left, top) = self.window.surface_transform();
         let mut widget = self.window.pick(x - left, y - top, gtk::PickFlags::DEFAULT);
         while let Some(found) = widget {
-            if let Some(slot) = self.tiles.iter().position(|tile| found == *tile) {
+            if let Some(slot) = self.tiles.iter().position(|tile| found == tile.root) {
                 return Some(Tile(slot as u8));
             }
             widget = found.parent();
@@ -329,7 +358,7 @@ impl Ui {
             Effect::Activate(tile, session) => {
                 let chord = action(tile).chord;
                 let keyboard = self.keyboard_of(session);
-                match keyboard.map_or(Outcome::Unavailable("There is no keyboard access"), |keyboard| keyboard.send(chord)) {
+                match keyboard.map_or(Outcome::Unavailable("There is no keyboard access".to_owned()), |keyboard| keyboard.send(chord)) {
                     Outcome::Sent => format!("Sent {chord}."),
                     Outcome::Unavailable(why) => format!("{why}. Nothing was sent."),
                     Outcome::Uncertain => {
@@ -365,6 +394,9 @@ impl Ui {
                 return;
             }
         };
+        if let Some((group, names)) = self.layout_in_use().await {
+            keyboard.hint_layout(group, &names);
+        }
         self.send(Event::Granted(session));
         if !self.panel.borrow().has_access(session) {
             // Nobody is waiting for it any more.
@@ -384,6 +416,10 @@ impl Ui {
             println!("keyboard: {notice:?}");
             match notice {
                 Notice::Stalled => ui.send(Event::Stalled(session)),
+                Notice::LayoutChanged => {
+                    ui.result.take();
+                    ui.send(Event::LayoutChanged(session));
+                }
                 // Unless it was ended from here, and that already said why.
                 Notice::Lost if ui.keyboard_of(session).is_some() => {
                     ui.end_access(session);
@@ -394,6 +430,21 @@ impl Ui {
             }
         };
         keyboard.watch(events, notify).await;
+    }
+
+    /// The keyboard layout in use and the names of all of them. Wayland only tells the window that has the keyboard, so
+    /// this works while the setup window has it: it gets it back when the desktop's dialog closes.
+    async fn layout_in_use(&self) -> Option<(u32, Vec<String>)> {
+        let window = self.setup.borrow().as_ref()?.window.clone();
+        for _ in 0..25 {
+            if window.is_active() {
+                let keyboard = gtk::prelude::WidgetExt::display(&window).default_seat()?.keyboard()?;
+                let names = keyboard.layout_names().iter().map(ToString::to_string).collect();
+                return Some((keyboard.active_layout_index().try_into().ok()?, names));
+            }
+            glib::timeout_future(std::time::Duration::from_millis(20)).await;
+        }
+        None
     }
 
     /// The keyboard, if it still belongs to this session.
@@ -452,7 +503,7 @@ impl Ui {
         let panel = self.panel.borrow();
         let (mode, collapsed) = (panel.mode(), panel.collapsed());
         self.body.set_visible(!collapsed);
-        self.row.set_visible(!collapsed);
+        self.grid.set_visible(!collapsed);
         self.note.set_visible(!collapsed);
         if collapsed {
             self.slate.add_css_class("handle")
@@ -483,10 +534,10 @@ impl Ui {
         };
         self.note.set_label(self.result.borrow().as_deref().unwrap_or(note));
         let off = !matches!(mode, Mode::Ready | Mode::Preview);
-        for (slot, tile) in self.tiles.iter().enumerate() {
-            for (class, wanted) in [("off", off), ("pressed", panel.pressed() == Some(Tile(slot as u8)))] {
-                if wanted { tile.add_css_class(class) } else { tile.remove_css_class(class) }
-            }
+        let keyboard = self.keyboard.borrow().as_ref().map(|(_, keyboard)| keyboard.clone());
+        for (slot, (tile, action)) in self.tiles.iter().zip(&ACTIONS).enumerate() {
+            let problem = keyboard.as_ref().and_then(|keyboard| keyboard.layout_problem(action.chord));
+            tile.draw(action, off, panel.pressed() == Some(Tile(slot as u8)), problem);
         }
     }
 
