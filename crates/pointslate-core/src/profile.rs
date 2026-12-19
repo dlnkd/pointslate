@@ -112,6 +112,11 @@ named!(Color { Mint = "mint", Lilac = "lilac", Amber = "amber", Sky = "sky", Ros
 named!(Media { PlayPause = "play_pause", Next = "next", Previous = "previous" });
 
 impl Profile {
+    /// The panel that PointSlate starts with: the kit's Browser example.
+    pub fn browser() -> Self {
+        Self::from_json(include_bytes!("../presets/browser.json")).expect("a test reads it")
+    }
+
     /// Checks what no button can tell by itself.
     pub fn new(name: Text<32>, buttons: Vec<Button>) -> Result<Self, Refusal> {
         if buttons.is_empty() || buttons.len() > usize::from(COLUMNS * ROWS) {

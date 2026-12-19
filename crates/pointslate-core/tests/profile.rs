@@ -55,6 +55,12 @@ fn every_example_gives_the_expected_result() {
 }
 
 #[test]
+fn the_browser_preset_is_the_kits_example() {
+    let example = fs::read(spec("examples/valid-browser.json")).expect("the kit has it");
+    assert_eq!(Profile::browser(), Profile::from_json(&example).expect("it is valid"));
+}
+
+#[test]
 fn raw_input_is_refused_like_the_kit_does() {
     assert_eq!(verdict(br#"{"version":1,"version":1}"#), "duplicate-key");
     assert_eq!(verdict(&[b'x'; MAX_SIZE + 1]), "size");

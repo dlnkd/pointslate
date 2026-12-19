@@ -1,10 +1,12 @@
-//! PointSlate: a floating panel of shortcuts for KDE Plasma. So far it has two fixed tiles.
+//! PointSlate: a floating panel of shortcuts for KDE Plasma. So far it only has its Browser panel.
 
 mod chord;
+mod icon;
 mod input;
 mod keyboard;
 mod modifiers;
 mod strike;
+mod tile;
 mod ui;
 
 use gtk::prelude::*;

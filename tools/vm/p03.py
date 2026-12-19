@@ -24,7 +24,7 @@ def covered():
 def permission():
     s = begin(); click(*s["tile"]); time.sleep(.3)
     ok("a new start has no access and has asked for nothing", (portal("request"), portal("session"), log("access")), (0, 0, []))
-    ok("preview: a tap explains and sends nothing", (log("^tap"), keys()), (["tap 1 by=Mouse: This would send Ctrl+L. Nothing was sent."], []))
+    ok("preview: a tap explains and sends nothing", (log("^tap"), keys()), (["tap 1 by=Mouse: This would send Ctrl+L. Nothing was sent. To use it, press Enable."], []))
     for answer in ("deny", "close"):
         request(answer); ok(f"{answer}: refused, and the session is gone", (log("access")[-1], portal("session")), ("access refused: Denied", 0))
         key("alt", "f4"); time.sleep(.6); click(400, 200); time.sleep(.2); keys(); click(*s["tile"]); time.sleep(.3); ok(f"{answer}: a tap still only explains", ("Nothing was sent" in log("^tap")[-1], keys()), (True, []))

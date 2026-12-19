@@ -3,25 +3,32 @@ window.panel { background: none; }
 .slate { background: #18263b; color: #ffffff; border-radius: 16px; padding: 12px; }
 .slate button { min-width: 48px; min-height: 48px; padding: 0 4px; border: none; border-radius: 10px; box-shadow: none; background: #32445c; color: #ffffff; font-weight: bold; }
 /* Wide enough for its longest label, so that the panel keeps its size when the label changes. */
-.slate .status { min-width: 136px; }
+.slate .status { min-width: 148px; }
+.slate .edit { padding: 0 10px; }
 .slate button:hover { background: #3e5370; }
 .slate button:active { background: #26364b; }
 .slate.handle { padding: 6px; }
-.tile { min-width: 130px; min-height: 92px; border-radius: 10px; color: #142334; outline: 3px solid transparent; outline-offset: -3px; }
-.tile.mint { background: #9ceacd; }
-.tile.sky { background: #b3d9fe; }
-.tile.lilac { background: #cdc3ff; }
-.tile.amber { background: #ffd28d; }
-.tile.slate-blue { background: #32445c; color: #ffffff; }
-.tile.mint.off { background: #6da490; }
-.tile.sky.off { background: #7d98b2; }
-.tile.lilac.off { background: #8f8ab0; }
-.tile.amber.off { background: #b29363; }
-.tile.slate-blue.off { background: #28374b; color: #c3ccd8; }
-.tile.pressed { outline-color: #ffffff; }
-/* After the others, so that it wins. */
-.tile.blocked { background: #18263b; color: #c3ccd8; outline: 2px dashed #6f8096; outline-offset: -2px; }
-.tile .name { font-size: 17px; font-weight: bold; }
-.tile .detail { font-family: monospace; font-size: 13px; }
-.tile.blocked .detail { font-family: inherit; font-size: 12px; }
+.slate .title { font-size: 17px; font-weight: bold; padding: 0 6px; }
+/* The ring around a pressed tile is drawn in the gap between the tiles, where it stands out from every color. */
+.tile { min-width: 130px; min-height: 92px; border-radius: 10px; color: #142334; outline: 3px solid transparent; }
+.free { min-width: 130px; min-height: 92px; }
+.tile.color-mint { background: #9ceacd; }
+.tile.color-sky { background: #b3d9fe; }
+.tile.color-lilac { background: #cdc3ff; }
+.tile.color-amber { background: #ffd28d; }
+.tile.color-rose { background: #ffbebc; }
+.tile.color-slate { background: #32445c; color: #ffffff; }
+.tile.color-mint.off { background: #6da490; }
+.tile.color-sky.off { background: #7d98b2; }
+.tile.color-lilac.off { background: #8f8ab0; }
+.tile.color-amber.off { background: #b29363; }
+.tile.color-rose.off { background: #b28584; }
+.tile.color-slate.off { background: #28374b; color: #c3ccd8; }
+/* After the colors, so that these win. They look the same while the panel is paused. */
+.tile.blocked, .tile.unavailable { background: #18263b; color: #c3ccd8; outline: 2px dashed #8fa0b6; outline-offset: -2px; }
+.tile.unavailable { outline-style: solid; outline-color: #6f8096; }
+.tile.pressed { outline: 3px solid #ffffff; outline-offset: 0; }
+.tile .name { font-size: 15px; font-weight: bold; line-height: 1.1; margin: 0 4px; }
+.tile .hint { font-family: monospace; font-size: 12px; }
+.tile.blocked .hint, .tile.unavailable .hint { font-family: inherit; }
 .note { min-height: 38px; font-size: 13px; color: #dbe2ea; }

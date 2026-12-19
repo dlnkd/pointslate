@@ -9,12 +9,13 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
-use pointslate_core::profile::{Chord, Key, Letter};
+use pointslate_core::profile::{Action, Button, COLUMNS, Chord, Profile, ROWS};
 use pointslate_core::tap::{Contact, Tile, Time};
 
-use crate::chord::Problem;
+use crate::icon::{self, Picture};
 use crate::input::{self, Pointer};
-use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
+use crate::keyboard::{Keyboard, Notice, Outcome};
+use crate::tile::{TileView, Trouble};
 
 /// How long the desktop may take to confirm a shortcut. It normally takes a few milliseconds.
 const ANSWER: Duration = Duration::from_secs(1);
@@ -22,32 +23,13 @@ const ANSWER: Duration = Duration::from_secs(1);
 /// Space between the panel and the corner of the screen.
 const MARGIN: i32 = 16;
 
-struct Action {
-    name: &'static str,
-    chord: Chord,
-    /// The tile's style class.
-    color: &'static str,
-}
+/// The answer to a tap on a media button. They come with P17.
+const NO_MEDIA: &str = "PointSlate can't control media players yet. Nothing was sent.";
 
-/// The panel's tiles, from the top left. They are the kit's Browser panel, with Undo in place of Play / pause, which
-/// comes with P17.
-const ACTIONS: [Action; 6] = [
-    Action { name: "New tab", chord: ctrl(letter('T')), color: "mint" },
-    Action { name: "Next tab", chord: ctrl(Key::Tab), color: "sky" },
-    Action { name: "Reopen tab", chord: Chord { shift: true, key: letter('T') }, color: "lilac" },
-    Action { name: "Find", chord: ctrl(letter('F')), color: "slate-blue" },
-    Action { name: "Address", chord: ctrl(letter('L')), color: "slate-blue" },
-    Action { name: "Undo", chord: ctrl(letter('Z')), color: "amber" },
-];
-const COLUMNS: usize = 3;
-
-const fn ctrl(key: Key) -> Chord {
-    Chord { shift: false, key }
-}
-
-const fn letter(letter: char) -> Key {
-    Key::Letter(Letter::new(letter).expect("a capital letter"))
-}
+/// What the panel says while there is no keyboard access, depending on why.
+const NOT_ASKED: &str = "Try the buttons. Nothing is sent to other apps.";
+const REFUSED: &str = "Keyboard access is off. Press Enable to ask for it again.";
+const ENDED: &str = "Keyboard access has ended. Press Enable to ask for it again.";
 
 pub fn load_style() {
     let css = gtk::CssProvider::new();
@@ -62,8 +44,12 @@ struct Ui {
     body: gtk::Box,
     slate: gtk::Box,
     status: gtk::Button,
+    status_icon: Picture,
+    status_text: gtk::Label,
     grid: gtk::Grid,
-    tiles: [TileView; ACTIONS.len()],
+    profile: Profile,
+    /// In the order of the profile's buttons, like the numbers in [`Tile`].
+    tiles: Vec<TileView>,
     note: gtk::Label,
     setup: RefCell<Option<Setup>>,
     editor: RefCell<Option<gtk::ApplicationWindow>>,
@@ -72,6 +58,8 @@ struct Ui {
     keyboard: RefCell<Option<(Session, Rc<Keyboard>)>>,
     /// The result of the last tap, shown until the mode changes.
     result: RefCell<Option<String>>,
+    /// Why there is no keyboard access, while there is none.
+    no_access: Cell<&'static str>,
     /// What pressed on the panel last, and the number of taps, for the log.
     contact: Cell<Contact>,
     taps: Cell<u32>,
@@ -121,10 +109,18 @@ fn explain_unsupported(app: &gtk::Application) {
 }
 
 /// A button for the panel. The panel never has the keyboard focus, so nothing on it can be focused either.
-fn panel_button(label: &str, name: &str) -> gtk::Button {
-    let button = gtk::Button::builder().label(label).focusable(false).build();
+fn panel_button(content: &impl IsA<gtk::Widget>, name: &str) -> gtk::Button {
+    let button = gtk::Button::builder().child(content).focusable(false).build();
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button
+}
+
+/// What is on a button: an icon and a word.
+fn icon_and_text(icon: &Picture, text: &gtk::Label) -> gtk::Box {
+    let content = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
+    content.append(&icon.area);
+    content.append(text);
+    content
 }
 
 /// The grip's six dots. They are drawn, because not every system has a font with such a character.
@@ -146,46 +142,21 @@ fn dots() -> gtk::DrawingArea {
     area
 }
 
-/// What a tile does. Every tile on the panel comes from [`ACTIONS`].
-fn action(tile: Tile) -> &'static Action {
-    &ACTIONS[usize::from(tile.0)]
-}
-
-/// A tile's widgets that change.
-struct TileView {
-    root: gtk::Box,
-    detail: gtk::Label,
-}
-
-impl TileView {
-    fn new(action: &Action) -> Self {
-        let name = gtk::Label::builder().label(action.name).css_classes(["name"]).build();
-        let detail = gtk::Label::builder().css_classes(["detail"]).build();
-        let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        words.set_valign(gtk::Align::Center);
-        words.set_vexpand(true);
-        words.set_hexpand(true);
-        words.append(&name);
-        words.append(&detail);
-        let root = gtk::Box::builder().accessible_role(gtk::AccessibleRole::Button).css_classes(["tile", action.color]).build();
-        root.append(&words);
-        Self { root, detail }
+/// Puts a tile for each button on the grid, and something empty in the free places, so that these keep their size.
+fn lay_out(profile: &Profile, grid: &gtk::Grid) -> Vec<TileView> {
+    let mut free: Vec<_> = (0..ROWS).flat_map(|row| (0..COLUMNS).map(move |column| (column, row))).collect();
+    let tiles = profile.buttons().iter().map(|button| {
+        let (column, row, cells) = (button.slot.column(), button.slot.row(), button.span.cells());
+        free.retain(|&(x, y)| y != row || !(column..column + cells).contains(&x));
+        let tile = TileView::new(button);
+        grid.attach(&tile.root, column.into(), row.into(), cells.into(), 1);
+        tile
+    });
+    let tiles = tiles.collect();
+    for (column, row) in free {
+        grid.attach(&gtk::Box::builder().css_classes(["free"]).build(), column.into(), row.into(), 1, 1);
     }
-
-    /// `problem` says why the tile's shortcut can't be typed, if so. It shows in words and in the tile's outline, not
-    /// only in its color.
-    fn draw(&self, action: &Action, off: bool, pressed: bool, problem: Option<Problem>) {
-        for (class, wanted) in [("off", off), ("pressed", pressed), ("blocked", problem.is_some())] {
-            if wanted { self.root.add_css_class(class) } else { self.root.remove_css_class(class) }
-        }
-        let detail = match problem {
-            None => action.chord.to_string(),
-            Some(Problem::UnknownLayout | Problem::UnreportedLayout) => "Which layout?".to_owned(),
-            Some(_) => "Not on this layout".to_owned(),
-        };
-        self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, {detail}", action.name))]);
-        self.detail.set_label(&detail);
-    }
+    tiles
 }
 
 /// An ordinary window, with its buttons at the bottom right.
@@ -222,25 +193,33 @@ impl Ui {
             window.set_margin(edge, MARGIN);
         }
 
-        let grip = panel_button("", "Collapse or restore the panel");
-        grip.set_child(Some(&dots()));
-        let status = panel_button("", "");
+        let profile = Profile::browser();
+        let grip = panel_button(&dots(), "Collapse or restore the panel");
+        // It gets the space that the buttons leave, and can't make the panel wider.
+        let name = gtk::Label::builder()
+            .label(profile.name())
+            .css_classes(["title"])
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(1)
+            .hexpand(true)
+            .xalign(0.0)
+            .build();
+        let (status_icon, status_text) = (Picture::new(16, icon::EYE), gtk::Label::new(None));
+        let status = panel_button(&icon_and_text(&status_icon, &status_text), "");
         status.add_css_class("status");
-        status.set_hexpand(true);
-        let edit = panel_button("Edit", "Edit this panel");
+        let edit = panel_button(&icon_and_text(&Picture::new(16, icon::PENCIL), &gtk::Label::new(Some("Edit"))), "Edit this panel");
+        edit.add_css_class("edit");
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         header.append(&grip);
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         controls.set_hexpand(true);
+        controls.append(&name);
         controls.append(&status);
         controls.append(&edit);
         header.append(&controls);
 
         let grid = gtk::Grid::builder().row_spacing(6).column_spacing(6).column_homogeneous(true).row_homogeneous(true).build();
-        let tiles = ACTIONS.map(|action| TileView::new(&action));
-        for (slot, tile) in tiles.iter().enumerate() {
-            grid.attach(&tile.root, (slot % COLUMNS) as i32, (slot / COLUMNS) as i32, 1, 1);
-        }
+        let tiles = lay_out(&profile, &grid);
         // Two lines, always, so that the panel keeps its size.
         let note = gtk::Label::builder().css_classes(["note"]).wrap(true).lines(2).max_width_chars(1).valign(gtk::Align::Center).build();
 
@@ -257,7 +236,10 @@ impl Ui {
             body: controls,
             slate,
             status,
+            status_icon,
+            status_text,
             grid,
+            profile,
             tiles,
             note,
             setup: RefCell::default(),
@@ -266,6 +248,7 @@ impl Ui {
             pointer: Cell::new(Pointer::new(Instant::now())),
             keyboard: RefCell::default(),
             result: RefCell::default(),
+            no_access: Cell::new(NOT_ASKED),
             contact: Cell::new(Contact::Mouse),
             taps: Cell::default(),
             sending: Cell::default(),
@@ -405,12 +388,16 @@ impl Ui {
         let (left, top) = self.window.surface_transform();
         let mut widget = self.window.pick(x - left, y - top, gtk::PickFlags::DEFAULT);
         while let Some(found) = widget {
-            if let Some(slot) = self.tiles.iter().position(|tile| found == tile.root) {
-                return Some(Tile(slot as u8));
+            if let Some(index) = self.tiles.iter().position(|tile| found == tile.root) {
+                return Some(Tile(index as u8));
             }
             widget = found.parent();
         }
         None
+    }
+
+    fn button(&self, tile: Tile) -> &Button {
+        &self.profile.buttons()[usize::from(tile.0)]
     }
 
     /// Updates the panel and the screen, and does what follows from it.
@@ -433,11 +420,20 @@ impl Ui {
                 glib::spawn_future_local(self.clone().request_access(session));
                 return;
             }
-            Effect::Explain(tile) => format!("This would send {}. Nothing was sent.", action(tile).chord),
+            Effect::Explain(tile) => match self.button(tile).action {
+                Action::Chord(chord) => format!("This would send {chord}. Nothing was sent. To use it, press Enable."),
+                Action::Media(_) => NO_MEDIA.to_owned(),
+            },
             Effect::Busy(_) => "Still sending the last one. This tap was ignored.".to_owned(),
-            Effect::Activate(tile, session, job) => match self.activate(action(tile).chord, session, job) {
-                Some(result) => result,
-                None => return,
+            Effect::Activate(tile, session, job) => match self.button(tile).action {
+                Action::Chord(chord) => match self.activate(chord, session, job) {
+                    Some(result) => result,
+                    None => return,
+                },
+                Action::Media(_) => {
+                    self.send(Event::Done(job));
+                    NO_MEDIA.to_owned()
+                }
             },
         };
         self.finish(result);
@@ -462,7 +458,7 @@ impl Ui {
                     if let Some(ui) = ui.upgrade().filter(|ui| ui.panel.borrow().is_sending(job)) {
                         ui.sending.take();
                         ui.end_access(session);
-                        ui.finish(format!("Your desktop didn't confirm {chord}. Check the app before trying again."));
+                        ui.finish(format!("Your desktop didn't confirm {chord}. Check the app, then press Enable to go on."));
                     }
                 });
                 None
@@ -473,7 +469,7 @@ impl Ui {
             }
             Outcome::Uncertain => {
                 self.end_access(session);
-                Some(format!("{chord} may have been sent. Check the app before trying again."))
+                Some(maybe_sent(chord))
             }
         }
     }
@@ -499,11 +495,9 @@ impl Ui {
             Ok(opened) => opened,
             Err(refusal) => {
                 println!("access refused: {refusal:?}");
+                self.no_access.set(REFUSED);
                 self.send(Event::Refused(session));
-                self.open_setup(Some(match refusal {
-                    Refusal::Denied => "Keyboard access is off. You can still edit and preview this panel.".to_owned(),
-                    Refusal::Failed(why) => format!("Keyboard access didn't work: {why}\n\nYou can still edit and preview this panel."),
-                }));
+                self.open_setup(Some(format!("{refusal}\n\nYou can still edit and preview this panel.")));
                 return;
             }
         };
@@ -556,11 +550,8 @@ impl Ui {
             Notice::Lost if self.keyboard_of(session).is_some() => {
                 self.end_access(session);
                 match self.sending.take() {
-                    Some((_, chord)) => self.finish(format!("{chord} may have been sent. Check the app before trying again.")),
-                    None => {
-                        self.result.replace(Some("Keyboard access has ended.".to_owned()));
-                        self.draw();
-                    }
+                    Some((_, chord)) => self.finish(maybe_sent(chord)),
+                    None => self.draw(),
                 }
             }
             Notice::Lost => {}
@@ -591,6 +582,7 @@ impl Ui {
     fn end_access(self: &Rc<Self>, session: Session) {
         if let Some(keyboard) = self.keyboard_of(session) {
             self.keyboard.take();
+            self.no_access.set(ENDED);
             keyboard.hang_up();
             glib::spawn_future_local(async move { keyboard.close().await });
         }
@@ -657,21 +649,22 @@ impl Ui {
             self.window.set_layer(layer);
         }
 
-        let (label, name) = match mode {
-            Mode::Preview => ("Preview · Enable", "Preview only. Enable shortcuts"),
-            Mode::Requesting => ("Waiting…", "Waiting for your answer to the desktop's question"),
-            Mode::Paused => ("Paused · Arm", "Paused. Arm the panel"),
-            Mode::Ready => ("Ready", "Ready. Pause the panel"),
-            Mode::Editing => ("Editing", "Paused while the editor is open"),
-            Mode::Suspended => ("Locked", "Paused while the screen is locked"),
+        let (icon, label, name) = match mode {
+            Mode::Preview => (icon::EYE, "Preview · Enable", "Preview only. Enable shortcuts"),
+            Mode::Requesting => (icon::CLOCK, "Waiting…", "Waiting for your answer to the desktop's question"),
+            Mode::Paused => (icon::PAUSE, "Paused · Arm", "Paused. Arm the panel"),
+            Mode::Ready => (icon::CHECK, "Ready", "Ready. Pause the panel"),
+            Mode::Editing => (icon::PENCIL, "Editing", "Paused while the editor is open"),
+            Mode::Suspended => (icon::LOCK, "Locked", "Paused while the screen is locked"),
         };
-        self.status.set_label(label);
+        self.status_icon.set(icon);
+        self.status_text.set_label(label);
         // Not set_sensitive(): GTK 4.24 leaves bits of the old label behind when it draws an insensitive button.
         self.status.update_state(&[gtk::accessible::State::Disabled(matches!(mode, Mode::Editing | Mode::Requesting | Mode::Suspended))]);
         self.status.update_property(&[gtk::accessible::Property::Label(name)]);
 
         let note = match mode {
-            Mode::Preview => "Try the buttons. Nothing is sent to other apps.",
+            Mode::Preview => self.no_access.get(),
             Mode::Requesting => "Your desktop is asking you about keyboard access.",
             Mode::Paused => "Click the window you want to control, then Arm.",
             Mode::Ready => "Goes to the window you clicked last.",
@@ -681,9 +674,12 @@ impl Ui {
         self.note.set_label(self.result.borrow().as_deref().unwrap_or(note));
         let off = !matches!(mode, Mode::Ready | Mode::Preview);
         let keyboard = self.keyboard.borrow().as_ref().map(|(_, keyboard)| keyboard.clone());
-        for (slot, (tile, action)) in self.tiles.iter().zip(&ACTIONS).enumerate() {
-            let problem = keyboard.as_ref().and_then(|keyboard| keyboard.layout_problem(action.chord));
-            tile.draw(action, off, panel.pressed() == Some(Tile(slot as u8)), problem);
+        for (index, (tile, button)) in self.tiles.iter().zip(self.profile.buttons()).enumerate() {
+            let trouble = match button.action {
+                Action::Chord(chord) => keyboard.as_ref().and_then(|keyboard| keyboard.layout_problem(chord)).map(Trouble::Blocked),
+                Action::Media(_) => Some(Trouble::Unavailable),
+            };
+            tile.draw(button, off, panel.pressed() == Some(Tile(index as u8)), trouble.as_ref());
         }
     }
 
@@ -718,6 +714,10 @@ impl Ui {
         self.editor.replace(Some(editor.clone()));
         editor.present();
     }
+}
+
+fn maybe_sent(chord: Chord) -> String {
+    format!("{chord} may have been sent. Check the app, then press Enable to go on.")
 }
 
 /// How long the computer has been asleep since it started: one clock stops then, and the other doesn't.

@@ -13,7 +13,7 @@ def got():
     lines = sh("grep -a '^down\\|^up\\|^code' ps/receiver.log").splitlines(); new = lines[seen:]; seen = len(lines); return new
 def events(): return [l for l in got() if not l.startswith("code")]
 def chord(*names): return [f"down {n}" for n in names] + [f"up {n}" for n in reversed(names)]
-CTRL_Z, CTRL_L, CTRL_SHIFT_T = chord("Control_L", "z"), chord("Control_L", "l"), chord("Control_L", "Shift_L", "T")
+CTRL_TAB, CTRL_L, CTRL_SHIFT_T = chord("Control_L", "Tab"), chord("Control_L", "l"), chord("Control_L", "Shift_L", "T")
 def hold(code, down): send({"type": "key", "data": {"key": {"type": "qcode", "data": code}, "down": down}})
 def said(): return log("^tap")[-1].split(": ", 1)[1]
 def begin(names, first=0, french=False):
@@ -33,7 +33,7 @@ def first():
     from_menu = bool(sh("pgrep -x pointslate"))
     if not from_menu: panel()
     click(400, 200); got(); shot(f"{OUT}/first-2-preview.png"); s = where(); click(*s["reopen"]); time.sleep(.5); ok("preview: a tap sends nothing", got(), [])
-    if not from_menu: ok("and the panel explains it", said(), "This would send Ctrl+Shift+T. Nothing was sent.")
+    if not from_menu: ok("and the panel explains it", said(), "This would send Ctrl+Shift+T. Nothing was sent. To use it, press Enable.")
     request("allow"); click(400, 200); got(); shot(f"{OUT}/first-3-allowed.png"); click(*s["reopen"]); time.sleep(.5); ok("allowed, not armed yet: nothing", got(), [])
     click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(.5); shot(f"{OUT}/first-4-tap.png"); ok("armed: one tap, one Ctrl+Shift+T", events(), CTRL_SHIFT_T)
     end_access(); click(400, 200); got(); click(*s["reopen"]); time.sleep(.5); ok("End in Plasma's tray: nothing is sent any more", (portal("session"), got()), (0, []))
@@ -42,29 +42,29 @@ def first():
 def held():
     s = begin("de")
     for name, code, sym in (("Shift", "shift", "Shift_L"), ("Ctrl", "ctrl", "Control_L"), ("Alt", "alt", "Alt_L"), ("AltGr", "alt_r", "ISO_Level3_Shift")):
-        hold(code, True); time.sleep(.3); down = events(); click(*s["undo"]); time.sleep(.4); during = got(); why = said(); hold(code, False); time.sleep(.3); up = events()
+        hold(code, True); time.sleep(.3); down = events(); click(*s["tile"]); time.sleep(.4); during = got(); why = said(); hold(code, False); time.sleep(.3); up = events()
         ok(f"{name} held on a real keyboard: nothing is sent, and it isn't released", (down, during, up, why), ([f"down {sym}"], [], [f"up {sym}"], "Let go of the keyboard first. Nothing was sent."))
-        click(400, 200); got(); click(*s["undo"]); time.sleep(.4); ok(f"after {name}: works again", events(), CTRL_Z)
+        click(400, 200); got(); click(*s["tile"]); time.sleep(.4); ok(f"after {name}: works again", events(), CTRL_L)
     bad = []
     for n in range(20):
-        click(400, 200); move(s["undo"][0] + 2, s["undo"][1]); time.sleep(.1); move(*s["undo"]); time.sleep(.1); got(); hold("alt", True); button(True); button(False); time.sleep(.3); hold("alt", False); time.sleep(.2); keys = events()
+        click(400, 200); move(s["tile"][0] + 2, s["tile"][1]); time.sleep(.1); move(*s["tile"]); time.sleep(.1); got(); hold("alt", True); button(True); button(False); time.sleep(.3); hold("alt", False); time.sleep(.2); keys = events()
         if keys != chord("Alt_L"): bad.append(keys)
     ok("Alt goes down right before the click, 20 times: never sent", bad, [])
-    click(400, 200); key("caps_lock"); time.sleep(.3); got(); click(*s["undo"]); time.sleep(.4); tapped = got(); key("ctrl", "y"); time.sleep(.3); typed = got(); key("caps_lock"); ok("Caps Lock on: the same as on a real keyboard", (tapped == typed, len(tapped)), (True, 6))
+    click(400, 200); key("caps_lock"); time.sleep(.3); got(); click(*s["tile"]); time.sleep(.4); tapped = got(); key("ctrl", "l"); time.sleep(.3); typed = got(); key("caps_lock"); ok("Caps Lock on: the same as on a real keyboard", (tapped == typed, len(tapped)), (True, 6))
 
 def one():
-    for name, z in (("us", "z"), ("de", "y"), ("fr", "w")):
+    for name, l, t in (("us", "l", "t"), ("us(dvorak)", "p", "k"), ("fr", "l", "t")):
         s = begin(name, french=name == "fr")
-        for what, real, tile, want in (("Ctrl+Z", ["ctrl", z], "undo", CTRL_Z), ("Ctrl+Shift+T", ["ctrl", "shift", "t"], "reopen", CTRL_SHIFT_T)):
+        for what, real, tile, want in (("Ctrl+L", ["ctrl", l], "tile", CTRL_L), ("Ctrl+Shift+T", ["ctrl", "shift", t], "reopen", CTRL_SHIFT_T)):
             click(*s[tile]); time.sleep(.4); tapped = got(); click(400, 200); key(*real); time.sleep(.4); ok(f"{name}: {what} is the same as on a real keyboard, key for key", (tapped == got(), [l for l in tapped if l[:4] != "code"]), (True, want))
 
 def two():
-    for first, name in enumerate(("US", "German")):
-        s = begin("us,de", first); shot(f"{OUT}/p08-two-{first}.png"); click(*s["undo"]); time.sleep(.4)
-        ok(f"{name} on, of two layouts: Undo isn't sent, and the panel says why", (got(), "doesn't say which layout" in said()), ([], True))
-        for tile, want in (("tile", CTRL_L), ("reopen", CTRL_SHIFT_T)): click(*s[tile]); time.sleep(.4); ok(f"   {tile} is on the same keys in both, so it works", events(), want)
-        layout(1 - first); time.sleep(.3); click(*s["undo"]); click(*s["tile"]); time.sleep(.4); ok("   after switching: the same", events(), CTRL_L)
-    layouts("us"); time.sleep(.5); click(*s["status"]); time.sleep(.3); got(); click(*s["undo"]); time.sleep(.4); ok("only one layout left: Undo works", events(), CTRL_Z)
+    for first, name in enumerate(("US", "Dvorak")):
+        s = begin("us,us(dvorak)", first); shot(f"{OUT}/p08-two-{first}.png"); click(*s["tile"]); time.sleep(.4)
+        ok(f"{name} on, of two layouts: Address isn't sent, and the panel says why", (got(), "doesn't say which layout" in said()), ([], True))
+        click(*s["next"]); time.sleep(.4); ok("   Next tab is on the same keys in both, so it works", events(), CTRL_TAB)
+        layout(1 - first); time.sleep(.3); click(*s["tile"]); click(*s["next"]); time.sleep(.4); ok("   after switching: the same", events(), CTRL_TAB)
+    layouts("us"); time.sleep(.5); click(*s["status"]); time.sleep(.3); got(); click(*s["tile"]); time.sleep(.4); ok("only one layout left: Address works", events(), CTRL_L)
 
 def sticky():
     """With sticky keys, a modifier stays on after it was pressed and released."""

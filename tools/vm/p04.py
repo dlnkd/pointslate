@@ -103,7 +103,7 @@ def t03():
     print("      data from an earlier run:", sh("find ~/.var/app/com.dlnkd.PointSlate ~/.config/pointslate -type f 2>/dev/null | wc -l"), "files")
     fresh(); seen = 0; s = where(); tries = lambda: len(log("access requested"))
     for tile in ("tile", "reopen"): click(*s[tile]); time.sleep(.2)
-    ok("preview works without access", (tries(), [line.split(": ")[1] for line in log("^tap")], keys()), (0, ["This would send Ctrl+L. Nothing was sent.", "This would send Ctrl+Shift+T. Nothing was sent."], []))
+    ok("preview works without access", (tries(), [line.split(": ")[1] for line in log("^tap")], keys()), (0, ["This would send Ctrl+L. Nothing was sent. To use it, press Enable.", "This would send Ctrl+Shift+T. Nothing was sent. To use it, press Enable."], []))
     request("deny"); ok("deny", (log("access")[-1], tries(), portal("session")), ("access refused: Denied", 1, 0)); shot(f"{OUT}/t03-denied.png")
     key("alt", "f4"); time.sleep(.5); click(*s["status"]); time.sleep(1.2); key("ret"); time.sleep(.8)
     ok("cancel setup with Not now: nothing is asked", (tries(), portal("request")), (1, 0))

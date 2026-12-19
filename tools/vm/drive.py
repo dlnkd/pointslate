@@ -8,7 +8,7 @@ It never touches the desktop it runs on. Settings come from the environment:
   PS_OUT     where screenshots go (default: a new temporary directory)
 Needs virsh, ssh and Pillow. Make sure that nobody else is using the VM.
 """
-import json, os, re, subprocess, tempfile, time
+import base64, json, os, re, subprocess, tempfile, time
 
 from PIL import Image
 
@@ -115,7 +115,7 @@ def end_access():
         busctl --user get-property $item /StatusNotifierItem org.kde.StatusNotifierItem Id | grep -q xdg-desktop-portal-kde || continue
         id=$(busctl --user call $item /MenuBar com.canonical.dbusmenu GetLayout iias -- 0 -1 0 | grep -o '"submenu" [0-9]* (ia{sv}av) [0-9]*' | awk '{print $4}')
         busctl --user call $item /MenuBar com.canonical.dbusmenu Event isvu $id clicked s "" 0; done"""); time.sleep(1)
-NAMES = ["new", "next", "reopen", "find", "tile", "undo"]
+NAMES = ["new", "next", "reopen", "find", "tile", "play"]
 def where():
     """Where the panel's parts are on the screen. "tile" is Address. Stops if something covers the panel."""
     l, t, r, b = box()
@@ -123,17 +123,31 @@ def where():
     assert lilac in ((0x8f, 0x8a, 0xb0), (0xcd, 0xc3, 0xff)), f"something covers the panel: {lilac}"
     tiles = {name: (l + 78 + 137*(n % 3), t + 112 + 98*(n // 3)) for n, name in enumerate(NAMES)}
     return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), **tiles}
+TREE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+def walk(o):
+    print(o.get_role_name(), o.get_state_set().contains(Atspi.StateType.SENSITIVE), o.get_name().replace(chr(10), ' '), sep='|')
+    for n in range(o.get_child_count()): walk(o.get_child_at_index(n))
+desk = Atspi.get_desktop(0)
+for n in range(desk.get_child_count()):
+    if desk.get_child_at_index(n).get_name() == 'pointslate': walk(desk.get_child_at_index(n))"""
+def tree():
+    """What PointSlate's windows tell a screen reader: (role, whether it can be used, name). Needs Python's gi and at-spi2-core in the VM."""
+    lines = [l.split("|", 2) for l in sh(f"echo {base64.b64encode(TREE.encode()).decode()} | base64 -d | timeout 20 python3 -").splitlines()]
+    return [(role, usable == "True", name) for role, usable, name in lines]
 def layouts(names):
-    """Sets the user's keyboard layouts, and switches to the first one. KWin sometimes misses the change (6 of 270 times), so this checks."""
-    def write(value):
-        sh(f"kwriteconfig6 --file kxkbrc --group Layout --key VariantList ''; kwriteconfig6 --file kxkbrc --group Layout --key Use true; "
-           f"kwriteconfig6 --notify --file kxkbrc --group Layout --key LayoutList {value}; gdbus emit --session --object-path /Layouts --signal org.kde.keyboard.reloadConfig"); time.sleep(1.5)
-    def used(): return ",".join(re.findall(r'"([a-z]+)" "', sh("busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts getLayoutsList")))
-    write(names)
+    """Sets the user's keyboard layouts, such as "us,us(dvorak)", and switches to the first one. KWin sometimes misses the change (6 of 270 times), so this checks."""
+    pairs = [re.fullmatch(r"(\w+)(?:\((\w+)\))?", name).groups("") for name in names.split(",")]
+    full = {"us": "English (US)", "us(dvorak)": "English (Dvorak)", "de": "German", "fr": "French", "ru": "Russian"}
+    def write(pairs):
+        lists = [",".join(part) for part in zip(*pairs)]
+        sh(f"kwriteconfig6 --file kxkbrc --group Layout --key VariantList '{lists[1]}'; kwriteconfig6 --file kxkbrc --group Layout --key Use true; "
+           f"kwriteconfig6 --notify --file kxkbrc --group Layout --key LayoutList {lists[0]}; gdbus emit --session --object-path /Layouts --signal org.kde.keyboard.reloadConfig"); time.sleep(1.5)
+    def used(): return re.findall(r'"\w+" "[^"]*" "([^"]*)"', sh("busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts getLayoutsList"))
+    write(pairs)
     for _ in range(5):
-        if used() == names: break
+        if used() == [full[name] for name in names.split(",")]: break
         # Writing the same value again wouldn't tell KWin anything.
-        print(f"      KWin missed the change to {names} and still uses {used()}: trying again"); write("de" if names == "us" else "us"); write(names)
+        print(f"      KWin missed the change to {names} and still uses {used()}: trying again"); write([("de" if names == "us" else "us", "")]); write(pairs)
     else: raise RuntimeError(f"KWin doesn't take the layouts {names}")
     layout(0)
 def layout(n):

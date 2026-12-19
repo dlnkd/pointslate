@@ -7,6 +7,7 @@
 //! ignored that data had arrived, and spun. The panel then didn't know that Alt was held, and sent a shortcut anyway.
 
 use std::cell::RefCell;
+use std::fmt;
 use std::fs::File;
 use std::future::Future;
 use std::net::Shutdown;
@@ -40,8 +41,26 @@ use crate::strike::{self, strike};
 pub enum Refusal {
     /// The user said no, or closed the dialog.
     Denied,
-    /// The desktop can't do it, or something failed.
+    /// The desktop has nothing that gives apps keyboard access.
+    Unsupported,
+    /// Something went wrong.
     Failed(String),
+}
+
+/// What happened, and what the user can do about it.
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Denied => f.write_str("Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks."),
+            Self::Unsupported => f.write_str(
+                "Your desktop doesn't offer keyboard access to apps. On KDE Plasma 6, that comes with the package \
+                 xdg-desktop-portal-kde. Make sure that it is installed, log out and in again, and then try again.",
+            ),
+            Self::Failed(why) => {
+                write!(f, "Keyboard access didn't work. Try again. If that doesn't help, log out and in first.\n\nThe problem was: {why}")
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,10 +159,13 @@ impl Keyboard {
     /// Asks the user for keyboard access, and waits until a keyboard is ready. Returns it with what [`Self::watch`]
     /// needs.
     pub async fn open(parent: Option<WindowIdentifier>) -> Result<(Self, Closed), Refusal> {
-        let portal = RemoteDesktop::new().await.map_err(portal_error)?;
-        if !portal.available_device_types().await.map_err(portal_error)?.contains(DeviceType::KEYBOARD) {
-            return Err(failed("This desktop doesn't offer keyboard access."));
-        }
+        let portal = match Self::portal().await {
+            Ok((portal, devices)) if devices.contains(DeviceType::KEYBOARD) => portal,
+            answer => {
+                println!("no portal for the keyboard: {:?}", answer.map(|(_, devices)| devices));
+                return Err(Refusal::Unsupported);
+            }
+        };
         let session = Rc::new(portal.create_session(Default::default()).await.map_err(portal_error)?);
         match Self::connect(&portal, &session, parent).await {
             Ok((link, socket, closed)) => {
@@ -156,6 +178,14 @@ impl Keyboard {
                 Err(refusal)
             }
         }
+    }
+
+    /// The portal, and the kinds of devices that it can give access to. Asking for these is what shows whether the desktop
+    /// has this portal at all.
+    async fn portal() -> Result<(RemoteDesktop, DeviceType), ashpd::Error> {
+        let portal = RemoteDesktop::new().await?;
+        let devices = portal.available_device_types().await?;
+        Ok((portal, devices))
     }
 
     async fn connect(

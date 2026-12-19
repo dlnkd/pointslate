@@ -3,7 +3,8 @@ import base64, sys
 
 from drive import *
 
-US, DE, FR, RU = range(4)
+# Dvorak has all the letters in other places than US. T, F and L are in the same place on a French keyboard.
+US, DVORAK, FR, RU = range(4)
 seen = 0
 def got():
     """The key events that reached the receiver since the last call, with the codes of the keys pressed."""
@@ -11,53 +12,53 @@ def got():
     lines = sh("grep -a '^down\\|^up\\|^code' ps/receiver.log").splitlines(); new = lines[seen:]; seen = len(lines); return new
 def chord(*names): return [f"down {n}" for n in names] + [f"up {n}" for n in reversed(names)]
 def events(): return [l for l in got() if not l.startswith("code")]
-CTRL_Z, CTRL_L, CTRL_SHIFT_T = chord("Control_L", "z"), chord("Control_L", "l"), chord("Control_L", "Shift_L", "T")
+CTRL_TAB, CTRL_L, CTRL_SHIFT_T = chord("Control_L", "Tab"), chord("Control_L", "l"), chord("Control_L", "Shift_L", "T")
 def hold(code, down): send({"type": "key", "data": {"key": {"type": "qcode", "data": code}, "down": down}})
-def begin(first=US, names="us,de,fr,ru"):
+def begin(first=US, names="us,us(dvorak),fr,ru"):
     """Starts everything with one layout in use, allows access and arms the panel."""
     global seen
     layouts(names); layout(first); fresh(); seen = 0; s = where(); request("allow", french=first == FR); ok("access is granted", log("access")[-1], "access granted"); click(400, 200); click(*s["status"]); time.sleep(.3); got(); return s
 
 def compare():
     s = begin()
-    # Where Z is on a real keyboard with each layout, named by the US letter printed there.
-    for name, group, z in (("US", US, "z"), ("German", DE, "y"), ("French", FR, "w")):
+    # Where L and T are on a real keyboard with each layout, named by the US letter printed there.
+    for name, group, l, t in (("US", US, "l", "t"), ("Dvorak", DVORAK, "p", "k"), ("French", FR, "l", "t")):
         layout(group); got()
-        for what, real, tile, want in (("Ctrl+Z", ["ctrl", z], "undo", CTRL_Z), ("Ctrl+Shift+T", ["ctrl", "shift", "t"], "reopen", CTRL_SHIFT_T)):
+        for what, real, tile, want in (("Ctrl+L", ["ctrl", l], "tile", CTRL_L), ("Ctrl+Shift+T", ["ctrl", "shift", t], "reopen", CTRL_SHIFT_T), ("Ctrl+Tab", ["ctrl", "tab"], "next", CTRL_TAB)):
             key(*real); time.sleep(.4); typed = got(); click(*s[tile]); time.sleep(.4); tapped = got()
             ok(f"{name}: {what} is the same as on a real keyboard, key for key", (tapped == typed, [l for l in tapped if l[:4] != "code"]), (True, want))
     layout(RU); got(); shot(f"{OUT}/t07-russian.png")
-    for tile in ("new", "reopen", "find", "tile", "undo"): click(*s[tile])
-    time.sleep(.4); ok("Russian: the five tiles with letters send nothing, and say why", (got(), log("^tap")[-1].split(": ")[1]), ([], "The Russian layout has no key for it. Nothing was sent."))
-    layout(US); got(); click(*s["undo"]); time.sleep(.4); ok("back on US: Ctrl+Z", events(), CTRL_Z)
+    for tile in ("new", "reopen", "find", "tile"): click(*s[tile])
+    time.sleep(.4); ok("Russian: the four tiles with letters send nothing, and say why", (got(), log("^tap")[-1].split(": ")[1]), ([], "The Russian layout has no key for it. Nothing was sent."))
+    layout(US); got(); click(*s["tile"]); time.sleep(.4); ok("back on US: Ctrl+L", events(), CTRL_L)
 
 def start():
-    for name, group in (("US", US), ("German", DE), ("French", FR)):
-        s = begin(group); click(*s["undo"]); time.sleep(.4); ok(f"started with {name} in use: the first tap is right", events(), CTRL_Z)
+    for name, group in (("US", US), ("Dvorak", DVORAK), ("French", FR)):
+        s = begin(group); click(*s["tile"]); time.sleep(.4); ok(f"started with {name} in use: the first tap is right", events(), CTRL_L)
 
 def switch():
-    plug(); s = begin(); U = s["undo"]
+    plug(); s = begin(); U = s["tile"]
     move(U[0] + 2, U[1]); time.sleep(.1); move(*U); time.sleep(.1)
-    for group in (DE, US):
+    for group in (DVORAK, US):
         button(True); time.sleep(.2); layout(group); button(False); time.sleep(.4); ok("the layout changes while the mouse holds a tile: nothing", got(), [])
-        click(*U); time.sleep(.4); ok("the next tap is right for the new layout", events(), CTRL_Z); time.sleep(.6)
-        finger("begin", 0, *U); time.sleep(.2); layout(US if group == DE else DE); finger("end", 0); time.sleep(.4); ok("the same with a finger: nothing", got(), [])
-        layout(group); tap(U); time.sleep(.4); ok("and the next one is right", events(), CTRL_Z); time.sleep(.6); move(*U); time.sleep(.1)
+        click(*U); time.sleep(.4); ok("the next tap is right for the new layout", events(), CTRL_L); time.sleep(.6)
+        finger("begin", 0, *U); time.sleep(.2); layout(US if group == DVORAK else DVORAK); finger("end", 0); time.sleep(.4); ok("the same with a finger: nothing", got(), [])
+        layout(group); tap(U); time.sleep(.4); ok("and the next one is right", events(), CTRL_L); time.sleep(.6); move(*U); time.sleep(.1)
 
 def held():
-    s = begin(DE)
+    s = begin(FR)
     for name, code, sym in (("Shift", "shift", "Shift_L"), ("Ctrl", "ctrl", "Control_L"), ("Alt", "alt", "Alt_L"), ("AltGr", "alt_r", "ISO_Level3_Shift")):
-        hold(code, True); time.sleep(.3); down = events(); click(*s["undo"]); time.sleep(.4); during = got(); hold(code, False); time.sleep(.3); up = events()
+        hold(code, True); time.sleep(.3); down = events(); click(*s["tile"]); time.sleep(.4); during = got(); hold(code, False); time.sleep(.3); up = events()
         ok(f"{name} held on a real keyboard: nothing is sent, and it isn't released", (down, during, up), ([f"down {sym}"], [], [f"up {sym}"]))
-        click(400, 200); got(); click(*s["undo"]); time.sleep(.4); ok(f"after {name}: works again", events(), CTRL_Z)
-    key("caps_lock"); time.sleep(.3); got(); click(*s["undo"]); time.sleep(.4); tapped = got(); key("ctrl", "y"); time.sleep(.3); typed = got(); key("caps_lock"); time.sleep(.3)
+        click(400, 200); got(); click(*s["tile"]); time.sleep(.4); ok(f"after {name}: works again", events(), CTRL_L)
+    key("caps_lock"); time.sleep(.3); got(); click(*s["tile"]); time.sleep(.4); tapped = got(); key("ctrl", "l"); time.sleep(.3); typed = got(); key("caps_lock"); time.sleep(.3)
     ok("Caps Lock on: the same as on a real keyboard", (tapped == typed, len(tapped)), (True, 6)); got()
-    text("ab"); time.sleep(.3); ok("nothing is stuck: plain letters", events(), chord("a") + chord("b"))
+    text("sb"); time.sleep(.3); ok("nothing is stuck: plain letters", events(), chord("s") + chord("b"))
 
 def last_moment():
-    s = begin(DE); bad = []
+    s = begin(DVORAK); bad = []
     for n in range(20):
-        click(400, 200); move(s["undo"][0] + 2, s["undo"][1]); time.sleep(.1); move(*s["undo"]); time.sleep(.1); got()
+        click(400, 200); move(s["tile"][0] + 2, s["tile"][1]); time.sleep(.1); move(*s["tile"]); time.sleep(.1); got()
         # As fast as the VM takes them.
         hold("alt", True); button(True); button(False); time.sleep(.3); hold("alt", False); time.sleep(.2)
         keys = events()
@@ -67,37 +68,37 @@ def last_moment():
 def early():
     """Shift goes down before there is access, and stays down."""
     global seen
-    layouts("us,de"); layout(DE); fresh(); seen = 0; s = where(); click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(2.5)
+    layouts("us,us(dvorak)"); layout(DVORAK); fresh(); seen = 0; s = where(); click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(2.5)
     # "Allow" or "Approve" is in one of these places, depending on the question.
     hold("shift", True); time.sleep(.1); click(717, 446); click(786, 452); click(722, 450); time.sleep(1.8); click(400, 200); click(*s["status"]); time.sleep(.3); got()
     # The VM loses a key press now and then, so make sure that Shift is down.
-    key("a"); time.sleep(.3); ok("access is granted, and Shift is still held", (log("access")[-1], events()), ("access granted", ["down A", "up A"])); click(*s["undo"]); time.sleep(.4)
+    key("a"); time.sleep(.3); ok("access is granted, and Shift is still held", (log("access")[-1], events()), ("access granted", ["down A", "up A"])); click(*s["tile"]); time.sleep(.4)
     ok("the first tap with Shift still held: nothing", (events(), log("^tap")[-1].split(": ")[1]), ([], "Let go of the keyboard first. Nothing was sent.")); hold("shift", False); time.sleep(.3); got()
-    click(*s["undo"]); time.sleep(.4); ok("after Shift is released: Ctrl+Z", events(), CTRL_Z)
+    click(*s["tile"]); time.sleep(.4); ok("after Shift is released: Ctrl+L", events(), CTRL_L)
 
 def idle():
     """Once, the panel sometimes spun after the first keyboard events."""
     worst = 0
     for _ in range(4):
-        s = begin(); click(*s["undo"]); key("shift"); click(*s["undo"]); time.sleep(.5)
+        s = begin(); click(*s["tile"]); key("shift"); click(*s["tile"]); time.sleep(.5)
         worst = max(worst, int(sh("p=$(pgrep -x pointslate); a=$(awk '{print $14+$15}' /proc/$p/stat); sleep 10; b=$(awk '{print $14+$15}' /proc/$p/stat); echo $((b-a))").splitlines()[-1]))
     print(f"      at most {worst * 10} ms of processor time in 10 s"); ok("after use, it needs less than 1% of a processor", worst < 10, True)
 
 def list_():
-    s = begin(US, "us,de"); layouts("de,us"); time.sleep(.5); shot(f"{OUT}/t07-unknown.png"); got()
-    click(*s["undo"]); time.sleep(.3); ok("the list of layouts changes: the panel is paused", got(), [])
-    click(*s["status"]); time.sleep(.3); click(*s["undo"]); time.sleep(.4); first = events(); note = log("^tap")[-1].split(": ")[1]
-    print("      Undo right after that:", first or "nothing", "|", note); ok("it is either right or refused, and the panel says how to go on", first == CTRL_Z or (first == [] and note.startswith("Press Shift once")), True)
-    click(*s["tile"]); time.sleep(.4); ok("Address is on the same keys in both layouts, so it works", events(), CTRL_L)
-    key("shift"); time.sleep(.4); got(); click(*s["undo"]); time.sleep(.4); ok("after Shift was pressed once: Undo is right", events(), CTRL_Z)
-    layouts("us"); time.sleep(.5); click(*s["status"]); time.sleep(.3); got(); click(*s["undo"]); time.sleep(.4); ok("only one layout left: no question which one", events(), CTRL_Z)
+    s = begin(US, "us,us(dvorak)"); layouts("us(dvorak),us"); time.sleep(.5); shot(f"{OUT}/t07-unknown.png"); got()
+    click(*s["tile"]); time.sleep(.3); ok("the list of layouts changes: the panel is paused", got(), [])
+    click(*s["status"]); time.sleep(.3); click(*s["tile"]); time.sleep(.4); first = events(); note = log("^tap")[-1].split(": ")[1]
+    print("      Address right after that:", first or "nothing", "|", note); ok("it is either right or refused, and the panel says how to go on", first == CTRL_L or (first == [] and note.startswith("Press Shift once")), True)
+    click(*s["next"]); time.sleep(.4); ok("Next tab is on the same keys in both layouts, so it works", events(), CTRL_TAB)
+    key("shift"); time.sleep(.4); got(); click(*s["tile"]); time.sleep(.4); ok("after Shift was pressed once: Address is right", events(), CTRL_L)
+    layouts("us"); time.sleep(.5); click(*s["status"]); time.sleep(.3); got(); click(*s["tile"]); time.sleep(.4); ok("only one layout left: no question which one", events(), CTRL_L)
 
 def firefox():
     page = "<title>{0}</title><textarea style='width:90vw;height:60vh;font:28px sans-serif'></textarea><script>t=document.querySelector('textarea');ev=n=>fetch('/ev-{0}-'+n);t.focus();t.oninput=()=>ev('text-'+t.value.length);t.onblur=()=>ev('left');document.onvisibilitychange=()=>ev(document.visibilityState)</script>"
     sh("pkill -x pointslate; pkill -x receiver; pkill firefox"); sh("pkill -f 'http[.]server 8097'"); sh("rm -rf ps/web ps/ffprofile; mkdir -p ps/web ps/ffprofile")
     for name in ("a", "b"): sh(f"echo {base64.b64encode(page.format(name).encode()).decode()} | base64 -d > ps/web/{name}.html")
     sh("printf 'user_pref(\"browser.aboutwelcome.enabled\",false);user_pref(\"datareporting.policy.dataSubmissionEnabled\",false);user_pref(\"termsofuse.bypassNotification\",true);user_pref(\"browser.ctrlTab.sortByRecentlyUsed\",false);' > ps/ffprofile/user.js")
-    layouts("us,de"); layout(DE)
+    layouts("us,us(dvorak)"); layout(DVORAK)
     start_("python3 -m http.server 8097 --bind 127.0.0.1 --directory $HOME/ps/web", "$HOME/ps/web.log"); start_("firefox --no-remote --profile $HOME/ps/ffprofile http://127.0.0.1:8097/a.html http://127.0.0.1:8097/b.html", "/dev/null"); time.sleep(12)
     count = 0
     def news():
@@ -107,8 +108,7 @@ def firefox():
     shown = []
     for _ in range(4): click(*s["next"]); time.sleep(.7); shown.append(sorted(n for n in news() if n.endswith(("visible", "hidden"))))
     ok("Firefox: Next tab goes back and forth between two tabs", all(len(n) == 2 and n != shown[i-1] for i, n in enumerate(shown) if i) and sorted(sum(shown, [])) == sorted(["a-visible", "a-hidden", "b-visible", "b-hidden"] * 2), True)
-    click(400, 400); time.sleep(.3); text("q"); time.sleep(.4); wrote = news()[-1]; click(*s["undo"]); time.sleep(.5); ok("Firefox, German: Undo takes back a typed letter", (wrote[2:], [n[2:] for n in news()]), ("text-1", ["text-0"]))
-    click(*s["find"]); time.sleep(.7); ok("Firefox: Find moves the caret out of the page", [n[2:] for n in news()], ["left"]); shot(f"{OUT}/t07-find.png"); key("esc"); time.sleep(.5)
+    click(400, 400); time.sleep(.3); news(); click(*s["find"]); time.sleep(.7); ok("Firefox, Dvorak: Find moves the caret out of the page", [n[2:] for n in news()], ["left"]); shot(f"{OUT}/t07-find.png"); key("esc"); time.sleep(.5)
     click(400, 400); time.sleep(.3); news(); click(*s["new"]); time.sleep(1); ok("Firefox: New tab covers the page", "hidden" in [n[2:] for n in news()], True); shot(f"{OUT}/t07-new.png")
     sh("pkill firefox"); sh("pkill -f 'http[.]server 8097'"); sh("rm -rf ps/web ps/ffprofile")
 
