@@ -8,7 +8,8 @@ export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 want=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
 
 if [[ ${1:-} == --fresh ]]; then
-  dir=$(mktemp -d)
+  # Not in /tmp, which is often kept in memory: the build takes several gigabytes.
+  dir=$(mktemp -d -p "${TMPDIR:-/var/tmp}")
   trap 'rm -rf "$dir"' EXIT
   git clone --quiet --no-local . "$dir/src"
   echo "Fresh checkout of $(git -C "$dir/src" log -1 --format='%h %s')"

@@ -1,4 +1,4 @@
-"""A second setup: Plasma 6.6, which reports neither modifiers nor layouts to the panel (see drive.py). Usage: p08.py [held|one|two|sticky|quick]...
+"""A second setup: Plasma 6.6, which reports neither modifiers nor layouts to the panel (see drive.py). Usage: p08.py [first|held|one|two|sticky|quick]...
 
 "sticky" and "held" also make sense on a desktop that reports them.
 """
@@ -20,6 +20,24 @@ def begin(names, first=0, french=False):
     global seen
     layouts(names); layout(first); fresh(); seen = 0; s = where(); request("allow", french=french); click(400, 200); time.sleep(.2); start = got(); click(*s["status"]); time.sleep(.3)
     ok(f"{names}: allowed and armed, and no key reached the app", (log("access")[-1], start + got()), ("access granted", [])); return s
+
+def first():
+    """From a system without PointSlate to the first shortcut, the way a user does it. Needs ~/PointSlate-test.flatpak in the VM."""
+    global seen
+    layouts("us"); sh("pkill -x pointslate; pkill -x receiver; flatpak uninstall --user -y --delete-data com.dlnkd.PointSlate"); ok("not installed", sh("flatpak info com.dlnkd.PointSlate > /dev/null 2>&1; echo $?"), "1")
+    began = time.time(); sh("flatpak install --user -y ~/PointSlate-test.flatpak"); ok("one command installs it", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate").split(), ["[Context]", "sockets=wayland;"]); print(f"      {time.time() - began:.0f} s")
+    start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); seen = 0
+    key("meta_l"); time.sleep(2); text("pointslate"); time.sleep(2.5); shot(f"{OUT}/first-1-menu.png"); key("ret"); time.sleep(3)
+    if sh("pgrep -x pointslate"): print("      started from the app menu")
+    else: print("      NOT in the app menu: started with flatpak run"); key("esc"); key("esc"); time.sleep(.5)
+    from_menu = bool(sh("pgrep -x pointslate"))
+    if not from_menu: panel()
+    click(400, 200); got(); shot(f"{OUT}/first-2-preview.png"); s = where(); click(*s["reopen"]); time.sleep(.5); ok("preview: a tap sends nothing", got(), [])
+    if not from_menu: ok("and the panel explains it", said(), "This would send Ctrl+Shift+T. Nothing was sent.")
+    request("allow"); click(400, 200); got(); shot(f"{OUT}/first-3-allowed.png"); click(*s["reopen"]); time.sleep(.5); ok("allowed, not armed yet: nothing", got(), [])
+    click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(.5); shot(f"{OUT}/first-4-tap.png"); ok("armed: one tap, one Ctrl+Shift+T", events(), CTRL_SHIFT_T)
+    end_access(); click(400, 200); got(); click(*s["reopen"]); time.sleep(.5); ok("End in Plasma's tray: nothing is sent any more", (portal("session"), got()), (0, []))
+    print(f"      {time.time() - began:.0f} s in all, with the waits of this test")
 
 def held():
     s = begin("de")
@@ -51,7 +69,7 @@ def two():
 def sticky():
     """With sticky keys, a modifier stays on after it was pressed and released."""
     set_ = lambda on: (sh(f"for k in StickyKeys StickyKeysLatch; do kwriteconfig6 --notify --file kaccessrc --group Keyboard --key $k {on}; done; for do in UnloadPlugin LoadPlugin; do busctl --user call org.kde.KWin /Plugins org.kde.KWin.Plugins $do s StickyKeysPlugin; done"), time.sleep(1.5))
-    set_("true")
+    layouts("us"); set_("true")
     try:
         click(400, 200); fresh(); global seen; seen = 0; s = where(); click(400, 200); key("shift"); time.sleep(.2); got(); text("a"); text("a"); time.sleep(.3); on = events()
         ok("sticky keys are on: Shift stays for one letter", [e for e in on if e.startswith("down") and "Shift" not in e], ["down A", "down a"])
@@ -64,4 +82,4 @@ def quick():
     for _ in range(40): button(True); button(False); time.sleep(.05)
     time.sleep(.8); ok("40 quick taps, about 12 a second: 40 exact shortcuts", events(), CTRL_L * 40)
 
-run({"held": held, "one": one, "two": two, "sticky": sticky, "quick": quick}, sys.argv[1:])
+run({"first": first, "held": held, "one": one, "two": two, "sticky": sticky, "quick": quick}, sys.argv[1:])

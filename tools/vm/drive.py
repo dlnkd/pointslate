@@ -124,9 +124,17 @@ def where():
     tiles = {name: (l + 78 + 137*(n % 3), t + 112 + 98*(n // 3)) for n, name in enumerate(NAMES)}
     return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), **tiles}
 def layouts(names):
-    """Sets the user's keyboard layouts, and switches to the first one."""
-    sh(f"kwriteconfig6 --file kxkbrc --group Layout --key VariantList ''; kwriteconfig6 --file kxkbrc --group Layout --key Use true; "
-       f"kwriteconfig6 --notify --file kxkbrc --group Layout --key LayoutList {names}; gdbus emit --session --object-path /Layouts --signal org.kde.keyboard.reloadConfig"); time.sleep(1.5)
+    """Sets the user's keyboard layouts, and switches to the first one. KWin sometimes misses the change (3 of 60 times on Plasma 6.6), so this checks."""
+    def write(value):
+        sh(f"kwriteconfig6 --file kxkbrc --group Layout --key VariantList ''; kwriteconfig6 --file kxkbrc --group Layout --key Use true; "
+           f"kwriteconfig6 --notify --file kxkbrc --group Layout --key LayoutList {value}; gdbus emit --session --object-path /Layouts --signal org.kde.keyboard.reloadConfig"); time.sleep(1.5)
+    def used(): return ",".join(re.findall(r'"([a-z]+)" "', sh("busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts getLayoutsList")))
+    write(names)
+    for _ in range(5):
+        if used() == names: break
+        # Writing the same value again wouldn't tell KWin anything.
+        print(f"      KWin missed the change to {names} and still uses {used()}: trying again"); write("de" if names == "us" else "us"); write(names)
+    else: raise RuntimeError(f"KWin doesn't take the layouts {names}")
     layout(0)
 def layout(n):
     sh(f"busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts setLayout u {n}"); time.sleep(.6)

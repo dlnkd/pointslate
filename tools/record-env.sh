@@ -3,10 +3,17 @@
 # Leaves out host names, user names, serial numbers and device names.
 set -uo pipefail
 row() { printf '| %s | %s |\n' "$1" "${2:-unknown}"; }
+# The version of the first of these packages that is installed. Distributions name some of them differently.
 pkg() {
-  if rpm -q "$1" >/dev/null 2>&1; then rpm -q --qf '%{VERSION}-%{RELEASE}' "$1"
-  else dpkg-query -W -f '${Version}' "$1" 2>/dev/null || echo "not installed"; fi
+  local name
+  for name; do
+    if command -v rpm >/dev/null && rpm -q "$name" >/dev/null 2>&1; then rpm -q --qf '%{VERSION}-%{RELEASE}' "$name"; return; fi
+    if dpkg-query -W -f '${db:Status-Status}' "$name" 2>/dev/null | grep -qx installed; then dpkg-query -W -f '${Version}' "$name"; return; fi
+  done
+  echo "not installed"
 }
+# The GTK in the Flatpak runtime is the one that the packaged app uses.
+in_flatpak() { flatpak run --command=sh com.dlnkd.PointSlate -c "$1" 2>/dev/null; }
 # One "WIDTHxHEIGHT at scale N" for each display that is switched on.
 displays() {
   kscreen-doctor -o 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '
@@ -25,8 +32,10 @@ row "KWin" "$(kwin_wayland --version 2>/dev/null | awk '{print $2}')"
 row "Portal frontend" "$(pkg xdg-desktop-portal)"
 row "Portal KDE backend" "$(pkg xdg-desktop-portal-kde)"
 row "RemoteDesktop portal" "version $(portal RemoteDesktop version), device types $(portal RemoteDesktop AvailableDeviceTypes) (1 keyboard, 2 pointer, 4 touch)"
-row "GTK 4 runtime" "$(pkg gtk4)"
-row "GTK 4 Layer Shell runtime" "$(pkg gtk4-layer-shell)"
+row "Wayland library" "$(pkg libwayland-client libwayland-client0)"
+row "GTK 4 runtime" "$(pkg gtk4 libgtk-4-1)"
+row "GTK 4 Layer Shell runtime" "$(pkg gtk4-layer-shell libgtk4-layer-shell0)"
+row "GTK 4 in the Flatpak" "$(in_flatpak 'ls /usr/lib/*/libgtk-4.so.1.* | sed "s/.*so\.//"')"
 row "Flatpak" "$(pkg flatpak)"
 row "flatpak-builder" "$(pkg flatpak-builder)"
 row "Rust" "$(rustc --version 2>/dev/null)"
