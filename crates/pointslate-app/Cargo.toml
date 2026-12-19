@@ -20,6 +20,8 @@ gtk4-layer-shell.workspace = true
 pointslate-core.workspace = true
 reis.workspace = true
 rustix.workspace = true
+wayland-client.workspace = true
+wayland-protocols-plasma.workspace = true
 xkbcommon.workspace = true
 
 [lints]

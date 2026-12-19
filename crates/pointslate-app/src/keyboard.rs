@@ -30,7 +30,8 @@ use reis::event::{Connection, Device, DeviceCapability, EiEvent, EiEventConverte
 use reis::handshake::EiHandshaker;
 use xkbcommon::xkb;
 
-use crate::chord::{Chord, Keys, Problem};
+use crate::chord::{self, Chord, Keys, Problem};
+use crate::modifiers::Modifiers;
 use crate::strike::{self, strike};
 
 /// Why there is no keyboard access.
@@ -75,6 +76,11 @@ struct State {
     /// The device takes keys now.
     resumed: bool,
     keys: Keys,
+    /// The desktop has reported modifiers or the layout on this connection, so it will do so again. Plasma 6.6 never
+    /// does, and 6.8 does.
+    reports: bool,
+    /// It was tested whether the desktop reports them.
+    tested: bool,
     /// Counts the times that the device was resumed, as the protocol asks for.
     sequence: u32,
 }
@@ -109,6 +115,8 @@ pub struct Keyboard {
     /// The same connection as the link's, to cut it at once.
     socket: UnixStream,
     link: RefCell<Link>,
+    /// The other way to learn about modifiers.
+    modifiers: RefCell<Option<Modifiers>>,
     /// What the panel hasn't heard yet.
     notices: RefCell<Vec<Notice>>,
 }
@@ -137,7 +145,10 @@ impl Keyboard {
         }
         let session = Rc::new(portal.create_session(Default::default()).await.map_err(portal_error)?);
         match Self::connect(&portal, &session, parent).await {
-            Ok((link, socket, closed)) => Ok((Self { session, socket, link: RefCell::new(link), notices: RefCell::default() }, closed)),
+            Ok((link, socket, closed)) => {
+                let modifiers = RefCell::new(Modifiers::connect());
+                Ok((Self { session, socket, link: RefCell::new(link), modifiers, notices: RefCell::default() }, closed))
+            }
             Err(refusal) => {
                 // It may be closed already, for example because the user said no.
                 let _ = session.close().await;
@@ -232,11 +243,63 @@ impl Keyboard {
         }
     }
 
+    /// Finds out whether the desktop reports which layout is in use, by pressing and releasing Shift. Only call this
+    /// while a window of PointSlate has the keyboard: that is where the key goes.
+    pub async fn test_reports(&self) {
+        let shift = {
+            let Link { state, .. } = &*self.link.borrow();
+            let Some(keymap) = &state.keymap else { return };
+            // With one layout there is nothing to find out.
+            if state.reports || state.keys.held != 0 || keymap.num_layouts() < 2 {
+                return;
+            }
+            chord::shift(keymap)
+        };
+        let Some(shift) = shift else { return };
+        // With sticky keys, Shift stays on after the first time, is locked by the second, and comes off with the third.
+        for _ in 0..3 {
+            if !self.press_alone(shift) || !self.read_for(Duration::from_millis(200)).await {
+                return;
+            }
+            let on = self.modifiers.borrow_mut().as_mut().and_then(Modifiers::any_on);
+            if on != Some(true) {
+                break;
+            }
+        }
+        self.link.borrow_mut().state.tested = true;
+    }
+
+    fn press_alone(&self, key: u32) -> bool {
+        let Link { state, converter, .. } = &*self.link.borrow();
+        let Some(device) = state.device.as_ref().filter(|_| state.resumed) else { return false };
+        let Some(keyboard) = device.interface::<ei::Keyboard>() else { return false };
+        let done = strike(&[key], &mut Wire { connection: converter.connection(), device, keyboard }).is_ok();
+        if !done {
+            self.hang_up();
+        }
+        done
+    }
+
+    /// Takes in what the desktop says until it has reported a modifier, or for this long. Returns false if the
+    /// connection ended.
+    async fn read_for(&self, time: Duration) -> bool {
+        let fd = self.link.borrow().context.as_raw_fd();
+        let reported = async {
+            while !self.link.borrow().state.reports {
+                readable(fd).await;
+                if !self.read() {
+                    return false;
+                }
+            }
+            true
+        };
+        glib::future_with_timeout(time, reported).await.unwrap_or(true)
+    }
+
     /// Why this shortcut can't be typed on the layout in use, if that is so. Held keys don't count here.
     pub fn layout_problem(&self, chord: Chord) -> Option<Problem> {
         let state = &self.link.borrow().state;
-        let keys = Keys { group: state.keys.group, ..Keys::default() };
-        chord.keys(state.keymap.as_ref()?, keys).err()
+        state.find(chord, Keys { held: 0, locked: 0, ..state.keys })?.err()
     }
 
     /// Presses and releases the shortcut's keys, once. There may be notices afterwards.
@@ -247,13 +310,19 @@ impl Keyboard {
         }
         let Link { state, converter, done, .. } = &mut *self.link.borrow_mut();
         let connection = converter.connection().clone();
-        let (Some(device), Some(keymap), true) = (&state.device, &state.keymap, state.resumed) else {
+        let (Some(device), Some(found), true) = (&state.device, state.find(chord, state.keys), state.resumed) else {
             return Outcome::Unavailable("Your desktop isn't taking keys now".to_owned());
         };
-        let keys = match chord.keys(keymap, state.keys) {
+        let keys = match found {
             Ok(keys) => keys,
             Err(problem) => return Outcome::Unavailable(problem.to_string()),
         };
+        match self.modifiers.borrow_mut().as_mut().and_then(Modifiers::any_on) {
+            Some(true) => return Outcome::Unavailable(Problem::Modifiers.to_string()),
+            Some(false) => {}
+            None if state.reports => {}
+            None => return Outcome::Unavailable("Your desktop doesn't say whether a key like Alt is held".to_owned()),
+        }
         let Some(keyboard) = device.interface::<ei::Keyboard>() else {
             return Outcome::Unavailable("Your desktop isn't taking keys now".to_owned());
         };
@@ -346,6 +415,16 @@ async fn readable(fd: RawFd) {
 }
 
 impl State {
+    /// The keys of a shortcut, or why there are none. None means that there is no keyboard.
+    fn find(&self, chord: Chord, keys: Keys) -> Option<Result<Vec<u32>, Problem>> {
+        // A layout that was once right is no good if the desktop wouldn't tell about a change.
+        let group = keys.group.filter(|_| self.reports);
+        Some(chord.keys(self.keymap.as_ref()?, Keys { group, ..keys }).map_err(|problem| match problem {
+            Problem::UnknownLayout if self.tested => Problem::UnreportedLayout,
+            problem => problem,
+        }))
+    }
+
     /// Takes note of an event, and returns what the panel should know about it.
     fn handle(&mut self, connection: &Connection, event: EiEvent) -> Option<Notice> {
         let mut notice = None;
@@ -367,13 +446,16 @@ impl State {
             }
             // KWin does this when the user's list of layouts changes, and adds a new one right after.
             EiEvent::DeviceRemoved(event) if self.device.as_ref() == Some(&event.device) => {
-                *self = Self { sequence: self.sequence, ..Self::default() };
+                let Self { sequence, reports, tested, .. } = *self;
+                *self = Self { sequence, reports, tested, ..Self::default() };
                 notice = Some(Notice::Stalled);
             }
             EiEvent::KeyboardModifiers(event) if self.device.as_ref() == Some(&event.device) => {
-                if self.keys.group != Some(event.group) {
+                // The first report also ends the doubt about the layout.
+                if self.keys.group != Some(event.group) || !self.reports {
                     notice = Some(Notice::LayoutChanged);
                 }
+                self.reports = true;
                 self.keys = Keys { group: Some(event.group), held: event.depressed | event.latched, locked: event.locked };
             }
             _ => {}

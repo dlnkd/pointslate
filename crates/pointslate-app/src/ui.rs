@@ -175,7 +175,7 @@ impl TileView {
         }
         let detail = match problem {
             None => action.chord.to_string(),
-            Some(Problem::UnknownLayout) => "Which layout?".to_owned(),
+            Some(Problem::UnknownLayout | Problem::UnreportedLayout) => "Which layout?".to_owned(),
             Some(_) => "Not on this layout".to_owned(),
         };
         self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, {detail}", action.name))]);
@@ -504,6 +504,8 @@ impl Ui {
         };
         if let Some((group, names, held)) = self.layout_in_use().await {
             keyboard.hint(group, &names, held);
+            // The setup window has the keyboard now.
+            keyboard.test_reports().await;
         }
         self.send(Event::Granted(session));
         if !self.panel.borrow().has_access(session) {

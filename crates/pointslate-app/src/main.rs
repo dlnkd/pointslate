@@ -3,6 +3,7 @@
 mod chord;
 mod input;
 mod keyboard;
+mod modifiers;
 mod strike;
 mod ui;
 

@@ -46,6 +46,8 @@ pub enum Problem {
     NotOnLayout(String),
     /// The shortcut is on different keys in the user's layouts, and it isn't known which one is in use.
     UnknownLayout,
+    /// The same, and this desktop never tells.
+    UnreportedLayout,
     /// Other modifiers are on, and would turn this into another shortcut.
     Modifiers,
 }
@@ -56,6 +58,7 @@ impl fmt::Display for Problem {
         match self {
             Self::NotOnLayout(name) => write!(f, "The {name} layout has no key for it"),
             Self::UnknownLayout => f.write_str("Press Shift once on your keyboard, to show which layout is on"),
+            Self::UnreportedLayout => f.write_str("Your Plasma version doesn't say which layout is on, and they differ here"),
             Self::Modifiers => f.write_str("Let go of the keyboard first"),
         }
     }
@@ -119,6 +122,11 @@ fn codes(keymap: &Keymap) -> impl Iterator<Item = u32> {
 /// The bit of a modifier, or 0 if the keymap doesn't have it.
 fn mask(keymap: &Keymap, name: &str) -> u32 {
     1u32.checked_shl(keymap.mod_get_index(name)).unwrap_or(0)
+}
+
+/// The kernel's code of a Shift key.
+pub fn shift(keymap: &Keymap) -> Option<u32> {
+    modifier(keymap, 0, "Shift", &[Keysym::Shift_L, Keysym::Shift_R]).map(|code| code - XKB_OFFSET)
 }
 
 /// A key that holds exactly this modifier while it is down. There are often two, and either will do.
