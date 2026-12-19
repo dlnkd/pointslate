@@ -80,11 +80,11 @@ Weeks 5 and 6 cover 20 hours. A new user can run the preset, move it and recover
 
 ### P09 · Define the panel model
 
-- [ ] Implement typed v1 data, structural and semantic checks. Load the two supplied valid fixtures and reject the ten invalid ones.
+- [x] Implement typed v1 data, structural and semantic checks. Load the two supplied valid fixtures and reject the ten invalid ones.
 - **Estimate**  4 hours
 - **Dependencies**  P04
 - **Acceptance**  Results match expected.json. Unknown fields and actions cannot reach an adapter.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P09.md](../../evidence/P09.md), commit `440d58c`
 
 ### P10 · Render the browser preset
 
