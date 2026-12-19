@@ -14,6 +14,7 @@ path = "src/main.rs"
 [dependencies]
 ashpd.workspace = true
 futures-util.workspace = true
+glib-unix.workspace = true
 gtk.workspace = true
 gtk4-layer-shell.workspace = true
 pointslate-core.workspace = true

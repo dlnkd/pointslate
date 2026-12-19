@@ -14,10 +14,11 @@ publish = false
 # v4_18 is the oldest GTK that has everything used here: it says which keyboard layout is in use.
 gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
 gtk4-layer-shell = "0.9.0"
-# Without its default runtime (tokio): everything runs on GTK's main loop, with async-io watching the sockets.
+# Without its default runtime (tokio): everything runs on GTK's main loop.
 # "screencast" only adds types that "remote_desktop" 0.14.3 doesn't compile without. PointSlate never asks for the screen.
 ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "gtk4_wayland", "remote_desktop", "screencast"] }
-reis = { version = "0.7.1", features = ["async-io"] }
+reis = "0.7.1"
+glib-unix = "0.22.8"
 xkbcommon = { version = "0.9.0", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }
 pointslate-core = { path = "crates/pointslate-core" }

@@ -54,6 +54,35 @@ def held():
     ok("Caps Lock on: the same as on a real keyboard", (tapped == typed, len(tapped)), (True, 6)); got()
     text("ab"); time.sleep(.3); ok("nothing is stuck: plain letters", events(), chord("a") + chord("b"))
 
+def last_moment():
+    s = begin(DE); bad = []
+    for n in range(20):
+        click(400, 200); move(s["undo"][0] + 2, s["undo"][1]); time.sleep(.1); move(*s["undo"]); time.sleep(.1); got()
+        # As fast as the VM takes them.
+        hold("alt", True); button(True); button(False); time.sleep(.3); hold("alt", False); time.sleep(.2)
+        keys = events()
+        if keys != chord("Alt_L"): bad.append(keys)
+    ok("Alt goes down right before the click, 20 times: never sent", bad, [])
+
+def early():
+    """Shift goes down before there is access, and stays down."""
+    global seen
+    layouts("us,de"); layout(DE); fresh(); seen = 0; s = where(); click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(2.5)
+    # "Allow" is in one of these places, with the app's name in the question and without.
+    hold("shift", True); time.sleep(.1); click(717, 446); click(786, 452); time.sleep(1.8); click(400, 200); click(*s["status"]); time.sleep(.3); got()
+    # The VM loses a key press now and then, so make sure that Shift is down.
+    key("a"); time.sleep(.3); ok("access is granted, and Shift is still held", (log("access")[-1], events()), ("access granted", ["down A", "up A"])); click(*s["undo"]); time.sleep(.4)
+    ok("the first tap with Shift still held: nothing", (events(), log("^tap")[-1].split(": ")[1]), ([], "Let go of the keyboard first. Nothing was sent.")); hold("shift", False); time.sleep(.3); got()
+    click(*s["undo"]); time.sleep(.4); ok("after Shift is released: Ctrl+Z", events(), CTRL_Z)
+
+def idle():
+    """Once, the panel sometimes spun after the first keyboard events."""
+    worst = 0
+    for _ in range(4):
+        s = begin(); click(*s["undo"]); key("shift"); click(*s["undo"]); time.sleep(.5)
+        worst = max(worst, int(sh("p=$(pgrep -x pointslate); a=$(awk '{print $14+$15}' /proc/$p/stat); sleep 10; b=$(awk '{print $14+$15}' /proc/$p/stat); echo $((b-a))").splitlines()[-1]))
+    print(f"      at most {worst * 10} ms of processor time in 10 s"); ok("after use, it needs less than 1% of a processor", worst < 10, True)
+
 def list_():
     s = begin(US, "us,de"); layouts("de,us"); time.sleep(.5); shot(f"{OUT}/t07-unknown.png"); got()
     click(*s["undo"]); time.sleep(.3); ok("the list of layouts changes: the panel is paused", got(), [])
@@ -85,5 +114,5 @@ def firefox():
 
 import drive
 start_ = drive.start
-parts = {"compare": compare, "start": start, "switch": switch, "held": held, "list": list_, "firefox": firefox}
+parts = {"compare": compare, "start": start, "switch": switch, "held": held, "last": last_moment, "early": early, "idle": idle, "list": list_, "firefox": firefox}
 run(parts, sys.argv[1:])

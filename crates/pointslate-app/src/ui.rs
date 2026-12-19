@@ -358,7 +358,14 @@ impl Ui {
             Effect::Activate(tile, session) => {
                 let chord = action(tile).chord;
                 let keyboard = self.keyboard_of(session);
-                match keyboard.map_or(Outcome::Unavailable("There is no keyboard access".to_owned()), |keyboard| keyboard.send(chord)) {
+                let outcome = match &keyboard {
+                    Some(keyboard) => keyboard.send(chord),
+                    None => Outcome::Unavailable("There is no keyboard access".to_owned()),
+                };
+                for notice in keyboard.iter().flat_map(|keyboard| keyboard.take_notices()) {
+                    self.hear(session, notice);
+                }
+                match outcome {
                     Outcome::Sent => format!("Sent {chord}."),
                     Outcome::Unavailable(why) => format!("{why}. Nothing was sent."),
                     Outcome::Uncertain => {
@@ -382,7 +389,7 @@ impl Ui {
             Some(window) => WindowIdentifier::from_native(&window).await,
             None => None,
         };
-        let (keyboard, events) = match Keyboard::open(parent).await {
+        let (keyboard, closed) = match Keyboard::open(parent).await {
             Ok(opened) => opened,
             Err(refusal) => {
                 println!("access refused: {refusal:?}");
@@ -394,8 +401,8 @@ impl Ui {
                 return;
             }
         };
-        if let Some((group, names)) = self.layout_in_use().await {
-            keyboard.hint_layout(group, &names);
+        if let Some((group, names, held)) = self.layout_in_use().await {
+            keyboard.hint(group, &names, held);
         }
         self.send(Event::Granted(session));
         if !self.panel.borrow().has_access(session) {
@@ -409,38 +416,46 @@ impl Ui {
         if let Some(setup) = self.setup.take() {
             setup.window.destroy();
         }
+        self.draw();
         let ui = Rc::downgrade(&self);
         drop(self);
         let notify = |notice| {
-            let Some(ui) = ui.upgrade() else { return };
-            println!("keyboard: {notice:?}");
-            match notice {
-                Notice::Stalled => ui.send(Event::Stalled(session)),
-                Notice::LayoutChanged => {
-                    ui.result.take();
-                    ui.send(Event::LayoutChanged(session));
-                }
-                // Unless it was ended from here, and that already said why.
-                Notice::Lost if ui.keyboard_of(session).is_some() => {
-                    ui.end_access(session);
-                    ui.result.replace(Some("Keyboard access has ended.".to_owned()));
-                    ui.draw();
-                }
-                Notice::Lost => {}
+            if let Some(ui) = ui.upgrade() {
+                ui.hear(session, notice);
             }
         };
-        keyboard.watch(events, notify).await;
+        keyboard.watch(closed, notify).await;
     }
 
-    /// The keyboard layout in use and the names of all of them. Wayland only tells the window that has the keyboard, so
+    /// Passes on what the desktop said about the keyboard.
+    fn hear(self: &Rc<Self>, session: Session, notice: Notice) {
+        println!("keyboard: {notice:?}");
+        match notice {
+            Notice::Stalled => self.send(Event::Stalled(session)),
+            Notice::LayoutChanged => {
+                self.result.take();
+                self.send(Event::LayoutChanged(session));
+            }
+            // Unless it was ended from here, and that already said why.
+            Notice::Lost if self.keyboard_of(session).is_some() => {
+                self.end_access(session);
+                self.result.replace(Some("Keyboard access has ended.".to_owned()));
+                self.draw();
+            }
+            Notice::Lost => {}
+        }
+    }
+
+    /// The keyboard layout in use, the names of all of them, and whether a modifier is held. Wayland only tells the window that has the keyboard, so
     /// this works while the setup window has it: it gets it back when the desktop's dialog closes.
-    async fn layout_in_use(&self) -> Option<(u32, Vec<String>)> {
+    async fn layout_in_use(&self) -> Option<(u32, Vec<String>, bool)> {
         let window = self.setup.borrow().as_ref()?.window.clone();
         for _ in 0..25 {
             if window.is_active() {
                 let keyboard = gtk::prelude::WidgetExt::display(&window).default_seat()?.keyboard()?;
                 let names = keyboard.layout_names().iter().map(ToString::to_string).collect();
-                return Some((keyboard.active_layout_index().try_into().ok()?, names));
+                let held = !(keyboard.modifier_state() - gdk::ModifierType::LOCK_MASK).is_empty();
+                return Some((keyboard.active_layout_index().try_into().ok()?, names, held));
             }
             glib::timeout_future(std::time::Duration::from_millis(20)).await;
         }
@@ -480,10 +495,12 @@ impl Ui {
             window.connect_close_request(move |_| {
                 if let Some(ui) = ui.upgrade() {
                     ui.setup.take();
+                    ui.draw();
                 }
                 glib::Propagation::Proceed
             });
             self.setup.replace(Some(Setup { window, text, enable }));
+            self.draw();
         }
         let setup = self.setup.borrow();
         let setup = setup.as_ref().expect("it was just opened");
@@ -509,6 +526,13 @@ impl Ui {
             self.slate.add_css_class("handle")
         } else {
             self.slate.remove_css_class("handle")
+        }
+
+        // The panel must never cover the desktop's question, or the window that explains it: "Deny" could be under it.
+        let asking = mode == Mode::Requesting || self.setup.borrow().is_some();
+        let layer = if asking { Layer::Bottom } else { Layer::Top };
+        if self.window.layer() != layer {
+            self.window.set_layer(layer);
         }
 
         let (label, name) = match mode {

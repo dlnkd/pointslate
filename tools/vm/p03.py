@@ -14,6 +14,13 @@ def begin():
     fresh(); seen = 0; s = where(); click(400, 200); time.sleep(.3); return s
 def losses(): return recv()["losses"]
 
+def covered():
+    """Plasma's question and the setup window must be in front of the panel."""
+    s = begin(); l, t, r, b = s["box"]; panel_at = lambda f: Image.open(f).convert("RGB").getpixel((l + 6, t + 20)) == (0x18, 0x26, 0x3b)
+    ok("the panel is in front of other windows", panel_at(f"{OUT}/box.png"), True); click(*s["status"]); time.sleep(1.2); shot(f"{OUT}/cover1.png"); ok("but not while the setup window is open", panel_at(f"{OUT}/cover1.png"), False)
+    key("tab"); key("ret"); time.sleep(2.5); shot(f"{OUT}/cover2.png"); ok("nor while Plasma asks", panel_at(f"{OUT}/cover2.png"), False); key("alt", "d"); time.sleep(1.8); key("alt", "f4"); time.sleep(.8)
+    ok("after refusing and closing the window it is back in front", where()["box"], s["box"]); request("allow"); ok("and after allowing", where()["box"], s["box"])
+
 def permission():
     s = begin(); click(*s["tile"]); time.sleep(.3)
     ok("a new start has no access and has asked for nothing", (portal("request"), portal("session"), log("access")), (0, 0, []))
@@ -74,6 +81,6 @@ def firefox():
     ok("Firefox: after one tap the page lost the caret, and typing went elsewhere", asked()[len(before):], ["/left"])
     sh("pkill firefox; pkill -f 'http.server 8099'; rm -rf ps/ffprofile ps/web")
 
-parts = {"permission": permission, "exact": exact, "held": held, "revoke": revoke, "quit": quit, "firefox": firefox}
+parts = {"covered": covered, "permission": permission, "exact": exact, "held": held, "revoke": revoke, "quit": quit, "firefox": firefox}
 if __name__ == "__main__":
     run(parts, sys.argv[1:])
