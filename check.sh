@@ -15,7 +15,7 @@ if [[ ${1:-} == --fresh ]]; then
   echo "Fresh checkout of $(git -C "$dir/src" log -1 --format='%h %s')"
   exec_in=(podman run --rm --security-opt label=disable -v "$dir/src:/src" -w /src "docker.io/library/rust:$want-slim")
   "${exec_in[@]}" sh -euc '
-    apt-get -qq update && apt-get -qq install -y --no-install-recommends libgtk-4-dev libgtk4-layer-shell-dev >/dev/null 2>&1
+    apt-get -qq update && apt-get -qq install -y --no-install-recommends libgtk-4-dev libgtk4-layer-shell-dev python3-jsonschema >/dev/null 2>&1
     echo "GTK $(pkg-config --modversion gtk4), GTK 4 Layer Shell $(pkg-config --modversion gtk4-layer-shell-0)"
     rustup component add clippy rustfmt >/dev/null 2>&1
     ./check.sh'
@@ -32,4 +32,11 @@ cargo fmt --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked --quiet --tests
 cargo build --workspace --release --locked
+# The kit's checker for panel files, by itself and against PointSlate's.
+if python3 -c 'import jsonschema' 2>/dev/null; then
+  python3 -B docs/kit/spec/check_examples.py | tail -1
+  python3 tools/compare_checkers.py
+else
+  echo "SKIPPED: the comparison with the kit's checker needs Python's jsonschema. --fresh includes it."
+fi
 echo "All checks passed with Rust $have."

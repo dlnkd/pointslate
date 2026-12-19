@@ -1,0 +1,360 @@
+//! The file format, checked against the kit's schema, examples and expected results in `docs/kit/spec`.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::{self, Read};
+use std::path::PathBuf;
+
+use pointslate_core::profile::{Action, Chord, Color, Icon, Key, Letter, MAX_SIZE, Media, Profile, Reason, Refusal, Slot, Span};
+use serde_json::{Value, json};
+
+fn spec(file: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/kit/spec").join(file)
+}
+
+fn parse(file: &str) -> Value {
+    serde_json::from_slice(&fs::read(spec(file)).expect("the kit has it")).expect("it is JSON")
+}
+
+fn verdict(bytes: &[u8]) -> &'static str {
+    Profile::from_json(bytes).map_or_else(|refusal| refusal.reason.code(), |_| "ok")
+}
+
+fn refusal(value: &Value) -> Refusal {
+    Profile::from_json(value.to_string().as_bytes()).expect_err("this isn't a panel")
+}
+
+fn browser() -> Value {
+    parse("examples/valid-browser.json")
+}
+
+/// The Browser example with one value changed.
+fn with(path: &str, value: Value) -> Value {
+    let mut panel = browser();
+    *panel.pointer_mut(path).expect("the example has it") = value;
+    panel
+}
+
+fn chord(shift: bool, letter: char) -> Action {
+    Action::Chord(Chord { shift, key: Key::Letter(Letter::new(letter).expect("a capital")) })
+}
+
+#[test]
+fn every_example_gives_the_expected_result() {
+    let expected = parse("expected.json");
+    let expected = expected.as_object().expect("names and results");
+    let examples: BTreeSet<String> = fs::read_dir(spec("examples"))
+        .expect("the kit has examples")
+        .map(|file| file.expect("it can be listed").file_name().into_string().expect("a plain name"))
+        .collect();
+    assert_eq!(examples, expected.keys().cloned().collect());
+    assert_eq!(expected.len(), 12);
+    for (name, want) in expected {
+        assert_eq!(verdict(&fs::read(spec("examples").join(name)).expect("it was listed")), want, "{name}");
+    }
+}
+
+#[test]
+fn raw_input_is_refused_like_the_kit_does() {
+    assert_eq!(verdict(br#"{"version":1,"version":1}"#), "duplicate-key");
+    assert_eq!(verdict(&[b'x'; MAX_SIZE + 1]), "size");
+    assert_eq!(verdict(br#"{"version":"#), "json");
+    assert_eq!(verdict(br#"{"version":1.0}"#), "number");
+    assert_eq!(verdict(b"\xff"), "json");
+}
+
+#[test]
+fn the_browser_example_is_read_correctly() {
+    let bytes = fs::read(spec("examples/valid-browser.json")).expect("the kit has it");
+    let panel = Profile::from_json(&bytes).expect("it is valid");
+    assert_eq!(panel.name(), "Browser");
+    let buttons = panel.buttons();
+    let labels: Vec<_> = buttons.iter().map(|button| button.label.as_str()).collect();
+    assert_eq!(labels, ["New tab", "Next tab", "Reopen tab", "Find", "Address", "Play / pause"]);
+    let actions: Vec<_> = buttons.iter().map(|button| button.action).collect();
+    let next = Action::Chord(Chord { shift: false, key: Key::Tab });
+    assert_eq!(actions, [chord(false, 'T'), next, chord(true, 'T'), chord(false, 'F'), chord(false, 'L'), Action::Media(Media::PlayPause)]);
+    let places: Vec<_> = buttons.iter().map(|button| (button.slot.column(), button.slot.row(), button.span)).collect();
+    assert_eq!(places, [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)].map(|(column, row)| (column, row, Span::One)));
+    assert_eq!((buttons[2].id.as_str(), buttons[2].icon, buttons[2].color), ("restore", Icon::Restore, Color::Lilac));
+}
+
+#[test]
+fn the_types_allow_exactly_what_the_schema_does() {
+    let schema = parse("panel.schema.json");
+    let list = |path: &str| -> Vec<String> {
+        let values = schema.pointer(path).and_then(Value::as_array).expect("the schema has it");
+        values.iter().map(|value| value.as_str().expect("a name").to_owned()).collect()
+    };
+    let button = "/properties/buttons/items/properties";
+    assert_eq!(list(&format!("{button}/icon/enum")), Icon::ALL.iter().map(|icon| icon.name()).collect::<Vec<_>>());
+    assert_eq!(list(&format!("{button}/color/enum")), Color::ALL.iter().map(|color| color.name()).collect::<Vec<_>>());
+    let action = format!("{button}/action/oneOf");
+    assert_eq!(list(&format!("{action}/1/properties/command/enum")), Media::ALL.iter().map(|media| media.name()).collect::<Vec<_>>());
+    for (keys, at) in [(0, 1), (1, 2)] {
+        let allowed = list(&format!("{action}/0/properties/keys/oneOf/{keys}/prefixItems/{at}/enum"));
+        let letters = ('A'..='Z').map(String::from).chain(["Tab".to_owned()]);
+        assert_eq!(allowed, letters.collect::<Vec<_>>());
+        for key in &allowed {
+            let keys = if at == 1 { json!(["Ctrl", key]) } else { json!(["Ctrl", "Shift", key]) };
+            let want = keys.as_array().expect("a list").iter().map(|key| key.as_str().expect("a name")).collect::<Vec<_>>().join("+");
+            let panel = Profile::from_json(with("/buttons/0/action/keys", keys).to_string().as_bytes()).expect("it is valid");
+            let Action::Chord(chord) = panel.buttons()[0].action else { panic!("a shortcut") };
+            assert_eq!(chord.to_string(), want);
+        }
+    }
+    assert_eq!(schema.pointer("/properties/grid/properties/columns/const"), Some(&json!(3)));
+    assert_eq!(schema.pointer("/properties/grid/properties/rows/const"), Some(&json!(2)));
+    assert_eq!(schema.pointer(&format!("{button}/slot/maximum")), Some(&json!(5)));
+    assert!(Slot::new(5).is_some() && Slot::new(6).is_none());
+}
+
+/// Calls this with the path of every object and list in a value.
+fn each_container(value: &Value, path: &str, found: &mut dyn FnMut(&str, &Value)) {
+    match value {
+        Value::Object(fields) => {
+            found(path, value);
+            fields.iter().for_each(|(name, value)| each_container(value, &format!("{path}/{name}"), found));
+        }
+        Value::Array(items) => {
+            found(path, value);
+            items.iter().enumerate().for_each(|(at, value)| each_container(value, &format!("{path}/{at}"), found));
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn an_unknown_or_missing_field_is_refused_everywhere() {
+    for example in ["examples/valid-browser.json", "examples/valid-listening.json"] {
+        let panel = parse(example);
+        let mut tried = 0;
+        each_container(&panel, "", &mut |path, value| {
+            let Value::Object(fields) = value else { return };
+            let mut check = |change: &dyn Fn(&mut serde_json::Map<String, Value>), what: &str| {
+                let mut changed = panel.clone();
+                change(changed.pointer_mut(path).and_then(Value::as_object_mut).expect("it is there"));
+                assert_eq!(verdict(changed.to_string().as_bytes()), "schema", "{path}: {what}");
+                tried += 1;
+            };
+            for extra in ["extra", "Type", "command", "keys", "shell", ""] {
+                if !fields.contains_key(extra) {
+                    check(&|fields| drop(fields.insert(extra.to_owned(), json!("play_pause"))), extra);
+                }
+            }
+            for name in fields.keys() {
+                check(&|fields| drop(fields.remove(name)), name);
+                // As many fields as before.
+                check(&|fields| drop(fields.remove(name).and_then(|value| fields.insert(format!("{name}2"), value))), name);
+            }
+        });
+        assert!(tried > 80, "{tried}");
+    }
+}
+
+#[test]
+fn a_list_in_the_place_of_an_object_is_refused() {
+    // Generated readers accept these.
+    let listed = |value: &Value| Value::Array(value.as_object().expect("an object").values().cloned().collect());
+    let panel = browser();
+    each_container(&panel, "", &mut |path, value| {
+        if value.is_object() {
+            let mut changed = panel.clone();
+            *changed.pointer_mut(path).expect("it is there") = listed(value);
+            assert_eq!(verdict(changed.to_string().as_bytes()), "schema", "{path}");
+        }
+    });
+    assert_eq!(verdict(with("/buttons/0/icon", json!({ "plus": null })).to_string().as_bytes()), "schema");
+    assert_eq!(verdict(with("/buttons/0/color", json!(["mint"])).to_string().as_bytes()), "schema");
+}
+
+#[test]
+fn only_the_listed_actions_exist() {
+    let refused = [
+        json!({ "type": "other" }),
+        json!({ "type": "command", "command": "play_pause" }),
+        json!({ "type": "Chord", "keys": ["Ctrl", "T"] }),
+        json!({ "type": "chord", "command": "next" }),
+        json!({ "type": "chord", "keys": ["Ctrl", "T"], "command": "next" }),
+        json!({ "type": "chord", "keys": "Ctrl+T" }),
+        json!({ "type": "media", "keys": ["Ctrl", "T"] }),
+        json!({ "type": "media", "command": "stop" }),
+        json!({ "type": ["chord"], "keys": ["Ctrl", "T"] }),
+        json!({ "keys": ["Ctrl", "T"] }),
+        json!("chord"),
+        json!(null),
+    ];
+    for action in refused {
+        let refusal = refusal(&with("/buttons/3/action", action.clone()));
+        assert_eq!(refusal, Refusal { reason: Reason::Schema, button: Some(3), field: Some("action") }, "{action}");
+    }
+    let keys = ["[]", "T", "Ctrl", "Ctrl Shift", "Shift T", "Shift Ctrl T", "Ctrl Ctrl", "Ctrl Alt T", "Ctrl Shift Alt", "Ctrl Meta"];
+    let more = [
+        "Ctrl T T",
+        "Ctrl Shift T T",
+        "ctrl T",
+        "Ctrl t",
+        "Ctrl TAB",
+        "Ctrl Tab Tab",
+        "Ctrl 1",
+        "Ctrl F4",
+        "Ctrl Enter",
+        "Ctrl É",
+        "Ctrl Т",
+    ];
+    for keys in keys.iter().chain(&more) {
+        let list: Vec<_> = keys.split(' ').filter(|key| *key != "[]").collect();
+        assert_eq!(verdict(with("/buttons/0/action/keys", json!(list)).to_string().as_bytes()), "schema", "{keys}");
+    }
+    assert_eq!(verdict(with("/buttons/0/action/keys", json!(["Ctrl", 5])).to_string().as_bytes()), "schema");
+}
+
+#[test]
+fn numbers_are_whole_and_in_range() {
+    let try_slot = |raw: &str| {
+        let text = with("/buttons/5/slot", json!("HERE")).to_string().replace("\"HERE\"", raw);
+        verdict(text.as_bytes())
+    };
+    assert_eq!(try_slot("5"), "ok");
+    for (raw, want) in [("-1", "schema"), ("6", "schema"), ("256", "schema"), ("18446744073709551615", "schema"), ("\"5\"", "schema")] {
+        assert_eq!(try_slot(raw), want, "{raw}");
+    }
+    for raw in ["5.0", "5e0", "0.5", "18446744073709551616"] {
+        assert_eq!(try_slot(raw), "number", "{raw}");
+    }
+    for raw in ["05", "+5", "0x5", "NaN", "Infinity", "1e999", "5,", ""] {
+        assert_eq!(try_slot(raw), "json", "{raw}");
+    }
+    for (path, bad) in [("/version", json!(true)), ("/version", json!(0)), ("/version", json!("1")), ("/version", json!(-2))] {
+        assert_eq!(refusal(&with(path, bad)), Refusal { reason: Reason::Schema, button: None, field: Some("version") });
+    }
+    for bad in [json!(0), json!(3), json!(true)] {
+        assert_eq!(refusal(&with("/buttons/0/span", bad)).field, Some("span"));
+    }
+    for (path, bad) in [("/grid/columns", json!(4)), ("/grid/rows", json!(3)), ("/grid", json!([3, 2]))] {
+        assert_eq!(refusal(&with(path, bad)).field, Some("grid"));
+    }
+}
+
+#[test]
+fn a_newer_version_is_named_whatever_else_is_in_it() {
+    assert_eq!(verdict(br#"{"version":2}"#), "version");
+    assert_eq!(verdict(br#"{"version":18446744073709551615,"panels":[{"grid":[4,4]}]}"#), "version");
+}
+
+#[test]
+fn text_has_a_length_and_no_hidden_characters() {
+    let label = |text: &str| verdict(with("/buttons/0/label", json!(text)).to_string().as_bytes());
+    let name = |text: &str| verdict(with("/name", json!(text)).to_string().as_bytes());
+    // Counted in characters, not in bytes.
+    for (text, length) in [("ü", 1), ("日", 1), ("🎵", 1), ("e\u{301}", 2)] {
+        assert_eq!((label(&text.repeat(18 / length)), label(&text.repeat(18 / length + 1))), ("ok", "schema"), "{text}");
+        assert_eq!((name(&text.repeat(32 / length)), name(&text.repeat(32 / length + 1))), ("ok", "schema"), "{text}");
+    }
+    assert_eq!((label(""), name("")), ("schema", "schema"));
+    for blank in [" ", "   ", "\u{a0}", "\u{3000}\u{2003}"] {
+        assert_eq!((label(blank), name(blank)), ("label", "label"), "{blank:?}");
+    }
+    for bad in ['\0', '\n', '\t', '\u{1b}', '\u{7f}', '\u{85}', '\u{9f}', '\u{202a}', '\u{202e}', '\u{2066}', '\u{2069}'] {
+        let text = format!("Open{bad}tab");
+        assert_eq!((label(&text), name(&text)), ("schema", "schema"), "{bad:?}");
+    }
+}
+
+#[test]
+fn ids_are_short_and_plain() {
+    let id = |id: &str| verdict(with("/buttons/0/id", json!(id)).to_string().as_bytes());
+    for good in ["a", "a-1_b", &"a".repeat(32)] {
+        assert_eq!(id(good), "ok", "{good}");
+    }
+    for bad in ["", "A", "1a", "-a", "a b", "a.b", "é", "a/../b", "aé", "a\n", &"a".repeat(33)] {
+        assert_eq!(id(bad), "schema", "{bad:?}");
+    }
+}
+
+#[test]
+fn buttons_fit_and_dont_overlap() {
+    let mut panel = parse("examples/valid-listening.json");
+    let button = |at: usize, (slot, span): (u8, u8)| json!({ "id": format!("b{at}"), "slot": slot, "span": span, "label": "x", "icon": "star", "color": "rose", "action": { "type": "media", "command": "next" } });
+    let mut check = |buttons: &[(u8, u8)], want: &str| {
+        panel["buttons"] = buttons.iter().enumerate().map(|(at, &place)| button(at, place)).collect();
+        assert_eq!(verdict(panel.to_string().as_bytes()), want, "{buttons:?}");
+    };
+    check(&[], "schema");
+    check(&[(5, 1)], "ok");
+    check(&[(1, 2), (0, 1), (4, 2), (3, 1)], "ok");
+    check(&[(5, 1), (4, 1), (3, 1), (2, 1), (1, 1), (0, 1)], "ok");
+    check(&[(2, 2)], "row-overflow");
+    check(&[(5, 2)], "row-overflow");
+    check(&[(0, 2), (1, 2)], "overlap");
+    check(&[(1, 1), (0, 2)], "overlap");
+    check(&[(4, 1), (3, 2)], "overlap");
+    check(&[(0, 2), (2, 1), (4, 1), (1, 1)], "overlap");
+    check(&[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (0, 1)], "schema");
+}
+
+#[test]
+fn size_and_depth_have_limits() {
+    let mut exact = browser().to_string().into_bytes();
+    exact.resize(MAX_SIZE, b' ');
+    assert_eq!(verdict(&exact), "ok");
+    exact.push(b' ');
+    assert_eq!(verdict(&exact), "size");
+    let nested = |levels: usize| [vec![b'['; levels], vec![b']'; levels]].concat();
+    assert_eq!(verdict(&nested(12)), "schema");
+    assert_eq!(verdict(&nested(13)), "depth");
+    // It stops there, and doesn't read on to see that nothing is ever closed.
+    assert_eq!(verdict(&[b'['; MAX_SIZE]), "depth");
+    assert_eq!(verdict(&b"{\"a\":".repeat(1000)), "depth");
+}
+
+#[test]
+fn nothing_may_follow_the_panel() {
+    let panel = browser().to_string();
+    assert_eq!(verdict(format!("{panel}\n").as_bytes()), "ok");
+    assert_eq!(verdict(format!("{panel}{panel}").as_bytes()), "json");
+    assert_eq!(verdict(format!("{panel},").as_bytes()), "json");
+    assert_eq!(verdict(format!("\u{feff}{panel}").as_bytes()), "json");
+    assert_eq!(verdict(b""), "json");
+}
+
+#[test]
+fn a_field_may_not_be_there_twice_at_any_level() {
+    let panel = browser().to_string();
+    for field in ["\"name\":", "\"columns\":", "\"slot\":", "\"type\":", "\"keys\":"] {
+        let twice = panel.replacen(field, &format!("{field}1,{field}"), 1);
+        assert_eq!(verdict(twice.as_bytes()), "duplicate-key", "{field}");
+    }
+    // The same name, spelled in another way.
+    assert_eq!(verdict(panel.replacen("\"name\":", "\"n\\u0061me\":1,\"name\":", 1).as_bytes()), "duplicate-key");
+}
+
+#[test]
+fn reading_stops_one_byte_over_the_limit() {
+    struct Endless(usize);
+    impl Read for Endless {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            buffer.fill(b' ');
+            self.0 += buffer.len();
+            Ok(buffer.len())
+        }
+    }
+    let mut source = Endless(0);
+    let refusal = Profile::read(&mut source).expect("reading works").expect_err("it is too large");
+    assert_eq!((refusal.reason, source.0), (Reason::Size, MAX_SIZE + 1));
+    let file = fs::File::open(spec("examples/valid-listening.json")).expect("the kit has it");
+    assert_eq!(Profile::read(file).expect("reading works").expect("it is valid").name(), "Listening");
+}
+
+#[test]
+fn a_refusal_says_where_and_why_without_quoting_the_file() {
+    let example = |name: &str| refusal(&parse(&format!("examples/{name}.json"))).to_string();
+    assert_eq!(example("reject-overlap"), "Button 2 is in the place of another one.");
+    assert_eq!(example("reject-row-overflow"), "Button 3 doesn't fit in its row.");
+    assert_eq!(example("reject-duplicate-id"), "Button 2 has the same id as another one.");
+    assert_eq!(example("reject-unknown-action"), "Button 1 has a value for \"action\" that isn't allowed.");
+    assert_eq!(example("reject-extra-field"), "The file has missing or unknown fields, or text that isn't allowed.");
+    assert_eq!(example("reject-blank-label"), "Button 1 has an empty label.");
+    assert_eq!(example("reject-future"), "The file is for a newer version of PointSlate.");
+    assert_eq!(example("reject-long-label"), "Button 1 has a value for \"label\" that isn't allowed.");
+}

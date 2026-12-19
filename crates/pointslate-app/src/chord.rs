@@ -2,31 +2,8 @@
 
 use std::fmt;
 
+use pointslate_core::profile::{Chord, Key};
 use xkbcommon::xkb::{self, Keycode, Keymap, Keysym};
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Key {
-    /// In lower case.
-    Letter(char),
-    Tab,
-}
-
-/// Ctrl, perhaps Shift, and a key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Chord {
-    pub shift: bool,
-    pub key: Key,
-}
-
-impl fmt::Display for Chord {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(if self.shift { "Ctrl+Shift+" } else { "Ctrl+" })?;
-        match self.key {
-            Key::Letter(letter) => write!(f, "{}", letter.to_ascii_uppercase()),
-            Key::Tab => f.write_str("Tab"),
-        }
-    }
-}
 
 /// What the desktop last said about the keyboard, beyond its keymap.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,52 +44,50 @@ impl fmt::Display for Problem {
 /// XKB counts keys from 8, and the kernel (and so EI) from 0.
 const XKB_OFFSET: u32 = 8;
 
-impl Chord {
-    /// The kernel's codes of the keys to press, in order.
-    pub fn keys(self, keymap: &Keymap, now: Keys) -> Result<Vec<u32>, Problem> {
-        // Caps Lock and Num Lock don't change a shortcut on a real keyboard either.
-        let harmless = mask(keymap, "Lock") | mask(keymap, "NumLock") | mask(keymap, "Mod2");
-        if now.held != 0 || now.locked & !harmless != 0 {
-            return Err(Problem::Modifiers);
+/// The kernel's codes of the keys to press for a shortcut, in order.
+pub fn keys(chord: Chord, keymap: &Keymap, now: Keys) -> Result<Vec<u32>, Problem> {
+    // Caps Lock and Num Lock don't change a shortcut on a real keyboard either.
+    let harmless = mask(keymap, "Lock") | mask(keymap, "NumLock") | mask(keymap, "Mod2");
+    if now.held != 0 || now.locked & !harmless != 0 {
+        return Err(Problem::Modifiers);
+    }
+    match now.group {
+        Some(group) => {
+            on_layout(chord, keymap, group, now.locked).ok_or_else(|| Problem::NotOnLayout(keymap.layout_get_name(group).to_owned()))
         }
-        match now.group {
-            Some(group) => {
-                self.on_layout(keymap, group, now.locked).ok_or_else(|| Problem::NotOnLayout(keymap.layout_get_name(group).to_owned()))
-            }
-            None => {
-                // Fine if it makes no difference.
-                let mut all = (0..keymap.num_layouts()).map(|group| self.on_layout(keymap, group, now.locked));
-                let first = all.next().flatten().ok_or(Problem::UnknownLayout)?;
-                if all.all(|keys| keys.as_ref() == Some(&first)) { Ok(first) } else { Err(Problem::UnknownLayout) }
-            }
+        None => {
+            // Fine if it makes no difference.
+            let mut all = (0..keymap.num_layouts()).map(|group| on_layout(chord, keymap, group, now.locked));
+            let first = all.next().flatten().ok_or(Problem::UnknownLayout)?;
+            if all.all(|keys| keys.as_ref() == Some(&first)) { Ok(first) } else { Err(Problem::UnknownLayout) }
         }
     }
+}
 
-    /// The keys on one layout, if it has them all.
-    fn on_layout(self, keymap: &Keymap, group: u32, locked: u32) -> Option<Vec<u32>> {
-        let mut keys = vec![modifier(keymap, group, "Control", &[Keysym::Control_L, Keysym::Control_R])?];
-        let mut held = mask(keymap, "Control");
-        if self.shift {
-            keys.push(modifier(keymap, group, "Shift", &[Keysym::Shift_L, Keysym::Shift_R])?);
-            held |= mask(keymap, "Shift");
-        }
-        // What each key gives with these modifiers down: on some layouts, Ctrl moves the letters.
-        let mut state = xkb::State::new(keymap);
-        state.update_mask(held, 0, locked, 0, 0, group);
-        let exact = match self.key {
-            Key::Letter(letter) => Keysym::from_char(if self.shift { letter.to_ascii_uppercase() } else { letter }),
-            Key::Tab => Keysym::Tab,
-        };
-        // The letter's case makes no difference to a shortcut, and Caps Lock changes it.
-        let fits = |sym: Keysym| match self.key {
-            Key::Letter(letter) => sym.key_char().is_some_and(|c| c.to_ascii_lowercase() == letter),
-            Key::Tab => sym == Keysym::Tab || sym == Keysym::ISO_Left_Tab,
-        };
-        // A few layouts have two keys for the same letter. They mean the same to an app, so the first one will do.
-        let gives = |code| state.key_get_one_sym(Keycode::new(code));
-        keys.push(codes(keymap).find(|&code| gives(code) == exact).or_else(|| codes(keymap).find(|&code| fits(gives(code))))?);
-        Some(keys.into_iter().map(|code| code - XKB_OFFSET).collect())
+/// The keys on one layout, if it has them all.
+fn on_layout(chord: Chord, keymap: &Keymap, group: u32, locked: u32) -> Option<Vec<u32>> {
+    let mut keys = vec![modifier(keymap, group, "Control", &[Keysym::Control_L, Keysym::Control_R])?];
+    let mut held = mask(keymap, "Control");
+    if chord.shift {
+        keys.push(modifier(keymap, group, "Shift", &[Keysym::Shift_L, Keysym::Shift_R])?);
+        held |= mask(keymap, "Shift");
     }
+    // What each key gives with these modifiers down: on some layouts, Ctrl moves the letters.
+    let mut state = xkb::State::new(keymap);
+    state.update_mask(held, 0, locked, 0, 0, group);
+    let exact = match chord.key {
+        Key::Letter(letter) => Keysym::from_char(if chord.shift { letter.upper() } else { letter.lower() }),
+        Key::Tab => Keysym::Tab,
+    };
+    // The letter's case makes no difference to a shortcut, and Caps Lock changes it.
+    let fits = |sym: Keysym| match chord.key {
+        Key::Letter(letter) => sym.key_char().is_some_and(|c| c.to_ascii_uppercase() == letter.upper()),
+        Key::Tab => sym == Keysym::Tab || sym == Keysym::ISO_Left_Tab,
+    };
+    // A few layouts have two keys for the same letter. They mean the same to an app, so the first one will do.
+    let gives = |code| state.key_get_one_sym(Keycode::new(code));
+    keys.push(codes(keymap).find(|&code| gives(code) == exact).or_else(|| codes(keymap).find(|&code| fits(gives(code))))?);
+    Some(keys.into_iter().map(|code| code - XKB_OFFSET).collect())
 }
 
 fn codes(keymap: &Keymap) -> impl Iterator<Item = u32> {
@@ -144,6 +119,8 @@ fn modifier(keymap: &Keymap, group: u32, name: &str, syms: &[Keysym]) -> Option<
 
 #[cfg(test)]
 mod tests {
+    use pointslate_core::profile::Letter;
+
     use super::*;
 
     // From linux/input-event-codes.h. They name places on the keyboard by what a US layout has there.
@@ -164,8 +141,12 @@ mod tests {
             .unwrap_or_else(|| panic!("xkeyboard-config has no {layouts} {variants} {options}"))
     }
 
-    fn ctrl(letter: char) -> Chord {
-        Chord { shift: false, key: Key::Letter(letter) }
+    fn ctrl(name: char) -> Chord {
+        Chord { shift: false, key: letter(name) }
+    }
+
+    fn letter(name: char) -> Key {
+        Key::Letter(Letter::new(name.to_ascii_uppercase()).expect("a letter"))
     }
 
     fn on(group: u32) -> Keys {
@@ -175,60 +156,60 @@ mod tests {
     #[test]
     fn us_shortcuts() {
         let us = keymap("us", "", "");
-        assert_eq!(ctrl('l').keys(&us, on(0)), Ok(vec![LEFT_CTRL, L]));
-        assert_eq!(Chord { shift: true, key: Key::Letter('t') }.keys(&us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, T]));
-        assert_eq!(Chord { shift: false, key: Key::Tab }.keys(&us, on(0)), Ok(vec![LEFT_CTRL, TAB]));
-        assert_eq!(Chord { shift: true, key: Key::Tab }.keys(&us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, TAB]));
+        assert_eq!(keys(ctrl('l'), &us, on(0)), Ok(vec![LEFT_CTRL, L]));
+        assert_eq!(keys(Chord { shift: true, key: letter('t') }, &us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, T]));
+        assert_eq!(keys(Chord { shift: false, key: Key::Tab }, &us, on(0)), Ok(vec![LEFT_CTRL, TAB]));
+        assert_eq!(keys(Chord { shift: true, key: Key::Tab }, &us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, TAB]));
     }
 
     #[test]
     fn letters_are_found_where_the_layout_has_them() {
         let german = keymap("de", "", "");
-        assert_eq!(ctrl('z').keys(&german, on(0)), Ok(vec![LEFT_CTRL, Y]));
-        assert_eq!(ctrl('y').keys(&german, on(0)), Ok(vec![LEFT_CTRL, Z]));
-        assert_eq!(ctrl('z').keys(&keymap("fr", "", ""), on(0)), Ok(vec![LEFT_CTRL, W]));
-        assert_eq!(ctrl('l').keys(&keymap("us", "dvorak", ""), on(0)), Ok(vec![LEFT_CTRL, P]));
+        assert_eq!(keys(ctrl('z'), &german, on(0)), Ok(vec![LEFT_CTRL, Y]));
+        assert_eq!(keys(ctrl('y'), &german, on(0)), Ok(vec![LEFT_CTRL, Z]));
+        assert_eq!(keys(ctrl('z'), &keymap("fr", "", ""), on(0)), Ok(vec![LEFT_CTRL, W]));
+        assert_eq!(keys(ctrl('l'), &keymap("us", "dvorak", ""), on(0)), Ok(vec![LEFT_CTRL, P]));
     }
 
     #[test]
     fn two_keys_for_the_same_letter_are_fine() {
-        assert_eq!(ctrl('z').keys(&keymap("us", "colemak_dh", ""), on(0)), Ok(vec![LEFT_CTRL, 48]));
-        assert_eq!(Chord { shift: false, key: Key::Tab }.keys(&keymap("de", "neo", ""), on(0)), Ok(vec![LEFT_CTRL, TAB]));
+        assert_eq!(keys(ctrl('z'), &keymap("us", "colemak_dh", ""), on(0)), Ok(vec![LEFT_CTRL, 48]));
+        assert_eq!(keys(Chord { shift: false, key: Key::Tab }, &keymap("de", "neo", ""), on(0)), Ok(vec![LEFT_CTRL, TAB]));
     }
 
     #[test]
     fn caps_lock_makes_no_difference() {
         let us = keymap("us", "", "");
         let caps = Keys { locked: mask(&us, "Lock"), ..on(0) };
-        for chord in [ctrl('l'), Chord { shift: true, key: Key::Letter('t') }, Chord { shift: true, key: Key::Tab }] {
-            assert_eq!(chord.keys(&us, caps), chord.keys(&us, on(0)), "{chord}");
+        for chord in [ctrl('l'), Chord { shift: true, key: letter('t') }, Chord { shift: true, key: Key::Tab }] {
+            assert_eq!(keys(chord, &us, caps), keys(chord, &us, on(0)), "{chord}");
         }
     }
 
     #[test]
     fn only_the_layout_in_use_counts() {
         let all = keymap("us,de,ru", ",,", "");
-        assert_eq!(ctrl('z').keys(&all, on(0)), Ok(vec![LEFT_CTRL, Z]));
-        assert_eq!(ctrl('z').keys(&all, on(1)), Ok(vec![LEFT_CTRL, Y]));
-        assert_eq!(ctrl('l').keys(&all, on(2)), Err(Problem::NotOnLayout("Russian".into())));
-        assert_eq!(Chord { shift: false, key: Key::Tab }.keys(&all, on(2)), Ok(vec![LEFT_CTRL, TAB]), "every layout has Tab");
+        assert_eq!(keys(ctrl('z'), &all, on(0)), Ok(vec![LEFT_CTRL, Z]));
+        assert_eq!(keys(ctrl('z'), &all, on(1)), Ok(vec![LEFT_CTRL, Y]));
+        assert_eq!(keys(ctrl('l'), &all, on(2)), Err(Problem::NotOnLayout("Russian".into())));
+        assert_eq!(keys(Chord { shift: false, key: Key::Tab }, &all, on(2)), Ok(vec![LEFT_CTRL, TAB]), "every layout has Tab");
     }
 
     #[test]
     fn an_unknown_layout_only_allows_what_is_the_same_on_all() {
         let unknown = Keys::default();
         let both = keymap("us,de", ",", "");
-        assert_eq!(ctrl('l').keys(&both, unknown), Ok(vec![LEFT_CTRL, L]));
-        assert_eq!(ctrl('z').keys(&both, unknown), Err(Problem::UnknownLayout));
-        assert_eq!(ctrl('z').keys(&keymap("de", "", ""), unknown), Ok(vec![LEFT_CTRL, Y]), "there is only one");
-        assert_eq!(ctrl('l').keys(&keymap("us,ru", ",", ""), unknown), Err(Problem::UnknownLayout));
-        assert_eq!(ctrl('l').keys(&keymap("ru,us", ",", ""), unknown), Err(Problem::UnknownLayout));
+        assert_eq!(keys(ctrl('l'), &both, unknown), Ok(vec![LEFT_CTRL, L]));
+        assert_eq!(keys(ctrl('z'), &both, unknown), Err(Problem::UnknownLayout));
+        assert_eq!(keys(ctrl('z'), &keymap("de", "", ""), unknown), Ok(vec![LEFT_CTRL, Y]), "there is only one");
+        assert_eq!(keys(ctrl('l'), &keymap("us,ru", ",", ""), unknown), Err(Problem::UnknownLayout));
+        assert_eq!(keys(ctrl('l'), &keymap("ru,us", ",", ""), unknown), Err(Problem::UnknownLayout));
     }
 
     #[test]
     fn other_modifiers_get_in_the_way() {
         let us = keymap("us", "", "");
-        let with = |held, locked| ctrl('l').keys(&us, Keys { group: Some(0), held, locked });
+        let with = |held, locked| keys(ctrl('l'), &us, Keys { group: Some(0), held, locked });
         for name in ["Shift", "Control", "Mod1", "Mod4", "Mod5"] {
             assert_eq!(with(mask(&us, name), 0), Err(Problem::Modifiers), "{name} held");
             assert_eq!(with(0, mask(&us, name)), Err(Problem::Modifiers), "{name} locked, as sticky keys do");
@@ -242,14 +223,14 @@ mod tests {
     #[test]
     fn keyboard_options_are_followed() {
         // Ctrl and Caps Lock swapped: the key left of A is Ctrl now.
-        assert_eq!(ctrl('l').keys(&keymap("us", "", "ctrl:swapcaps"), on(0)), Ok(vec![CAPS, L]));
-        assert_eq!(ctrl('l').keys(&keymap("us", "", "ctrl:nocaps"), on(0)), Ok(vec![LEFT_CTRL, L]), "two Ctrl keys are fine");
+        assert_eq!(keys(ctrl('l'), &keymap("us", "", "ctrl:swapcaps"), on(0)), Ok(vec![CAPS, L]));
+        assert_eq!(keys(ctrl('l'), &keymap("us", "", "ctrl:nocaps"), on(0)), Ok(vec![LEFT_CTRL, L]), "two Ctrl keys are fine");
     }
 
     #[test]
     fn names() {
         assert_eq!(ctrl('l').to_string(), "Ctrl+L");
-        assert_eq!(Chord { shift: true, key: Key::Letter('t') }.to_string(), "Ctrl+Shift+T");
+        assert_eq!(Chord { shift: true, key: letter('t') }.to_string(), "Ctrl+Shift+T");
         assert_eq!(Chord { shift: false, key: Key::Tab }.to_string(), "Ctrl+Tab");
     }
 
@@ -275,13 +256,13 @@ mod tests {
                 broken.push(name);
                 continue;
             };
-            let missing: String = ('a'..='z').filter(|&c| ctrl(c).keys(&keymap, on(0)).is_err()).collect();
+            let missing: String = ('a'..='z').filter(|&c| keys(ctrl(c), &keymap, on(0)).is_err()).collect();
             match missing.len() {
                 0 => full += 1,
                 26 => none.push(name),
                 _ => some.push(format!("{name}:{missing}")),
             }
-            assert!(Chord { shift: false, key: Key::Tab }.keys(&keymap, on(0)).is_ok(), "{layout} {variant} has no Tab");
+            assert!(keys(Chord { shift: false, key: Key::Tab }, &keymap, on(0)).is_ok(), "{layout} {variant} has no Tab");
         }
         println!(
             "{} layouts. All letters: {full}. None: {}. Some missing: {}. Can't be read: {broken:?}",

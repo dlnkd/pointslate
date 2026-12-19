@@ -24,13 +24,14 @@ use futures_util::future::{Either, select};
 use futures_util::{StreamExt, pin_mut};
 use gtk::glib;
 use pointslate_core::panel::Job;
+use pointslate_core::profile::Chord;
 use reis::PendingRequestResult;
 use reis::ei::{self, handshake::ContextType, keyboard::KeyState};
 use reis::event::{Connection, Device, DeviceCapability, EiEvent, EiEventConverter};
 use reis::handshake::EiHandshaker;
 use xkbcommon::xkb;
 
-use crate::chord::{self, Chord, Keys, Problem};
+use crate::chord::{self, Keys, Problem};
 use crate::modifiers::Modifiers;
 use crate::strike::{self, strike};
 
@@ -419,7 +420,7 @@ impl State {
     fn find(&self, chord: Chord, keys: Keys) -> Option<Result<Vec<u32>, Problem>> {
         // A layout that was once right is no good if the desktop wouldn't tell about a change.
         let group = keys.group.filter(|_| self.reports);
-        Some(chord.keys(self.keymap.as_ref()?, Keys { group, ..keys }).map_err(|problem| match problem {
+        Some(chord::keys(chord, self.keymap.as_ref()?, Keys { group, ..keys }).map_err(|problem| match problem {
             Problem::UnknownLayout if self.tested && !self.reports => Problem::UnreportedLayout,
             problem => problem,
         }))

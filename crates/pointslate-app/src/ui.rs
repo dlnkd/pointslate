@@ -9,9 +9,10 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
+use pointslate_core::profile::{Chord, Key, Letter};
 use pointslate_core::tap::{Contact, Tile, Time};
 
-use crate::chord::{Chord, Key, Problem};
+use crate::chord::Problem;
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 
@@ -31,17 +32,21 @@ struct Action {
 /// The panel's tiles, from the top left. They are the kit's Browser panel, with Undo in place of Play / pause, which
 /// comes with P17.
 const ACTIONS: [Action; 6] = [
-    Action { name: "New tab", chord: ctrl(Key::Letter('t')), color: "mint" },
+    Action { name: "New tab", chord: ctrl(letter('T')), color: "mint" },
     Action { name: "Next tab", chord: ctrl(Key::Tab), color: "sky" },
-    Action { name: "Reopen tab", chord: Chord { shift: true, key: Key::Letter('t') }, color: "lilac" },
-    Action { name: "Find", chord: ctrl(Key::Letter('f')), color: "slate-blue" },
-    Action { name: "Address", chord: ctrl(Key::Letter('l')), color: "slate-blue" },
-    Action { name: "Undo", chord: ctrl(Key::Letter('z')), color: "amber" },
+    Action { name: "Reopen tab", chord: Chord { shift: true, key: letter('T') }, color: "lilac" },
+    Action { name: "Find", chord: ctrl(letter('F')), color: "slate-blue" },
+    Action { name: "Address", chord: ctrl(letter('L')), color: "slate-blue" },
+    Action { name: "Undo", chord: ctrl(letter('Z')), color: "amber" },
 ];
 const COLUMNS: usize = 3;
 
 const fn ctrl(key: Key) -> Chord {
     Chord { shift: false, key }
+}
+
+const fn letter(letter: char) -> Key {
+    Key::Letter(Letter::new(letter).expect("a capital letter"))
 }
 
 pub fn load_style() {
