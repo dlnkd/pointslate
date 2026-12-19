@@ -2,7 +2,7 @@
 
 PointSlate (called Pinrow, its working name, in the kit) is a standalone floating shortcut panel for KDE Plasma 6 on Wayland. Tap a tile and the focused app gets a shortcut such as Reopen tab, with no loss of keyboard focus. It's free, with one Flatpak and no accounts. Imported 2026-12-18 from Pinrow-Planning-Kit-v2. The full kit is in [docs/kit/](docs/kit/README.md).
 
-Status: P01 ([evidence](docs/evidence/P01.md)), P02 ([evidence](docs/evidence/P02.md)) and P03 ([evidence](docs/evidence/P03.md)) are done, and so is P04: the first decision ([record](docs/evidence/P04.md)) is to continue, with **mouse support only** until a real touchscreen has passed T01 and T02. P05 ([evidence](docs/evidence/P05.md)), P06 ([evidence](docs/evidence/P06.md)) and P07 ([evidence](docs/evidence/P07.md)) are done too. Next task is **P08**.
+Status: P01 ([evidence](docs/evidence/P01.md)), P02 ([evidence](docs/evidence/P02.md)) and P03 ([evidence](docs/evidence/P03.md)) are done, and so is P04: the first decision ([record](docs/evidence/P04.md)) is to continue, with **mouse support only** until a real touchscreen has passed T01 and T02. P05 ([evidence](docs/evidence/P05.md)), P06 ([evidence](docs/evidence/P06.md)), P07 ([evidence](docs/evidence/P07.md)) and P08 ([evidence](docs/evidence/P08.md), [support matrix](docs/support-matrix.md)) are done too. Next task is **P09**.
 
 Run `./check.sh` before every commit, and `./check.sh --fresh` to build a clean checkout in a container. `tools/vm/p02.py` to `p07.py` run those tasks' checks in a test VM, `clip.py` records the walkthrough, and `packaging/` has the Flatpak; make sure that no other session is using that VM. `tools/record-env.sh` prints the details each test record needs, and `tools/pointkeys-baseline.sh` shows whether PointKeys or KWin's keyboard setting changed.
 
@@ -38,7 +38,7 @@ Run `./check.sh` before every commit, and `./check.sh --fresh` to build a clean 
 Budget is 160 h plus 20 h in reserve, at about 10 h a week. The first experiment costs $0. Each block ends in a decision.
 
 - [x] **Weeks 1–2 · Prove the tap (P01–P04).** One tile sends Ctrl+Shift+T exactly once while the browser keeps focus, in a per-user Flatpak, then T01–T04 run. **Gate:** if it still fails after 20 h, pause and decide whether to narrow the scope or stop.
-- [ ] **Weeks 3–4 · Harden input (P05–P08).** Gesture reducer, keymaps, failure and rearm handling, second machine. Keep only the configurations that pass.
+- [x] **Weeks 3–4 · Harden input (P05–P08).** Gesture reducer, keymaps, failure and rearm handling, second machine. Keep only the configurations that pass.
 - [ ] **Weeks 5–6 · Build the panel (P09–P12).** Panel model against the fixtures, Browser preset, placement, first-run flow.
 - [ ] **Weeks 7–8 · Make it editable (P13–P16).** Editor, arranging tiles, atomic save, five-user test. Fix onboarding if fewer than 4 of the 5 finish.
 - [ ] **Weeks 9–10 · Media and sharing (P17–P20).** MPRIS, import review screen, export, first-use fixes.

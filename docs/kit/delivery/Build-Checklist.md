@@ -68,11 +68,11 @@ Weeks 3 and 4 cover 20 hours. Keep every chord balanced, including during interr
 
 ### P08 · Repeat on a second machine
 
-- [ ] Reproduce the first-use flow on the second target. Record portal, GTK, Plasma and Wayland versions. Publish an internal support matrix.
+- [x] Reproduce the first-use flow on the second target. Record portal, GTK, Plasma and Wayland versions. Publish an internal support matrix.
 - **Estimate**  4 hours
 - **Dependencies**  P07
 - **Acceptance**  One complete install-to-tap record per proposed platform. Document pass, fail or untested.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P08.md](../../evidence/P08.md) and the [support matrix](../../support-matrix.md), commit `972a14f`
 
 ## 3. Build the panel
 
