@@ -60,11 +60,11 @@ Weeks 3 and 4 cover 20 hours. Keep every chord balanced, including during interr
 
 ### P07 · Handle failures and rearming
 
-- [ ] Add a single in-flight action. Drop late work. Release only keys the app owns and stop on session loss. Cover cancellation and lock.
+- [x] Add a single in-flight action. Drop late work. Release only keys the app owns and stop on session loss. Cover cancellation and lock.
 - **Estimate**  6 hours
 - **Dependencies**  P06
 - **Acceptance**  T08 and T09 pass. No replay or silent retry on unlock, crash or reconnect.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P07.md](../../evidence/P07.md), commit `33228e1`
 
 ### P08 · Repeat on a second machine
 
