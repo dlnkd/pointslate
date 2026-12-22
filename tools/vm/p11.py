@@ -1,5 +1,5 @@
 """The P11 checks, with T10: where the panel is, how large, and what happens when screens change (see drive.py).
-Usage: p11.py [corners|sizes|window|restart|rotate|armed|unplug|files]...
+Usage: p11.py [corners|sizes|window|restart|rotate|armed|unplug|files|smaller]...
 
 The second screen is the kernel's virtual one (vkms), and unplugging is a real hotplug event. It needs sudo without a password in the VM.
 """
@@ -124,7 +124,9 @@ def restart():
     # With a screen chosen by name, the panel knows from the start where it is.
     sh("pkill -x pointslate; sleep .4"); d = json.dumps({"version": 1, "corner": "bottom-left", "size": "large", "shown": "panel", "screen": ONE}); sh(f"echo '{d}' > {STATE}/placement.json"); kscreen(f"output.{ONE}.scale.2"); panel()
     there("started at 200% on a screen chosen by name: steps down too", "bottom-left", "standard", (640, 400), 2); kscreen(f"output.{ONE}.scale.1"); there("and is large again at 100%", "bottom-left", "large", (1280, 800))
-    choose("Reset placement"); there("reset", "bottom-right", "standard", (1280, 800)); again(); there("and after a new start too", "bottom-right", "standard", (1280, 800))
+    sh(RUN); time.sleep(1.2); act("Collapse or restore the panel"); ok("collapsed while the window is open", saved()["shown"], "handle"); act("Reset placement"); key("alt", "c"); time.sleep(.6)
+    there("Reset placement: the normal place, and the whole panel again", "bottom-right", "standard", (1280, 800)); ok("saved so", saved(), {"version": 1, "corner": "bottom-right", "size": "standard", "shown": "panel", "screen": ""})
+    again(); there("and after a new start too", "bottom-right", "standard", (1280, 800))
 
 def rotate():
     one_screen(); fresh(); choose("Bottom right", "Large")
@@ -167,6 +169,15 @@ def unplug_():
     key("ret"); time.sleep(1.5)
     ok("chosen in the window's list: the panel moves there", (saved()["screen"], spot()[2]), (TWO, TWO)); full(); os.replace(f"{OUT}/p11-full.png", f"{OUT}/p11-list.png"); key("alt", "c"); time.sleep(.6)
     unplug(TWO); unplug(ONE); time.sleep(2); ok("no screen at all: still running", sh("pgrep -x -c pointslate"), "1"); set_plug(ONE, "on"); time.sleep(2); ok("a screen returns: the panel is on it", spot()[2], ONE); move(300, 300); time.sleep(1); ok("and can be seen", bool(seen(full())), True)
+def smaller():
+    """T10 in its own words: the chosen screen is unplugged, and PointSlate starts with only a smaller one."""
+    one_screen(); fresh(); sh("pkill -x pointslate; sleep .4"); d = json.dumps({"version": 1, "corner": "top-right", "size": "large", "shown": "panel", "screen": TWO})
+    sh(f"mkdir -p {STATE}; echo '{d}' > {STATE}/placement.json"); kscreen(f"output.{ONE}.scale.2"); panel()
+    there("large on a screen that is gone, started on 640 x 400: standard, on the screen that is left", "top-right", "standard", (640, 400), 2); ok("and it says so", spot(), ("top-right", "standard", ONE, (640, 400)))
+    sh(RUN); time.sleep(1.2); shot(f"{OUT}/p11-smaller.png"); ok("the window opens in front of the panel, and says why", any("isn't connected. The panel goes back" in n for n in names()), True)
+    act("Reset placement"); key("alt", "c"); time.sleep(.6); there("Reset placement: the normal place", "bottom-right", "standard", (640, 400), 2); ok("and the screen is forgotten", (saved()["screen"], saved()["size"]), ("", "standard"))
+    kscreen(f"output.{ONE}.scale.1"); there("back at 100%", "bottom-right", "standard", (1280, 800))
+
 def files():
     one_screen(); fresh()
     for name, content in (("empty", ""), ("cut off", '{"version":1,"corner":"top-'), ("from a newer version", '{"version":2,"corner":"top-left","size":"large","shown":"handle","screen":""}'), ("a megabyte", None)):
@@ -176,6 +187,6 @@ def files():
     sh(f"chmod 500 {STATE}"); sh(RUN); time.sleep(1.2); act("Top right"); ok("the folder can't be written: the window says so", any(n.startswith("This couldn't be saved") for n in names()), True); shot(f"{OUT}/p11-unsaved.png"); key("alt", "c"); time.sleep(.6)
     there("but it counts for now", "top-right", "standard", (1280, 800)); sh(f"chmod 700 {STATE}"); choose("Bottom left"); ok("and once it can be written, it is saved", saved()["corner"], "bottom-left")
 
-parts = {"corners": corners, "sizes": sizes, "window": window, "restart": restart, "rotate": rotate, "armed": armed, "unplug": unplug_, "files": files}
+parts = {"corners": corners, "sizes": sizes, "window": window, "restart": restart, "rotate": rotate, "armed": armed, "unplug": unplug_, "files": files, "smaller": smaller}
 try: run(parts, sys.argv[1:])
 finally: one_screen()

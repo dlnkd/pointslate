@@ -96,11 +96,11 @@ Weeks 5 and 6 cover 20 hours. A new user can run the preset, move it and recover
 
 ### P11 · Remember placement
 
-- [ ] Add four anchored corners, three sizes and a persistent collapse handle. Provide reposition and reset from the normal window.
+- [x] Add four anchored corners, three sizes and a persistent collapse handle. Provide reposition and reset from the normal window.
 - **Estimate**  5 hours
 - **Dependencies**  P10
 - **Acceptance**  T10 passes after unplug, rotate, scaling change and restart. Controls remain reachable.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P11.md](../../evidence/P11.md), commit `1a6732b`. In a test VM; T10 on a real desktop is open.
 
 ### P12 · Guide first use
 
