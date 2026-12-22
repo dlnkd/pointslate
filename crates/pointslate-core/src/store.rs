@@ -8,7 +8,7 @@
 
 use std::io;
 
-use crate::profile::{Profile, Text, Tree};
+use crate::profile::{Profile, Text, Tree, is_invisible};
 
 /// The largest file, in bytes: room for every panel at its own limit.
 pub const MAX_SIZE: usize = 1024 * 1024;
@@ -57,6 +57,11 @@ pub enum Denied {
     Taken,
     /// There is no panel at this place.
     Missing,
+}
+
+/// Whether two names can't be told apart: the same, but for characters that take no room.
+fn alike(one: &str, other: &str) -> bool {
+    one.chars().filter(|&c| !is_invisible(c)).eq(other.chars().filter(|&c| !is_invisible(c)))
 }
 
 /// A folder, as far as saving needs one. Names are those of files directly in it.
@@ -162,6 +167,23 @@ impl Saved {
         Ok(next)
     }
 
+    /// The same with a panel from a file after the others, in use, under the name that the user gave it. Unlike a
+    /// panel of PointSlate's own making it gets no number by itself: a name that is taken is the user's to change.
+    /// Spaces around the name don't count.
+    pub fn with_imported(&self, panel: &Profile, name: &str) -> Result<Self, Denied> {
+        if self.is_full() {
+            return Err(Denied::Full);
+        }
+        let name = Text::new(name.trim().to_owned()).ok_or(Denied::NoName)?;
+        if self.panels.iter().any(|other| alike(other.name(), name.as_str())) {
+            return Err(Denied::Taken);
+        }
+        let mut next = self.clone();
+        next.panels.push(panel.with_name(name));
+        next.active = next.panels.len() - 1;
+        Ok(next)
+    }
+
     /// The same with a copy of a panel right after it, which is then the one in use.
     pub fn with_copy(&self, index: usize) -> Result<Self, Denied> {
         let panel = self.panels.get(index).ok_or(Denied::Missing)?;
@@ -178,7 +200,7 @@ impl Saved {
     pub fn renamed(&self, index: usize, name: &str) -> Result<Self, Denied> {
         let panel = self.panels.get(index).ok_or(Denied::Missing)?;
         let name = Text::new(name.trim().to_owned()).ok_or(Denied::NoName)?;
-        if self.panels.iter().enumerate().any(|(at, other)| at != index && other.name() == name.as_str()) {
+        if self.panels.iter().enumerate().any(|(at, other)| at != index && alike(other.name(), name.as_str())) {
             return Err(Denied::Taken);
         }
         let mut next = self.clone();
@@ -206,7 +228,7 @@ impl Saved {
     /// A name that no panel has: the wanted one, or that with the first number from 2 that makes it new. A number that
     /// it ends with already is counted on from, and the name is cut where it would get too long.
     pub fn free_name(&self, wanted: &str) -> Text<32> {
-        let taken = |name: &str| self.panels.iter().any(|panel| panel.name() == name);
+        let taken = |name: &str| self.panels.iter().any(|panel| alike(panel.name(), name));
         if !taken(wanted)
             && let Some(name) = Text::new(wanted.to_owned())
         {

@@ -60,7 +60,7 @@ def tiles():
     return [n for n in names() if (n.endswith((", No player", ", Media")) or ", Ctrl+" in n) and not n.startswith("Button ")]
 def status(): return [n for r, _, n in tree() if r == "button" and n.startswith(("Ready", "Paused", "Preview only", "Waiting", "Locked"))][0]
 def header(): return [n for n in names() if n.startswith("Panel ") and n.endswith(". Choose a panel")]
-ALL_ON = ["Add Browser", "Add Listening", "Close", "Delete", "Duplicate"]
+ALL_ON = ["Add Browser", "Add Listening", "Close", "Delete", "Duplicate", "Import…"]
 
 def first():
     """A first start has the two panels that PointSlate comes with, and saves nothing."""
@@ -119,7 +119,7 @@ def change():
     one("Delete it: it is gone, and the one before it is in use", (w["panels"], w["marked"], header(), kept()[1:]), (["Browser", "Listening", "Browser 2", "Listening 2"], ["Browser"], [LIST], (0, ["Browser", "Listening", "Browser 2", "Listening 2"])))
     for n in range(3): press("Delete"); time.sleep(.8); press("Delete it"); time.sleep(.8)
     w = window(); shot(f"{OUT}/p21-5-last.png")
-    ok("down to one: Delete is off, and the window says why", (w["panels"], w["marked"], w["count"], w["said"], w["on"]), (["Listening 2"], ["Listening 2"], "1 of 12 panels", [LAST], ["Add Browser", "Add Listening", "Close", "Duplicate"]))
+    ok("down to one: Delete is off, and the window says why", (w["panels"], w["marked"], w["count"], w["said"], w["on"]), (["Listening 2"], ["Listening 2"], "1 of 12 panels", [LAST], ["Add Browser", "Add Listening", "Close", "Duplicate", "Import…"]))
     ok("the last one is the panel", (header(), tiles(), kept()[1:]), (["Panel Listening 2. Choose a panel"], LISTENING, (0, ["Listening 2"])))
     close(); restart(); ok("after a new start too", (header(), tiles()), (["Panel Listening 2. Choose a panel"], LISTENING))
 

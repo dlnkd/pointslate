@@ -67,12 +67,8 @@ pub struct TileView {
 }
 
 impl TileView {
-    /// A tile that is a button for screen readers too.
-    pub fn new(button: &Button) -> Self {
-        Self::with_role(button, gtk::AccessibleRole::Button)
-    }
-
-    /// A tile inside something that has a role of its own gets [`gtk::AccessibleRole::Presentation`].
+    /// A tile of the panel is a button for screen readers too. One inside something that has a role of its own, or in
+    /// a picture of a panel, gets [`gtk::AccessibleRole::Presentation`].
     pub fn with_role(button: &Button, role: gtk::AccessibleRole) -> Self {
         // The tiles decide how wide a name may be, and not the other way round.
         let name = gtk::Label::builder()

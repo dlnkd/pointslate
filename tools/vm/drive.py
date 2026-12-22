@@ -129,7 +129,7 @@ def where():
     return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), **tiles}
 TREE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
 def walk(o):
-    print(o.get_role_name(), o.get_state_set().contains(Atspi.StateType.SENSITIVE), o.get_name().replace(chr(10), ' '), sep='|')
+    print(o.get_role_name(), o.get_state_set().contains(Atspi.StateType.SENSITIVE), ' '.join(o.get_name().splitlines()), sep='|')
     for n in range(o.get_child_count()): walk(o.get_child_at_index(n))
 desk = Atspi.get_desktop(0)
 for n in range(desk.get_child_count()):

@@ -381,9 +381,15 @@ fn is_clean(text: &str) -> bool {
     !text.chars().any(is_unsafe)
 }
 
-/// A control character, or one that changes the direction of the text around it.
+/// A control character, or one that changes the direction of the text around it. This is the kit's rule, no more and
+/// no less: `tools/compare_checkers.py` holds the two against each other.
 pub(crate) fn is_unsafe(c: char) -> bool {
     c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Characters that take no room, which could make a name look empty or like another one.
+pub(crate) const fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
 }
 
 /// Why a file isn't a panel, and where the problem is. It never quotes the file.

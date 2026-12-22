@@ -26,6 +26,7 @@ use crate::tile::{TileView, Trouble};
 
 mod access;
 mod edit;
+mod import;
 mod media;
 mod place;
 mod profiles;
@@ -139,6 +140,10 @@ struct Ui {
     chooser: RefCell<Option<media::Chooser>>,
     /// The window that lists the panels.
     profiles: RefCell<Option<profiles::Profiles>>,
+    /// The window that shows a panel from a file before it is added.
+    review: RefCell<Option<import::Review>>,
+    /// Whether the desktop's window for choosing a file is open.
+    choosing: Cell<bool>,
     /// How often the panel has stopped being ready. A command that waits for a player's answers isn't sent if this
     /// changed in the meantime.
     left_ready: Cell<u32>,
@@ -302,11 +307,17 @@ fn dots() -> gtk::DrawingArea {
 
 /// Puts a tile for each button on the grid, and something empty in the free places, so that these keep their size.
 fn lay_out(profile: &Profile, grid: &gtk::Grid) -> Vec<TileView> {
+    lay_out_as(profile, grid, gtk::AccessibleRole::Button)
+}
+
+/// The same, with tiles that are something else for screen readers than buttons: in a picture of a panel, they do
+/// nothing.
+fn lay_out_as(profile: &Profile, grid: &gtk::Grid, role: gtk::AccessibleRole) -> Vec<TileView> {
     let mut free: Vec<_> = (0..ROWS).flat_map(|row| (0..COLUMNS).map(move |column| (column, row))).collect();
     let tiles = profile.buttons().iter().map(|button| {
         let (column, row, cells) = (button.slot.column(), button.slot.row(), button.span.cells());
         free.retain(|&(x, y)| y != row || !(column..column + cells).contains(&x));
-        let tile = TileView::new(button);
+        let tile = TileView::with_role(button, role);
         grid.attach(&tile.root, column.into(), row.into(), cells.into(), 1);
         tile
     });
@@ -463,6 +474,8 @@ impl Ui {
             players: RefCell::default(),
             chooser: RefCell::default(),
             profiles: RefCell::default(),
+            review: RefCell::default(),
+            choosing: Cell::default(),
             left_ready: Cell::default(),
         });
 
@@ -782,8 +795,14 @@ impl Ui {
         let tiles_window = self.tiles_window.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window.clone()));
         let chooser = self.chooser.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
         let profiles = self.profiles.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
+        let review = self.review.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
         // As wide as the widest one and as high as the highest one, if several are open.
-        let sizes = [placement, tiles_window, chooser, profiles].into_iter().flatten().map(|window| (window.width(), window.height()));
+        let open = [placement, tiles_window, chooser, profiles, review];
+        // A window that was just opened has no size yet, but knows the one it will ask for.
+        let sizes = open
+            .into_iter()
+            .flatten()
+            .map(|window| (window.width().max(window.default_width()), window.height().max(window.default_height())));
         let editor = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
         // Until a window has its size. For the editor this is too little, for the moment that takes.
         let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
@@ -794,7 +813,7 @@ impl Ui {
             let above = (height - TASKBAR - editor_height) / 2 + DIALOG_MARGIN;
             MARGIN + panel_width > beside && MARGIN + panel_height > above
         });
-        let layer = if asking || covers && mode == Mode::Editing { Layer::Bottom } else { Layer::Top };
+        let layer = if asking || self.choosing.get() || covers && mode == Mode::Editing { Layer::Bottom } else { Layer::Top };
         if self.floating && self.window.layer() != layer {
             self.window.set_layer(layer);
         }

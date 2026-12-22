@@ -271,7 +271,8 @@ impl Ui {
     /// One of the ordinary windows closed. The panel can be armed again when all of them are.
     pub(super) fn window_closed(self: &Rc<Self>) {
         let open = [self.editor.borrow().is_some(), self.tiles_window.borrow().is_some(), self.chooser.borrow().is_some()];
-        if !open.contains(&true) && self.profiles.borrow().is_none() {
+        // The desktop's window for choosing a file counts: it was opened from one of PointSlate's.
+        if !open.contains(&true) && self.profiles.borrow().is_none() && !self.choosing.get() {
             self.send(Event::CloseEditor);
         } else {
             self.draw();

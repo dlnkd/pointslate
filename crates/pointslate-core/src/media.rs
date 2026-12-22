@@ -4,7 +4,7 @@
 //! player goes away, nothing takes its place by itself, not even the same program started again: the buttons stop
 //! until the user picks. Nothing here is saved, and nothing but a player's name is ever looked at: not what it plays.
 
-use crate::profile::{Media, is_unsafe};
+use crate::profile::{Media, is_invisible, is_unsafe};
 
 /// What every player's name on the session bus starts with.
 pub const PREFIX: &str = "org.mpris.MediaPlayer2.";
@@ -34,11 +34,6 @@ impl Player {
     fn is(&self, other: &Self) -> bool {
         self.name == other.name && self.owner == other.owner
     }
-}
-
-/// Characters that take no room, which could make a name look empty or like another one.
-const fn is_invisible(c: char) -> bool {
-    matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
 }
 
 /// A player's name as PointSlate shows it. It comes from another program, so it is cut to one short line of ordinary

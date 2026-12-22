@@ -26,6 +26,7 @@ pub(super) struct Profiles {
     rename: gtk::Button,
     browser: gtk::Button,
     listening: gtk::Button,
+    import: gtk::Button,
     copy: gtk::Button,
     delete: gtk::Button,
     /// What went wrong with the last change, or why something can't be done.
@@ -46,7 +47,7 @@ pub(super) fn spoken(name: &str) -> String {
 }
 
 /// Why a change wasn't made, in a sentence.
-const fn why(denied: Denied) -> &'static str {
+pub(super) const fn why(denied: Denied) -> &'static str {
     match denied {
         Denied::Full => "PointSlate keeps up to 12 panels. To add one, delete one that you don't need first.",
         Denied::Last => "This is the only panel, and there is always one.",
@@ -96,7 +97,9 @@ impl Ui {
         // In two rows: in one, the window would be wider than PointSlate's other ones, and so more often in the
         // panel's way.
         let changes = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        for pair in [[&copy, &delete], [&browser, &listening]] {
+        let import = gtk::Button::with_mnemonic("_Import…");
+        import.set_tooltip_text(Some("A new panel from a file. You see what is in it before it is added."));
+        for pair in [vec![&copy, &delete], vec![&browser, &listening, &import]] {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             for button in pair {
                 row.append(button);
@@ -137,6 +140,7 @@ impl Ui {
         on(&copy, |ui| ui.change(|saved| saved.with_copy(saved.active())));
         on(&delete, Self::ask_to_delete);
         on(&rename, Self::rename);
+        on(&import, Self::import);
         let ui = Rc::downgrade(self);
         name.connect_activate(move |_| {
             if let Some(ui) = ui.upgrade() {
@@ -152,6 +156,8 @@ impl Ui {
         let ui = Rc::downgrade(self);
         window.connect_close_request(move |_| {
             if let Some(ui) = ui.upgrade() {
+                // A panel from a file is added through this list, so it goes with it.
+                ui.close_review();
                 ui.profiles.replace(None);
                 ui.window_closed();
             }
@@ -171,6 +177,7 @@ impl Ui {
             rename,
             browser,
             listening,
+            import,
             copy,
             delete,
             message,
@@ -232,7 +239,7 @@ impl Ui {
         let (panels, full) = (stored.panels().len(), stored.is_full());
         profiles.count.set_label(&format!("{panels} of {MAX_PANELS} panels"));
         profiles.name.set_text(stored.panel().name());
-        for button in [&profiles.copy, &profiles.browser, &profiles.listening] {
+        for button in [&profiles.copy, &profiles.browser, &profiles.listening, &profiles.import] {
             button.set_sensitive(!full);
         }
         profiles.delete.set_sensitive(panels > 1);
@@ -318,7 +325,7 @@ impl Ui {
 
     /// Makes a change to the panels and saves it. What can't be done, or can't be saved, is said in the window, and then
     /// everything is as it was.
-    fn change(self: &Rc<Self>, make: impl FnOnce(&Saved) -> Result<Saved, Denied>) {
+    pub(super) fn change(self: &Rc<Self>, make: impl FnOnce(&Saved) -> Result<Saved, Denied>) {
         let Some(window) = self.profiles.borrow().as_ref().map(Profiles::window) else { return };
         let next = make(&self.stored.borrow());
         let next = match next {

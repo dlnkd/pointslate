@@ -476,3 +476,33 @@ fn putting_another_panel_in_use_does_not_cost_the_copy_from_before() {
     assert_eq!(backup(&folder), Some(renamed));
     assert_eq!(fewer.panels().len(), 1);
 }
+
+#[test]
+fn a_panel_from_a_file_is_added_under_a_name_of_the_users_choice_and_replaces_nothing() {
+    let start = Saved::start();
+    let theirs = panel(7);
+    assert_eq!(theirs.name(), "Browser");
+    // Its own name is taken, and no number is put on it without being asked.
+    assert_eq!(start.with_imported(&theirs, "Browser"), Err(Denied::Taken));
+    assert_eq!(start.with_imported(&theirs, "  Listening "), Err(Denied::Taken));
+    for name in ["", "  ", &"a".repeat(33), "a\u{202e}b"] {
+        assert_eq!(start.with_imported(&theirs, name), Err(Denied::NoName), "{name:?}");
+    }
+    let added = start.with_imported(&theirs, " From a friend ").expect("a free name");
+    assert_eq!(names(&added), ["Browser", "Listening", "From a friend*"]);
+    assert_eq!((added.panel().buttons(), &added.panels()[..2]), (theirs.buttons(), start.panels()));
+    // A name that only looks like one that is taken is taken too.
+    for name in ["Browser\u{200b}", "\u{feff}Listening", "Brow\u{ad}ser", "Browser\u{200e}"] {
+        assert_eq!(start.with_imported(&theirs, name), Err(Denied::Taken), "{name:?}");
+        // For a panel that isn't the one of that name.
+        let other = usize::from(name.contains("Brow"));
+        assert_eq!(start.renamed(other, name), Err(Denied::Taken), "{name:?}");
+    }
+    assert_eq!(
+        start.renamed(0, "Browser\u{200b}").map(|renamed| names(&renamed)),
+        Ok(vec!["Browser\u{200b}*".to_owned(), "Listening".to_owned()]),
+        "its own name"
+    );
+    assert_eq!(full().with_imported(&theirs, "One more"), Err(Denied::Full));
+    assert_eq!(full().with_imported(&theirs, ""), Err(Denied::Full), "that there is no room comes first");
+}
