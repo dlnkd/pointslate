@@ -175,7 +175,9 @@ impl TileEditor {
         slate.append(&picture);
 
         // The heading, and what is done to a button as a whole.
-        let heading = gtk::Label::builder().xalign(0.0).hexpand(true).css_classes(["heading"]).build();
+        // It gives way to the buttons next to it: in some themes they leave it little room.
+        let heading =
+            gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build();
         let mover = gtk::ToggleButton::with_mnemonic("_Move");
         let wide = gtk::CheckButton::with_mnemonic("_Wide");
         let remove = gtk::Button::with_mnemonic("_Remove");
