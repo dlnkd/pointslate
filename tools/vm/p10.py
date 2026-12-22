@@ -45,7 +45,7 @@ def contract():
 
 def states():
     s = begin(); size = s["box"]; crop(s, "1-preview")
-    click(*s["tile"]); time.sleep(.3); ok("preview: a tap explains itself, and how to use it for real", (read()["note"], keys()), ("This would send Ctrl+L. Nothing was sent. To use it, press Enable.", []))
+    click(*s["tile"]); time.sleep(.3); ok("preview: a tap explains itself, and how to use it for real", (read()["note"], keys()), ("Ctrl+L goes to the address bar in Firefox. Nothing was sent. To use it, press Enable.", []))
     request("allow"); click(400, 200); keys(); move(500, 300); p = read(); png = crop(s, "2-paused"); ok("paused: said in words, and no tile can be used", (p["status"], p["note"], p["usable"], p["tiles"]), (("Paused. Arm the panel", True), PAUSED, [False] * 6, TILES))
     ok("and Play / pause looks as before", [corner(s, "play", shot(f"{OUT}/box.png"))[0]], ["18263b"])
     click(*s["status"]); time.sleep(.3); move(500, 300); p = read(); crop(s, "3-ready"); ok("ready: five tiles can be used", (p["status"], p["note"], p["usable"], p["tiles"]), (("Ready. Pause the panel", True), READY, [True] * 5 + [False], TILES))
@@ -74,7 +74,7 @@ def denied():
     s = begin(); request("deny"); text_, buttons = window("Set up shortcuts"); shot(f"{OUT}/p10-denied.png")
     ok("denied: the window says what is wrong and what to do", (text_, buttons[:2]), ("Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks.  You can still edit and preview this panel.", ["Not now", "Try again"]))
     key("alt", "f4"); time.sleep(.8); move(500, 300); p = read(); crop(s, "8-denied"); ok("after closing it, the panel still says so", (p["status"][0], p["note"], p["usable"]), ("Preview only. Enable shortcuts", OFF, [True] * 5 + [False]))
-    keys(); click(*s["tile"]); time.sleep(.3); ok("preview goes on", (read()["note"], keys()), ("This would send Ctrl+L. Nothing was sent. To use it, press Enable.", []))
+    keys(); click(*s["tile"]); time.sleep(.3); ok("preview goes on", (read()["note"], keys()), ("Ctrl+L goes to the address bar in Firefox. Nothing was sent. To use it, press Enable.", []))
     click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(2.5); key("alt", "d"); time.sleep(1.8); key("tab"); key("tab"); key("ret"); time.sleep(2.5); again = portal("request"); key("alt", "a"); time.sleep(1.8)
     ok("denied again, then Try again and Allow: there is access", (again, read()["note"]), (1, PAUSED)); click(400, 200); click(*s["status"]); time.sleep(.3); keys(); click(*s["tile"]); time.sleep(.4); ok("and it works", keys(), CTRL_L)
     end_access(); time.sleep(.5); move(500, 300); p = read(); crop(s, "9-ended"); ok("access ended from Plasma's tray: the panel says so, and how to get it back", (p["status"][0], p["note"]), ("Preview only. Enable shortcuts", ENDED))
@@ -92,7 +92,7 @@ def portal_():
         try:
             click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(4); text_, buttons = window("Set up shortcuts"); shot(f"{OUT}/p10-portal-{n}.png")
             ok(f"{name}: the window says what to do", (text_, buttons[:2]), (offers, ["Not now", "Try again"]))
-            key("alt", "f4"); time.sleep(.8); click(*s["tile"]); time.sleep(.3); ok("preview goes on", read()["note"], "This would send Ctrl+L. Nothing was sent. To use it, press Enable.")
+            key("alt", "f4"); time.sleep(.8); click(*s["tile"]); time.sleep(.3); ok("preview goes on, and no longer points to Enable", read()["note"], "Ctrl+L goes to the address bar in Firefox. Nothing was sent.")
         finally: sh(mend); time.sleep(3)
         click(400, 200); request("allow"); ok("once it is back, the same panel gets access, without a restart", read()["note"], PAUSED)
     s = begin(); click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(2.5); sh("systemctl --user restart plasma-xdg-desktop-portal-kde"); time.sleep(3); text_, buttons = window("Set up shortcuts"); shot(f"{OUT}/p10-portal-crash.png"); print("      " + text_)

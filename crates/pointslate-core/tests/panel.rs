@@ -278,3 +278,18 @@ fn the_desktops_question_stays_open_behind_another_mode() {
     assert_eq!((panel.mode(), panel.is_asking()), (Mode::Editing, false));
     assert!(!run(&[]).0.is_asking(), "not once there is access");
 }
+
+#[test]
+fn a_desktop_that_cannot_give_access_is_never_asked() {
+    let (panel, did) = feed(Panel::default(), &[Event::Support(false), Event::Enable, Event::Enable]);
+    assert_eq!((panel.mode(), panel.is_supported(), panel.is_asking(), did), (Mode::Preview, false, false, vec![]));
+    // Preview goes on, and once the desktop can, asking works.
+    let (panel, did) = feed(panel, &[DOWN, UP, Event::Support(true), Event::Enable]);
+    assert_eq!((panel.mode(), panel.is_supported(), did), (Mode::Requesting, true, vec![EXPLAIN, request(1)]));
+}
+
+#[test]
+fn losing_support_takes_no_access_away_and_spoils_no_tap() {
+    let (panel, did) = run(&[Event::Arm, DOWN, Event::Support(false), UP]);
+    assert_eq!((panel.mode(), did), (Mode::Ready, vec![act(1)]));
+}

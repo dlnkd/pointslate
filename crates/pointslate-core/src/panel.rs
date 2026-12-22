@@ -40,6 +40,9 @@ pub enum Event {
     Tap(tap::Event, Time),
     /// The user asked for keyboard access.
     Enable,
+    /// Whether this desktop can give keyboard access at all, and the panel could use it. Until this says no, the panel
+    /// assumes that it can. Without support, [`Event::Enable`] does nothing.
+    Support(bool),
     /// The desktop gave access, and a keyboard is ready for use.
     Granted(Session),
     /// The user or the desktop said no, or there was no usable keyboard.
@@ -103,6 +106,8 @@ pub struct Panel {
     editing: bool,
     suspended: bool,
     collapsed: bool,
+    /// See [`Event::Support`].
+    unsupported: bool,
     tap: tap::State,
 }
 
@@ -125,6 +130,11 @@ impl Panel {
     /// Whether the desktop is asking the user about access now. The mode can be another one then, such as Editing.
     pub fn is_asking(&self) -> bool {
         self.access == Access::Requested
+    }
+
+    /// Whether asking for keyboard access makes sense on this desktop.
+    pub fn is_supported(&self) -> bool {
+        !self.unsupported
     }
 
     /// Whether this session has access now.
@@ -169,12 +179,13 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
                 Mode::Requesting | Mode::Paused | Mode::Editing | Mode::Suspended => panel.tap.spoil(),
             }
         }
-        Event::Enable if panel.access == Access::None && !panel.suspended => {
+        Event::Enable if panel.access == Access::None && !panel.suspended && !panel.unsupported => {
             panel.access = Access::Requested;
             panel.session.0 += 1;
             effects.push(Effect::RequestAccess(panel.session));
         }
         Event::Enable => {}
+        Event::Support(supported) => panel.unsupported = !supported,
         Event::Granted(session)
         | Event::Refused(session)
         | Event::Stalled(session)

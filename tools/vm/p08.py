@@ -33,7 +33,7 @@ def first():
     from_menu = bool(sh("pgrep -x pointslate"))
     if not from_menu: panel()
     click(400, 200); got(); shot(f"{OUT}/first-2-preview.png"); s = where(); click(*s["reopen"]); time.sleep(.5); ok("preview: a tap sends nothing", got(), [])
-    if not from_menu: ok("and the panel explains it", said(), "This would send Ctrl+Shift+T. Nothing was sent. To use it, press Enable.")
+    if not from_menu: ok("and the panel explains it", said(), "Ctrl+Shift+T reopens the last closed tab in Firefox. Nothing was sent. To use it, press Enable.")
     request("allow"); click(400, 200); got(); shot(f"{OUT}/first-3-allowed.png"); click(*s["reopen"]); time.sleep(.5); ok("allowed, not armed yet: nothing", got(), [])
     click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(.5); shot(f"{OUT}/first-4-tap.png"); ok("armed: one tap, one Ctrl+Shift+T", events(), CTRL_SHIFT_T)
     end_access(); click(400, 200); got(); click(*s["reopen"]); time.sleep(.5); ok("End in Plasma's tray: nothing is sent any more", (portal("session"), got()), (0, []))

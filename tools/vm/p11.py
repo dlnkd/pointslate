@@ -188,5 +188,6 @@ def files():
     there("but it counts for now", "top-right", "standard", (1280, 800)); sh(f"chmod 700 {STATE}"); choose("Bottom left"); ok("and once it can be written, it is saved", saved()["corner"], "bottom-left")
 
 parts = {"corners": corners, "sizes": sizes, "window": window, "restart": restart, "rotate": rotate, "armed": armed, "unplug": unplug_, "files": files, "smaller": smaller}
-try: run(parts, sys.argv[1:])
-finally: one_screen()
+if __name__ == "__main__":
+    try: run(parts, sys.argv[1:])
+    finally: one_screen()

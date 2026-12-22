@@ -37,7 +37,7 @@ use crate::modifiers::Modifiers;
 use crate::strike::{self, strike};
 
 /// Why there is no keyboard access.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// The user said no, or closed the dialog.
     Denied,
@@ -159,13 +159,7 @@ impl Keyboard {
     /// Asks the user for keyboard access, and waits until a keyboard is ready. Returns it with what [`Self::watch`]
     /// needs.
     pub async fn open(parent: Option<WindowIdentifier>) -> Result<(Self, Closed), Refusal> {
-        let portal = match Self::portal().await {
-            Ok((portal, devices)) if devices.contains(DeviceType::KEYBOARD) => portal,
-            answer => {
-                println!("no portal for the keyboard: {:?}", answer.map(|(_, devices)| devices));
-                return Err(Refusal::Unsupported);
-            }
-        };
+        let portal = Self::portal().await?;
         let session = Rc::new(portal.create_session(Default::default()).await.map_err(portal_error)?);
         match Self::connect(&portal, &session, parent).await {
             Ok((link, socket, closed)) => {
@@ -180,12 +174,29 @@ impl Keyboard {
         }
     }
 
-    /// The portal, and the kinds of devices that it can give access to. Asking for these is what shows whether the desktop
-    /// has this portal at all.
-    async fn portal() -> Result<(RemoteDesktop, DeviceType), ashpd::Error> {
-        let portal = RemoteDesktop::new().await?;
-        let devices = portal.available_device_types().await?;
-        Ok((portal, devices))
+    /// Whether this desktop can give keyboard access. It asks the user nothing, and no access comes of it.
+    pub async fn support() -> Result<(), Refusal> {
+        Self::portal().await.map(|_| ())
+    }
+
+    /// The portal, if it can give access to a keyboard in the way that is used here. Asking what it has is what shows
+    /// whether the desktop has this portal at all.
+    async fn portal() -> Result<RemoteDesktop, Refusal> {
+        /// The first version of the portal that hands out a connection for sending keys.
+        const NEEDED: u32 = 2;
+        let found = async {
+            let portal = RemoteDesktop::new().await?;
+            let devices = portal.available_device_types().await?;
+            let version = portal.get_property::<u32>("version").await.unwrap_or(0);
+            Ok::<_, ashpd::Error>((portal, devices, version))
+        };
+        match found.await {
+            Ok((portal, devices, version)) if devices.contains(DeviceType::KEYBOARD) && version >= NEEDED => Ok(portal),
+            answer => {
+                println!("no portal for the keyboard: {:?}", answer.map(|(_, devices, version)| (devices, version)));
+                Err(Refusal::Unsupported)
+            }
+        }
     }
 
     async fn connect(

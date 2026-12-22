@@ -16,7 +16,7 @@ use pointslate_core::tap::{Contact, Tile, Time};
 use crate::arrange::{Choice, Controls};
 use crate::icon::{self, Picture};
 use crate::input::{self, Pointer};
-use crate::keyboard::{Keyboard, Notice, Outcome};
+use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 use crate::store;
 use crate::tile::{TileView, Trouble};
 
@@ -36,6 +36,18 @@ const NO_MEDIA: &str = "PointSlate can't control media players yet. Nothing was 
 const NOT_ASKED: &str = "Try the buttons. Nothing is sent to other apps.";
 const REFUSED: &str = "Keyboard access is off. Press Enable to ask for it again.";
 const ENDED: &str = "Keyboard access has ended. Press Enable to ask for it again.";
+/// The same where this desktop can't give it. The setup window has the reason.
+const UNSUPPORTED: &str = "Try the buttons. Shortcuts can't be used here: press Preview only to see why.";
+
+/// What the setup window says before the desktop asks.
+const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next.\n\n\
+                         It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. \
+                         The permission ends when you quit.\n\n\
+                         A shortcut goes to the window that has the keyboard, usually the one you clicked last.";
+/// What it says where the panel can't float: there it would take the keyboard from the app that it is meant to control.
+const NO_FLOATING: &str = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its \
+                           buttons would do, but not do it.\n\nIt needs KDE Plasma 6 in a Wayland session.";
+const STILL: &str = "You can still edit and preview this panel.";
 
 pub fn load_style() {
     let css = gtk::CssProvider::new();
@@ -47,6 +59,13 @@ pub fn load_style() {
 struct Ui {
     app: gtk::Application,
     window: gtk::ApplicationWindow,
+    /// Whether the panel is above the other windows and never takes the keyboard. Otherwise it is an ordinary window,
+    /// only for preview.
+    floating: bool,
+    /// Why this desktop can't give keyboard access, if it can't. The panel's rules know whether, and this is the reason.
+    unsupported: RefCell<Option<String>>,
+    /// Whether the panel is the Browser example, unchanged. Preview then says what its shortcuts do in Firefox.
+    example: bool,
     header: gtk::Box,
     body: gtk::Box,
     slate: gtk::Box,
@@ -91,7 +110,10 @@ struct Ui {
 struct Setup {
     window: gtk::ApplicationWindow,
     text: gtk::Label,
+    later: gtk::Button,
     enable: gtk::Button,
+    /// Why the last request failed.
+    problem: RefCell<Option<String>>,
 }
 
 /// An ordinary window. It has where the panel goes, and later what is on it.
@@ -121,28 +143,31 @@ pub fn show(app: &gtk::Application) {
         match setup {
             _ if collapsed => ui.send(Event::Expand),
             Some(setup) => setup.present(),
-            None => ui.open_editor(),
+            None if ui.floating => ui.open_editor(),
+            None => ui.window.present(),
         }
         return;
     }
-    if !gtk4_layer_shell::is_supported() {
-        explain_unsupported(app);
-        return;
-    }
-    let ui = Ui::new(app);
+    // Without layer shell the panel would take the focus from the app it is meant to control. Only Wayland can have it.
+    let wayland = gdk::Display::default().is_some_and(|display| display.backend().is_wayland());
+    let ui = Ui::new(app, wayland && gtk4_layer_shell::is_supported());
     UI.set(Some(ui.clone()));
     ui.window.present();
+    glib::spawn_future_local(async move {
+        ui.check_support().await;
+    });
 }
 
-/// Without layer shell the panel would take the focus from the app it is meant to control, so there is no panel.
-fn explain_unsupported(app: &gtk::Application) {
-    let text = "PointSlate can't float above other windows on this desktop without taking their keyboard focus.\n\n\
-                It needs KDE Plasma 6 in a Wayland session.";
-    let label = gtk::Label::builder().label(text).wrap(true).max_width_chars(48).build();
-    for set in [gtk::Label::set_margin_top, gtk::Label::set_margin_bottom, gtk::Label::set_margin_start, gtk::Label::set_margin_end] {
-        set(&label, 24);
-    }
-    gtk::ApplicationWindow::builder().application(app).title("PointSlate").child(&label).build().present();
+/// What the Browser example's shortcuts do in Firefox.
+fn in_firefox(chord: Chord) -> Option<&'static str> {
+    Some(match chord.to_string().as_str() {
+        "Ctrl+T" => "opens a new tab",
+        "Ctrl+Tab" => "goes to the next tab",
+        "Ctrl+Shift+T" => "reopens the last closed tab",
+        "Ctrl+F" => "finds text on the page",
+        "Ctrl+L" => "goes to the address bar",
+        _ => return None,
+    })
 }
 
 /// A button for the panel. The panel never has the keyboard focus, so nothing on it can be focused either.
@@ -218,15 +243,18 @@ fn dialog(app: &gtk::Application, title: &str, parts: &[&gtk::Widget], buttons: 
 }
 
 impl Ui {
-    fn new(app: &gtk::Application) -> Rc<Self> {
-        let window = gtk::ApplicationWindow::builder().application(app).title("PointSlate").resizable(false).build();
+    fn new(app: &gtk::Application, floating: bool) -> Rc<Self> {
+        let title = if floating { "PointSlate" } else { "PointSlate · Preview only" };
+        let window = gtk::ApplicationWindow::builder().application(app).title(title).resizable(false).build();
         window.add_css_class("panel");
-        window.init_layer_shell();
-        window.set_namespace(Some("pointslate"));
-        window.set_layer(Layer::Top);
-        window.set_keyboard_mode(KeyboardMode::None);
-        for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
-            window.set_margin(edge, MARGIN);
+        if floating {
+            window.init_layer_shell();
+            window.set_namespace(Some("pointslate"));
+            window.set_layer(Layer::Top);
+            window.set_keyboard_mode(KeyboardMode::None);
+            for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+                window.set_margin(edge, MARGIN);
+            }
         }
 
         let profile = Profile::browser();
@@ -271,6 +299,9 @@ impl Ui {
         let ui = Rc::new(Self {
             app: app.clone(),
             window,
+            floating,
+            unsupported: RefCell::default(),
+            example: profile == Profile::browser(),
             header,
             body: controls,
             slate,
@@ -394,6 +425,10 @@ impl Ui {
                 ui.follow_lock(app.is_screensaver_active());
             }
         });
+        if !floating {
+            ui.unsupported.replace(Some(NO_FLOATING.to_owned()));
+            ui.send(Event::Support(false));
+        }
         let (size, shown) = (ui.spot.borrow().size, ui.placement.borrow().shown);
         ui.resize(size);
         if shown == Shown::Handle {
@@ -454,6 +489,10 @@ impl Ui {
     /// Puts the panel where it belongs on the screens that there are now, as large as it can be there. If that changes
     /// anything, a tap in progress and arming end, because other tiles may be under the pointer now.
     fn place(self: &Rc<Self>) {
+        if !self.floating {
+            // The desktop decides where an ordinary window is.
+            return;
+        }
         let placement = self.placement.borrow().clone();
         let screens = self.screens();
         let chosen = placement.screen.and_then(|name| screens.into_iter().find(|screen| screen.connector().is_some_and(|c| c == name)));
@@ -631,7 +670,14 @@ impl Ui {
                 return;
             }
             Effect::Explain(tile) => match self.button(tile).action {
-                Action::Chord(chord) => format!("This would send {chord}. Nothing was sent. To use it, press Enable."),
+                Action::Chord(chord) => {
+                    let what = match in_firefox(chord).filter(|_| self.example) {
+                        Some(does) => format!("{chord} {does} in Firefox."),
+                        None => format!("This would send {chord}."),
+                    };
+                    let how = if self.panel.borrow().is_supported() { " To use it, press Enable." } else { "" };
+                    format!("{what} Nothing was sent.{how}")
+                }
                 Action::Media(_) => NO_MEDIA.to_owned(),
             },
             Effect::Busy(_) => "Still sending the last one. This tap was ignored.".to_owned(),
@@ -707,7 +753,11 @@ impl Ui {
                 println!("access refused: {refusal:?}");
                 self.no_access.set(REFUSED);
                 self.send(Event::Refused(session));
-                self.open_setup(Some(format!("{refusal}\n\nYou can still edit and preview this panel.")));
+                if refusal == Refusal::Unsupported {
+                    self.unsupported.replace(Some(refusal.to_string()));
+                    self.send(Event::Support(false));
+                }
+                self.open_setup(Some(format!("{refusal}\n\n{STILL}")));
                 return;
             }
         };
@@ -799,11 +849,38 @@ impl Ui {
         self.send(Event::Lost(session));
     }
 
+    /// Finds out whether this desktop can give keyboard access, without asking the user anything, and returns that.
+    async fn check_support(self: Rc<Self>) -> bool {
+        if !self.floating {
+            return false;
+        }
+        let problem = Keyboard::support().await.err().map(|refusal| refusal.to_string());
+        let supported = problem.is_none();
+        println!("support: {}", if supported { "yes" } else { "no" });
+        self.unsupported.replace(problem);
+        if self.panel.borrow().is_supported() != supported {
+            self.send(Event::Support(supported));
+        }
+        self.refresh_setup();
+        supported
+    }
+
+    /// Asks for keyboard access, if this desktop can give it now. Otherwise the setup window says why not.
+    fn enable(self: &Rc<Self>) {
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            if ui.clone().check_support().await {
+                ui.send(Event::Enable);
+                ui.refresh_setup();
+            }
+        });
+    }
+
     /// Opens the setup window, or raises it. `problem` says why the last request failed.
     fn open_setup(self: &Rc<Self>, problem: Option<String>) {
         if self.setup.borrow().is_none() {
             let text = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(52).build();
-            let later = gtk::Button::with_label("Not now");
+            let later = gtk::Button::new();
             let enable = gtk::Button::new();
             let window = dialog(&self.app, "Set up shortcuts", &[text.upcast_ref()], &[&later, &enable]);
             let closing = window.clone();
@@ -812,7 +889,7 @@ impl Ui {
             enable.connect_clicked(move |button| {
                 if let Some(ui) = ui.upgrade() {
                     button.set_sensitive(false);
-                    ui.send(Event::Enable);
+                    ui.enable();
                 }
             });
             let ui = Rc::downgrade(self);
@@ -823,21 +900,42 @@ impl Ui {
                 }
                 glib::Propagation::Proceed
             });
-            self.setup.replace(Some(Setup { window, text, enable }));
+            self.setup.replace(Some(Setup { window, text, later, enable, problem: RefCell::default() }));
             self.draw();
         }
+        // The user opened it. What the desktop can do may have changed since the last look.
+        if problem.is_none() {
+            let ui = self.clone();
+            glib::spawn_future_local(async move {
+                ui.check_support().await;
+            });
+        }
+        let window = {
+            let setup = self.setup.borrow();
+            let setup = setup.as_ref().expect("it was just opened");
+            setup.problem.replace(problem);
+            setup.window.clone()
+        };
+        self.refresh_setup();
+        window.present();
+    }
+
+    /// Says in the setup window, if it is open, what stands between the user and the shortcuts.
+    fn refresh_setup(&self) {
         let setup = self.setup.borrow();
-        let setup = setup.as_ref().expect("it was just opened");
-        let asking = self.panel.borrow().mode() == Mode::Requesting;
-        setup.enable.set_label(if problem.is_some() { "Try again" } else { "Enable shortcuts" });
+        let Some(setup) = setup.as_ref() else { return };
+        let asking = self.panel.borrow().is_asking();
+        let (text, again) = match (&*self.unsupported.borrow(), &*setup.problem.borrow()) {
+            (Some(reason), _) => (format!("{reason}\n\n{STILL}"), true),
+            (None, Some(problem)) => (problem.clone(), true),
+            (None, None) => (RATIONALE.to_owned(), false),
+        };
+        setup.text.set_label(&text);
+        setup.enable.set_label(if again { "Try again" } else { "Enable shortcuts" });
         setup.enable.set_sensitive(!asking);
-        setup.text.set_label(problem.as_deref().unwrap_or(
-            "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next.\n\n\
-             It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. \
-             The permission ends when you quit.\n\n\
-             A shortcut goes to the window that has the keyboard, usually the one you clicked last.",
-        ));
-        setup.window.present();
+        // Where the panel can't float, no desktop setting changes that while PointSlate runs.
+        setup.enable.set_visible(self.floating);
+        setup.later.set_label(if self.floating { "Not now" } else { "Close" });
     }
 
     fn draw(&self) {
@@ -869,11 +967,12 @@ impl Ui {
                 MARGIN + panel_width > beside && MARGIN + panel_height > above
             });
         let layer = if asking || covers && mode == Mode::Editing { Layer::Bottom } else { Layer::Top };
-        if self.window.layer() != layer {
+        if self.floating && self.window.layer() != layer {
             self.window.set_layer(layer);
         }
 
         let (icon, label, name) = match mode {
+            Mode::Preview if !panel.is_supported() => (icon::EYE, "Preview only", "Preview only. Shortcuts can't be used here"),
             Mode::Preview => (icon::EYE, "Preview · Enable", "Preview only. Enable shortcuts"),
             Mode::Requesting => (icon::CLOCK, "Waiting…", "Waiting for your answer to the desktop's question"),
             Mode::Paused => (icon::PAUSE, "Paused · Arm", "Paused. Arm the panel"),
@@ -888,6 +987,7 @@ impl Ui {
         self.status.update_property(&[gtk::accessible::Property::Label(name)]);
 
         let note = match mode {
+            Mode::Preview if !panel.is_supported() => UNSUPPORTED,
             Mode::Preview => self.no_access.get(),
             Mode::Requesting => "Your desktop is asking you about keyboard access.",
             Mode::Paused => "Click the window you want to control, then Arm.",
@@ -931,6 +1031,9 @@ impl Ui {
             }
         });
         let reset = gtk::Button::with_mnemonic("_Reset placement");
+        // An ordinary window is where the desktop puts it.
+        controls.root.set_visible(self.floating);
+        reset.set_visible(self.floating);
         let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
         let close = gtk::Button::with_mnemonic("_Close");
         let window = dialog(&self.app, "Edit panel", &[note.upcast_ref(), controls.root.upcast_ref()], &[&reset, &quit, &close]);
@@ -982,4 +1085,18 @@ fn time_asleep() -> Duration {
     // The difference comes out a little too large, by the time between the two readings: microseconds, normally.
     let awake = read(ClockId::Monotonic);
     read(ClockId::Boottime).saturating_sub(awake)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_says_what_every_shortcut_of_the_example_does() {
+        for button in Profile::browser().buttons() {
+            if let Action::Chord(chord) = button.action {
+                assert!(in_firefox(chord).is_some(), "{chord}");
+            }
+        }
+    }
 }
