@@ -91,9 +91,15 @@ impl Ui {
         browser.set_tooltip_text(Some("A new panel with the browser shortcuts that PointSlate comes with"));
         let listening = gtk::Button::with_mnemonic("Add _Listening");
         listening.set_tooltip_text(Some("A new panel with the media buttons that PointSlate comes with"));
-        let changes = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        for button in [&copy, &delete, &browser, &listening] {
-            changes.append(button);
+        // In two rows: in one, the window would be wider than PointSlate's other ones, and so more often in the
+        // panel's way.
+        let changes = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        for pair in [[&copy, &delete], [&browser, &listening]] {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            for button in pair {
+                row.append(button);
+            }
+            changes.append(&row);
         }
         let message = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).visible(false).build();
         let close = gtk::Button::with_mnemonic("_Close");

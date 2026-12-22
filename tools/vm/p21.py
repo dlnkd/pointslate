@@ -142,7 +142,8 @@ def limit():
 
 def editor():
     """The editor works on the panel in use, and leaves the others alone."""
-    s = begin(access=False); open_(); mark("Listening"); edit(s); all_ = names()
+    # By name, and not by where it is: on a screen where the list could reach the panel, the panel is behind the other windows while the list is open.
+    s = begin(access=False); open_(); mark("Listening"); act("Edit this panel"); time.sleep(1.2); all_ = names()
     ok("Edit with the list open: the list makes room for the editor", (window(), "Save panel" in all_, "Button 1, Play / pause, Media" in all_), (None, True, True))
     press("Button 3, Next, Media"); label("skip"); save(); data = file()
     ok("Save panel changes the panel in use only", ([b["label"] for b in data["panels"][1]["buttons"]], [b["label"] for b in data["panels"][0]["buttons"]], kept()), (["Play / pause", "skip", "Previous"], [b.split(",")[0] for b in BROWSER], (2, 1, ["Browser", "Listening"])))
