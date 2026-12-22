@@ -7,6 +7,8 @@ use super::*;
 
 const NO_NAME: &str = "A name needs something to read, and only characters that can be shown.";
 const TAKEN: &str = "Another panel has this name.";
+/// The most room that the list takes, in pixels: about seven panels. With more, it scrolls.
+const LIST_HEIGHT: i32 = 220;
 
 /// The window that lists the panels.
 pub(super) struct Profiles {
@@ -108,7 +110,7 @@ impl Ui {
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .max_content_height(220)
+            .max_content_height(LIST_HEIGHT)
             .build();
         let parts = [
             intro.upcast_ref::<gtk::Widget>(),
@@ -219,6 +221,10 @@ impl Ui {
                 profiles.list.append(&row);
             }
         }
+        // The list keeps the room that its rows need, up to where it scrolls, whatever else the window shows. A window
+        // doesn't get larger for what its content would like, only for what it needs.
+        let (_, needed, _, _) = profiles.list.measure(gtk::Orientation::Vertical, -1);
+        profiles.rows.set_min_content_height(needed.min(LIST_HEIGHT));
         let in_use = rows().nth(stored.active());
         if let Some(row) = &in_use {
             row.set_active(true);
