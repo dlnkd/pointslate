@@ -734,7 +734,7 @@ impl Ui {
             Mode::Requesting => (icon::CLOCK, "Waiting…", "Waiting for your answer to the desktop's question"),
             Mode::Paused => (icon::PAUSE, "Paused · Arm", "Paused. Arm the panel"),
             Mode::Ready => (icon::CHECK, "Ready", "Ready. Pause the panel"),
-            Mode::Editing => (icon::PENCIL, "Editing", "Paused while the editor is open"),
+            Mode::Editing => (icon::PENCIL, "Editing", "Paused while a window of PointSlate is open"),
             Mode::Suspended => (icon::LOCK, "Locked", "Paused while the screen is locked"),
         };
         self.status_icon.set(icon);
@@ -749,7 +749,7 @@ impl Ui {
             Mode::Requesting => "Your desktop is asking you about keyboard access.",
             Mode::Paused => "Click the window you want to control, then Arm.",
             Mode::Ready => "Goes to the window you clicked last.",
-            Mode::Editing => "Paused while the editor is open.",
+            Mode::Editing => "Paused while a window of PointSlate is open.",
             Mode::Suspended => "Paused while the screen is locked.",
         };
         // Until the user has done something about a saved file that can't be read, the panel says so in every mode.
