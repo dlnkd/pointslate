@@ -116,11 +116,11 @@ Weeks 7 and 8 cover 20 hours. A tester can change the panel without triggering a
 
 ### P13 · Edit one tile
 
-- [ ] Open a normal GTK window on a working copy. Support named presets, constrained chord choices, labels, 12 icons and six colors. Show the canonical action.
+- [x] Open a normal GTK window on a working copy. Support named presets, constrained chord choices, labels, 12 icons and six colors. Show the canonical action.
 - **Estimate**  6 hours
 - **Dependencies**  P12
 - **Acceptance**  Preview never dispatches. Cancel restores the original layout. T11 passes.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P13.md](../../evidence/P13.md), commit `bfa5ca4`. In a test VM. Save lasts until quitting, until P15.
 
 ### P14 · Arrange and resize
 
