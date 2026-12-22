@@ -599,7 +599,7 @@ impl TileEditor {
                 self.preset.set_selected(0);
                 self.wide.set_active(false);
                 if empty {
-                    self.heading.set_label("Empty place");
+                    self.heading.set_label("Empty");
                     self.does.set_label("Choose an action to put a button here.");
                 } else {
                     self.heading.set_label("No button");
