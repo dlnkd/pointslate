@@ -5,9 +5,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use pointslate_core::edit::{Draft, PRESETS};
+use gtk::{gdk, glib};
+use pointslate_core::edit::{Conflict, Draft, PRESETS};
 use pointslate_core::placement::Size;
-use pointslate_core::profile::{Action, COLUMNS, Chord, Color, Icon, Key, Letter, Profile, ROWS, Reason};
+use pointslate_core::profile::{Action, COLUMNS, Chord, Color, Icon, Key, Letter, Profile, ROWS, Reason, Slot, Span};
 
 use crate::icon::{self, Picture};
 use crate::tile::{self, TileView, Trouble};
@@ -52,18 +53,37 @@ fn place_of(key: Key) -> u32 {
     }
 }
 
+/// What the controls are about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Selected {
+    /// A button, by its place in the draft's list.
+    Button(usize),
+    /// A place without a button.
+    Empty(Slot),
+}
+
+/// One place of the picture, or two for a wide button.
+struct Pick {
+    button: gtk::ToggleButton,
+    /// The first place it covers, and how many.
+    slot: Slot,
+    cells: u8,
+}
+
 pub struct TileEditor {
     pub root: gtk::Box,
     draft: RefCell<Draft>,
-    selected: Cell<Option<usize>>,
-    /// The draft, drawn like the panel. Its tiles are buttons that select.
+    selected: Cell<Option<Selected>>,
+    /// While a button is being moved: the place it would go to if the user confirmed now.
+    moving: Cell<Option<Slot>>,
+    /// The draft, drawn like the panel. Its tiles and empty places are buttons that select.
     picture: gtk::Grid,
-    /// Those buttons, in the order of the draft's.
-    picks: RefCell<Vec<gtk::ToggleButton>>,
+    picks: RefCell<Vec<Pick>>,
     /// The selected button's label from before anything was typed, for when what is typed can't be a label.
     label_before: RefCell<String>,
-    inspector: gtk::Grid,
     heading: gtk::Label,
+    undo: gtk::Button,
+    inspector: gtk::Grid,
     label: gtk::Entry,
     preset: gtk::DropDown,
     shift: gtk::CheckButton,
@@ -72,9 +92,14 @@ pub struct TileEditor {
     does: gtk::Label,
     colors: Vec<gtk::ToggleButton>,
     icons: Vec<gtk::ToggleButton>,
+    mover: gtk::ToggleButton,
+    wide: gtk::CheckButton,
+    remove: gtk::Button,
     problem: gtk::Label,
-    /// Why the text in the label field can't be a label, while it can't. The draft keeps the last one that could.
+    /// Why the text in the label field can't be a label, while it can't. The draft keeps the label from before.
     bad_label: Cell<Option<&'static str>>,
+    /// What the last thing the user did led to, if that needs saying: why a button couldn't go somewhere, or how to move.
+    note: RefCell<Option<String>>,
     /// Set while the controls are filled in, which isn't a change.
     showing: Cell<bool>,
     changed: Box<dyn Fn(&Self)>,
@@ -100,6 +125,28 @@ fn row_name(text: &str, target: Option<&gtk::Widget>) -> gtk::Label {
     name.set_mnemonic_widget(target);
     name
 }
+
+fn slot(column: u8, row: u8) -> Slot {
+    Slot::new(row * COLUMNS + column).expect("inside the panel")
+}
+
+/// What to say when a button can't move to where the user wanted.
+fn move_problem(conflict: &Conflict) -> String {
+    match conflict {
+        Conflict::Taken(name) => format!("“{name}” is in the way, and the two can't swap places there. Nothing was moved."),
+        Conflict::Edge => "A wide button doesn't fit there: it would leave its row. Nothing was moved.".to_owned(),
+    }
+}
+
+/// What to say when a button can't be made wide.
+fn wide_problem(conflict: &Conflict) -> String {
+    match conflict {
+        Conflict::Taken(name) => format!("“{name}” is in the place to the right. Move or remove it first."),
+        Conflict::Edge => "This button is at the right edge, and a wide one needs the place to its right. Move it first.".to_owned(),
+    }
+}
+
+const HOW_TO_MOVE: &str = "Press the place it should go to. Or use the arrow keys and Enter. Escape leaves it where it is.";
 
 impl TileEditor {
     /// `changed` runs after every change, also of what is selected.
@@ -127,7 +174,19 @@ impl TileEditor {
         slate.append(&header);
         slate.append(&picture);
 
-        let heading = gtk::Label::builder().xalign(0.0).css_classes(["heading"]).build();
+        // The heading, and what is done to a button as a whole.
+        let heading = gtk::Label::builder().xalign(0.0).hexpand(true).css_classes(["heading"]).build();
+        let mover = gtk::ToggleButton::with_mnemonic("_Move");
+        let wide = gtk::CheckButton::with_mnemonic("_Wide");
+        let remove = gtk::Button::with_mnemonic("_Remove");
+        let undo = gtk::Button::with_mnemonic("_Undo");
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        top.append(&heading);
+        top.append(&mover);
+        top.append(&wide);
+        top.append(&remove);
+        top.append(&undo);
+
         let label = gtk::Entry::builder().max_length(18).width_chars(18).hexpand(true).build();
         let mut presets = vec!["Custom shortcut".to_owned()];
         presets.extend(PRESETS.iter().map(|preset| match preset.action {
@@ -146,7 +205,7 @@ impl TileEditor {
         chord.append(&gtk::Label::new(Some("Ctrl +")));
         chord.append(&shift);
         chord.append(&key);
-        let does = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(36).build();
+        let does = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(40).build();
         let colors = choices(COLORS.iter().map(|&(_, name)| name), "swatch");
         let color_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         for (button, (color, _)) in colors.iter().zip(COLORS) {
@@ -159,11 +218,12 @@ impl TileEditor {
             button.set_child(Some(&Picture::new(20, icon::of(drawing)).area));
             icon_rows.attach(button, (place % 6) as i32, (place / 6) as i32, 1, 1);
         }
-        let problem = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(36).css_classes(["error"]).build();
+        // Always two lines high, so that the window doesn't grow when there is something to say.
+        let problem =
+            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(44).css_classes(["error", "problem"]).build();
 
         let inspector = gtk::Grid::builder().row_spacing(8).column_spacing(12).build();
         let (color_name, icon_name) = (row_name("Color", None), row_name("Icon", None));
-        inspector.attach(&heading, 0, 0, 2, 1);
         inspector.attach(&row_name("_Label", Some(label.upcast_ref())), 0, 1, 1, 1);
         inspector.attach(&label, 1, 1, 1, 1);
         inspector.attach(&row_name("_Action", Some(preset.upcast_ref())), 0, 2, 1, 1);
@@ -175,23 +235,26 @@ impl TileEditor {
         inspector.attach(&color_row, 1, 5, 1, 1);
         inspector.attach(&icon_name, 0, 6, 1, 1);
         inspector.attach(&icon_rows, 1, 6, 1, 1);
-        inspector.attach(&problem, 0, 7, 2, 1);
         color_row.update_relation(&[gtk::accessible::Relation::LabelledBy(&[color_name.upcast_ref()])]);
         icon_rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[icon_name.upcast_ref()])]);
 
         // One above the other: the window stays narrow enough to stand next to the panel on a small screen.
-        let root = gtk::Box::new(gtk::Orientation::Vertical, 16);
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
         root.append(&slate);
+        root.append(&top);
         root.append(&inspector);
+        root.append(&problem);
         let editor = Rc::new(Self {
             root,
             draft: RefCell::new(draft),
             selected: Cell::default(),
+            moving: Cell::default(),
             picture,
             picks: RefCell::default(),
             label_before: RefCell::default(),
-            inspector,
             heading,
+            undo,
+            inspector,
             label,
             preset,
             shift,
@@ -199,22 +262,27 @@ impl TileEditor {
             does,
             colors,
             icons,
+            mover,
+            wide,
+            remove,
             problem,
             bad_label: Cell::default(),
+            note: RefCell::default(),
             showing: Cell::default(),
             changed: Box::new(changed),
         });
 
-        // Each control changes the selected button, unless it is only being filled in.
-        let on = |act: fn(&Self, usize)| {
+        // Each control acts on what is selected, unless it is only being filled in.
+        let on = |act: fn(&Self, Selected)| {
             let editor = Rc::downgrade(&editor);
             move || {
                 let Some(editor) = editor.upgrade() else { return };
-                if let Some(button) = editor.selected.get().filter(|_| !editor.showing.get()) {
-                    act(&editor, button);
-                    editor.show();
-                    editor.draw_picture();
-                    (editor.changed)(&editor);
+                if let Some(selected) = editor.selected.get().filter(|_| !editor.showing.get()) {
+                    editor.note.take();
+                    // Using anything but Move itself, which says so again, ends moving.
+                    editor.moving.set(None);
+                    act(&editor, selected);
+                    editor.refresh();
                 }
             }
         };
@@ -242,8 +310,28 @@ impl TileEditor {
                 }
             });
         }
-        editor.show();
-        editor.draw_picture();
+        let act = on(Self::read_mover);
+        editor.mover.connect_toggled(move |_| act());
+        let act = on(Self::read_wide);
+        editor.wide.connect_toggled(move |_| act());
+        let act = on(Self::read_remove);
+        editor.remove.connect_clicked(move |_| act());
+        let weak = Rc::downgrade(&editor);
+        editor.undo.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.take_back();
+            }
+        });
+        // Before the window's own keys: while a button is being moved, the arrow keys choose its place.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&editor);
+        keys.connect_key_pressed(move |_, key, _, _| match weak.upgrade() {
+            Some(editor) if editor.move_key(key) => glib::Propagation::Stop,
+            _ => glib::Propagation::Proceed,
+        });
+        editor.root.add_controller(keys);
+        editor.refresh();
         editor
     }
 
@@ -256,7 +344,8 @@ impl TileEditor {
         if self.bad_label.get().is_some() { None } else { self.draft.borrow().finish().ok() }
     }
 
-    fn read_label(&self, button: usize) {
+    fn read_label(&self, selected: Selected) {
+        let Selected::Button(button) = selected else { return };
         let mut draft = self.draft.borrow_mut();
         let result = draft.set_label(button, &self.label.text());
         if result.is_err() {
@@ -270,35 +359,96 @@ impl TileEditor {
         });
     }
 
-    fn read_preset(&self, button: usize) {
+    fn read_preset(&self, selected: Selected) {
         let mut draft = self.draft.borrow_mut();
-        match (self.preset.selected() as usize).checked_sub(1).and_then(|place| PRESETS.get(place)) {
-            Some(preset) => {
+        let preset = (self.preset.selected() as usize).checked_sub(1).and_then(|place| PRESETS.get(place));
+        match (selected, preset) {
+            (Selected::Button(button), Some(preset)) => {
                 draft.apply(button, preset);
                 // The label field gets the preset's name.
                 self.bad_label.set(None);
                 self.label_before.replace(preset.name.to_owned());
             }
             // "Custom shortcut" keeps a shortcut as it is, and gives a media button the one in the controls.
-            None if matches!(draft.buttons()[button].action, Action::Media(_)) => draft.set_action(button, self.chord()),
-            None => {}
+            (Selected::Button(button), None) => {
+                if draft.buttons().get(button).is_some_and(|button| matches!(button.action, Action::Media(_))) {
+                    draft.set_action(button, self.chord());
+                }
+            }
+            // An action is what makes a button, so choosing one puts a button into the empty place.
+            (Selected::Empty(slot), Some(preset)) => {
+                if let Ok(button) = draft.add(slot, preset) {
+                    self.selected.set(Some(Selected::Button(button)));
+                    self.label_before.replace(preset.name.to_owned());
+                }
+            }
+            (Selected::Empty(_), None) => {}
         }
     }
 
-    fn read_chord(&self, button: usize) {
-        self.draft.borrow_mut().set_action(button, self.chord());
+    fn read_chord(&self, selected: Selected) {
+        if let Selected::Button(button) = selected {
+            self.draft.borrow_mut().set_action(button, self.chord());
+        }
     }
 
-    fn read_color(&self, button: usize) {
-        if let Some((color, _)) = self.colors.iter().zip(COLORS).find(|(choice, _)| choice.is_active()).map(|(_, color)| color) {
+    fn read_color(&self, selected: Selected) {
+        let chosen = self.colors.iter().zip(COLORS).find(|(choice, _)| choice.is_active()).map(|(_, (color, _))| color);
+        if let (Selected::Button(button), Some(color)) = (selected, chosen) {
             self.draft.borrow_mut().set_color(button, color);
         }
     }
 
-    fn read_icon(&self, button: usize) {
-        if let Some((icon, _)) = self.icons.iter().zip(ICONS).find(|(choice, _)| choice.is_active()).map(|(_, icon)| icon) {
+    fn read_icon(&self, selected: Selected) {
+        let chosen = self.icons.iter().zip(ICONS).find(|(choice, _)| choice.is_active()).map(|(_, (icon, _))| icon);
+        if let (Selected::Button(button), Some(icon)) = (selected, chosen) {
             self.draft.borrow_mut().set_icon(button, icon);
         }
+    }
+
+    /// Move was switched on or off. On, the next place that is pressed is where the button goes.
+    fn read_mover(&self, selected: Selected) {
+        let from = match selected {
+            Selected::Button(button) => self.draft.borrow().buttons().get(button).map(|button| button.slot),
+            Selected::Empty(_) => None,
+        };
+        let moving = from.filter(|_| self.mover.is_active());
+        self.moving.set(moving);
+    }
+
+    fn read_wide(&self, selected: Selected) {
+        let Selected::Button(button) = selected else { return };
+        let span = if self.wide.is_active() { Span::Two } else { Span::One };
+        let result = self.draft.borrow_mut().set_span(button, span);
+        self.note.replace(result.err().map(|conflict| wide_problem(&conflict)));
+    }
+
+    fn read_remove(&self, selected: Selected) {
+        if let Selected::Button(button) = selected {
+            self.draft.borrow_mut().remove(button);
+            self.selected.set(None);
+            // What its label field had doesn't matter any more.
+            self.bad_label.set(None);
+        }
+    }
+
+    fn take_back(self: &Rc<Self>) {
+        // The selected button may be gone afterwards, or at another place in the list: its id says which one it is.
+        let selected = {
+            let mut draft = self.draft.borrow_mut();
+            let id = match self.selected.get() {
+                Some(Selected::Button(button)) => draft.buttons().get(button).map(|button| button.id.clone()),
+                _ => None,
+            };
+            draft.undo();
+            id.and_then(|id| draft.buttons().iter().position(|button| button.id == id)).map(Selected::Button)
+        };
+        self.selected.set(selected);
+        self.moving.set(None);
+        self.bad_label.set(None);
+        self.note.take();
+        self.remember_label();
+        self.refresh();
     }
 
     /// The shortcut that the controls show.
@@ -306,42 +456,168 @@ impl TileEditor {
         Action::Chord(Chord { shift: self.shift.is_active(), key: key_at(self.key.selected()) })
     }
 
-    fn select(&self, button: usize) {
-        if self.selected.replace(Some(button)) != Some(button) {
+    /// A place in the picture was pressed.
+    fn pressed(self: &Rc<Self>, place: Slot) {
+        if self.moving.get().is_some() {
+            self.finish_move(Some(place));
+            return;
+        }
+        let selected = match self.draft.borrow().at(place) {
+            Some(button) => Selected::Button(button),
+            None => Selected::Empty(place),
+        };
+        if self.selected.replace(Some(selected)) != Some(selected) {
             self.bad_label.set(None);
-            let label = self.draft.borrow().buttons().get(button).map(|button| button.label.as_str().to_owned());
-            self.label_before.replace(label.unwrap_or_default());
+            self.note.take();
+            self.remember_label();
             self.show();
             (self.changed)(self);
         }
+    }
+
+    fn remember_label(&self) {
+        let draft = self.draft.borrow();
+        let label = match self.selected.get() {
+            Some(Selected::Button(button)) => draft.buttons().get(button).map(|button| button.label.as_str().to_owned()),
+            _ => None,
+        };
+        self.label_before.replace(label.unwrap_or_default());
+    }
+
+    /// While a button is being moved, the arrow keys choose its place, Enter confirms, and Escape gives up. Returns
+    /// whether the key was one of these.
+    fn move_key(self: &Rc<Self>, key: gdk::Key) -> bool {
+        let Some(target) = self.moving.get() else { return false };
+        // Only while the keyboard is on the picture. Elsewhere these keys belong to the control that has it.
+        if !self.picks.borrow().iter().any(|pick| pick.button.has_focus()) {
+            return false;
+        }
+        let (column, row) = (target.column(), target.row());
+        let next = match key {
+            gdk::Key::Left | gdk::Key::KP_Left => slot(column.saturating_sub(1), row),
+            gdk::Key::Right | gdk::Key::KP_Right => slot((column + 1).min(COLUMNS - 1), row),
+            gdk::Key::Up | gdk::Key::KP_Up => slot(column, row.saturating_sub(1)),
+            gdk::Key::Down | gdk::Key::KP_Down => slot(column, (row + 1).min(ROWS - 1)),
+            gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => {
+                self.finish_move(Some(target));
+                return true;
+            }
+            gdk::Key::Escape => {
+                self.finish_move(None);
+                return true;
+            }
+            _ => return false,
+        };
+        self.moving.set(Some(next));
+        self.mark_target();
+        true
+    }
+
+    /// Ends moving: at `to`, or where the button was.
+    fn finish_move(self: &Rc<Self>, to: Option<Slot>) {
+        self.moving.set(None);
+        self.note.take();
+        if let (Some(Selected::Button(button)), Some(to)) = (self.selected.get(), to) {
+            self.move_to(button, to);
+        } else {
+            self.refresh_soon();
+        }
+    }
+
+    /// Moves a button, by any of the ways there are, and says why if it can't go there.
+    fn move_to(self: &Rc<Self>, button: usize, to: Slot) {
+        let to = self.landing(button, to);
+        let result = self.draft.borrow_mut().move_to(button, to);
+        self.note.replace(result.err().map(|conflict| move_problem(&conflict)));
+        self.refresh_soon();
+    }
+
+    /// Where a button starts when the user points at a place. A wide one can't start in the last column, so there it
+    /// ends in the place that was meant.
+    fn landing(&self, button: usize, to: Slot) -> Slot {
+        let wide = self.draft.borrow().buttons().get(button).is_some_and(|button| button.span == Span::Two);
+        if wide && to.column() + 1 == COLUMNS { slot(to.column() - 1, to.row()) } else { to }
+    }
+
+    /// A button of the picture was dropped on a place. It is known by its id: the picture may have changed since the
+    /// drag began.
+    fn dropped(self: &Rc<Self>, id: &str, to: Slot) {
+        let Some(button) = self.draft.borrow().buttons().iter().position(|button| button.id.as_str() == id) else { return };
+        self.moving.set(None);
+        self.bad_label.set(None);
+        self.selected.set(Some(Selected::Button(button)));
+        self.remember_label();
+        self.move_to(button, to);
+    }
+
+    /// Shows the draft as it is now, once whatever caused the change is over: the picture's own buttons can't be
+    /// replaced while one of them is still being pressed or dropped on.
+    fn refresh_soon(self: &Rc<Self>) {
+        let editor = self.clone();
+        glib::idle_add_local_once(move || editor.refresh());
+    }
+
+    fn refresh(self: &Rc<Self>) {
+        self.show();
+        self.draw_picture();
+        (self.changed)(self);
     }
 
     /// Fills in the controls from the draft.
     fn show(&self) {
         self.showing.set(true);
         let draft = self.draft.borrow();
-        let selected = self.selected.get().and_then(|place| Some((place, draft.buttons().get(place)?)));
-        self.inspector.set_sensitive(selected.is_some());
-        match selected {
+        let button = match self.selected.get() {
+            Some(Selected::Button(place)) => draft.buttons().get(place).map(|button| (place, button)),
+            _ => None,
+        };
+        let empty = matches!(self.selected.get(), Some(Selected::Empty(_)));
+        self.inspector.set_sensitive(button.is_some() || empty);
+        self.undo.set_sensitive(draft.can_undo());
+        // In an empty place, only an action can be chosen: that makes the button.
+        for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref(), self.remove.upcast_ref()] {
+            control.set_sensitive(button.is_some());
+        }
+        for choice in self.colors.iter().chain(&self.icons) {
+            choice.set_sensitive(button.is_some());
+        }
+        let is_chord = button.is_some_and(|(_, button)| matches!(button.action, Action::Chord(_)));
+        self.shift.set_sensitive(is_chord);
+        self.key.set_sensitive(is_chord);
+        self.mover.set_active(self.moving.get().is_some());
+        match button {
             None => {
-                self.heading.set_label("Select a button to change it.");
-                self.does.set_label("This is a draft. Nothing here is sent to other apps.");
+                // Nothing of the button that was looked at before.
+                self.label.set_text("");
+                self.shift.set_active(false);
+                self.key.set_selected(BLANK);
+                for choice in self.colors.iter().chain(&self.icons) {
+                    choice.set_active(false);
+                }
+                self.preset.set_selected(0);
+                self.wide.set_active(false);
+                if empty {
+                    self.heading.set_label("Empty place");
+                    self.does.set_label("Choose an action to put a button here.");
+                } else {
+                    self.heading.set_label("No button");
+                    self.does.set_label("Select a button above to change it. This is a draft: nothing here is sent to other apps.");
+                }
             }
             Some((place, button)) => {
-                self.heading.set_label(&format!("Button {}", place + 1));
+                // Numbered by where it is, like the picture's buttons.
+                self.heading.set_label(&format!("Button {}", button.slot.number() + 1));
                 // Not while the field has something that isn't a label: the user is still typing.
                 if self.bad_label.get().is_none() && self.label.text() != button.label.as_str() {
                     self.label.set_text(button.label.as_str());
                 }
                 self.preset.set_selected(draft.preset(place).map_or(0, |preset| preset as u32 + 1));
-                let is_chord = matches!(button.action, Action::Chord(_));
-                self.shift.set_sensitive(is_chord);
-                self.key.set_sensitive(is_chord);
+                self.wide.set_active(button.span == Span::Two);
                 match button.action {
                     Action::Chord(chord) => {
                         self.shift.set_active(chord.shift);
                         self.key.set_selected(place_of(chord.key));
-                        self.does.set_label(&format!("Sends {chord} to the window that has the keyboard."));
+                        self.does.set_label(&format!("Sends {chord} to the window with the keyboard."));
                     }
                     Action::Media(_) => {
                         // Not what another button had: "Custom shortcut" starts from here.
@@ -358,53 +634,107 @@ impl TileEditor {
                 }
             }
         }
-        self.problem.set_label(self.bad_label.get().unwrap_or_default());
+        let nothing = draft.buttons().is_empty().then_some("A panel needs at least one button.");
+        let how = self.moving.get().map(|_| HOW_TO_MOVE);
+        let note = self.note.borrow();
+        // What the last action led to comes first.
+        self.problem.set_label(note.as_deref().or(self.bad_label.get()).or(how).or(nothing).unwrap_or_default());
         self.showing.set(false);
+    }
+
+    /// Marks the place that a button being moved would go to.
+    fn mark_target(&self) {
+        // Every place that the button would take.
+        let target = match (self.moving.get(), self.selected.get()) {
+            (Some(to), Some(Selected::Button(button))) => {
+                let cells = self.draft.borrow().buttons().get(button).map_or(1, |button| button.span.cells());
+                let start = self.landing(button, to).number();
+                start..start + cells
+            }
+            _ => 0..0,
+        };
+        for pick in &*self.picks.borrow() {
+            let here = (pick.slot.number()..pick.slot.number() + pick.cells).any(|cell| target.contains(&cell));
+            if here { pick.button.add_css_class("target") } else { pick.button.remove_css_class("target") }
+        }
     }
 
     /// Draws the draft again. Its tiles are made new, because a tile doesn't change once it is made.
     fn draw_picture(self: &Rc<Self>) {
-        // The keyboard focus stays on the tile that had it.
-        let focused = self.picks.borrow().iter().position(|pick| pick.has_focus());
+        // The keyboard focus stays on the place that had it.
+        let focused = self.picks.borrow().iter().find(|pick| pick.button.has_focus()).map(|pick| pick.slot);
         while let Some(child) = self.picture.first_child() {
             self.picture.remove(&child);
         }
-        let mut picks = Vec::new();
         let draft = self.draft.borrow();
-        let mut free: Vec<_> = (0..ROWS).flat_map(|row| (0..COLUMNS).map(move |column| (column, row))).collect();
-        let mut first: Option<gtk::ToggleButton> = None;
-        for (place, button) in draft.buttons().iter().enumerate() {
-            let (column, row, cells) = (button.slot.column(), button.slot.row(), button.span.cells());
-            free.retain(|&(x, y)| y != row || !(column..column + cells).contains(&x));
-            // The button around it speaks for it.
-            let tile = TileView::with_role(button, gtk::AccessibleRole::Presentation);
-            tile.resize(Size::Compact);
-            let trouble = matches!(button.action, Action::Media(_)).then_some(Trouble::Unavailable);
-            tile.draw(button, false, false, trouble.as_ref(), Size::Compact);
-            let pick =
-                gtk::ToggleButton::builder().child(&tile.root).css_classes(["pick"]).active(self.selected.get() == Some(place)).build();
-            let spoken = format!("Button {}, {}", place + 1, tile::spoken(button, trouble.as_ref()));
-            pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
-            match &first {
-                Some(first) => pick.set_group(Some(first)),
-                None => first = Some(pick.clone()),
+        let mut picks: Vec<Pick> = Vec::new();
+        for place in (0..COLUMNS * ROWS).filter_map(Slot::new) {
+            let button = draft.at(place).map(|index| (index, &draft.buttons()[index]));
+            let pick = match button {
+                // A wide button's second place.
+                Some((_, button)) if button.slot != place => continue,
+                Some((index, button)) => {
+                    // The button around it speaks for it.
+                    let tile = TileView::with_role(button, gtk::AccessibleRole::Presentation);
+                    tile.resize(Size::Compact);
+                    let trouble = matches!(button.action, Action::Media(_)).then_some(Trouble::Unavailable);
+                    tile.draw(button, false, false, trouble.as_ref(), Size::Compact);
+                    let pick = gtk::ToggleButton::builder().child(&tile.root).css_classes(["pick"]).build();
+                    pick.set_active(self.selected.get() == Some(Selected::Button(index)));
+                    let spoken = format!("Button {}, {}", place.number() + 1, tile::spoken(button, trouble.as_ref()));
+                    pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+                    // It can be dragged to another place.
+                    let source = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
+                    let id = button.id.as_str().to_owned();
+                    source.connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&id.to_value())));
+                    pick.add_controller(source);
+                    Pick { button: pick, slot: place, cells: button.span.cells() }
+                }
+                None => {
+                    let pick = gtk::ToggleButton::builder()
+                        .child(&gtk::Box::builder().css_classes(["free"]).build())
+                        .css_classes(["pick"])
+                        .build();
+                    pick.set_active(self.selected.get() == Some(Selected::Empty(place)));
+                    let spoken = format!("Empty place, row {}, column {}", place.row() + 1, place.column() + 1);
+                    pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+                    Pick { button: pick, slot: place, cells: 1 }
+                }
+            };
+            if let Some(first) = picks.first() {
+                pick.button.set_group(Some(&first.button));
             }
             let editor = Rc::downgrade(self);
-            pick.connect_toggled(move |pick| {
+            pick.button.connect_toggled(move |pick| {
                 if let Some(editor) = editor.upgrade().filter(|_| pick.is_active()) {
-                    editor.select(place);
+                    editor.pressed(place);
                 }
             });
-            self.picture.attach(&pick, column.into(), row.into(), cells.into(), 1);
+            let target = gtk::DropTarget::new(String::static_type(), gdk::DragAction::MOVE);
+            let editor = Rc::downgrade(self);
+            target.connect_drop(move |_, value, _, _| match (editor.upgrade(), value.get::<String>()) {
+                (Some(editor), Ok(id)) => {
+                    editor.dropped(&id, place);
+                    true
+                }
+                _ => false,
+            });
+            pick.button.add_controller(target);
+            self.picture.attach(&pick.button, place.column().into(), place.row().into(), pick.cells.into(), 1);
             picks.push(pick);
         }
-        if let Some(pick) = focused.and_then(|place| picks.get(place)) {
-            pick.grab_focus();
+        if let Some(pick) = focused.and_then(|slot| picks.iter().find(|pick| pick.slot == slot)) {
+            pick.button.grab_focus();
+        }
+        // The arrow keys choose a place while the keyboard is on the picture, so that is where it goes for a move.
+        if self.moving.get().is_some()
+            && !picks.iter().any(|pick| pick.button.has_focus())
+            && let Some(pick) = picks.iter().find(|pick| pick.button.is_active())
+        {
+            pick.button.grab_focus();
         }
         self.picks.replace(picks);
-        for (column, row) in free {
-            self.picture.attach(&gtk::Box::builder().css_classes(["free"]).build(), column.into(), row.into(), 1, 1);
-        }
+        self.mark_target();
     }
 }
 

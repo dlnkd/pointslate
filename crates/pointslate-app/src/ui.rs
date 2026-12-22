@@ -1140,6 +1140,27 @@ impl Ui {
         self.profile.replace(profile);
         self.result.take();
         println!("edit: saved");
+        // What is where, for the checks: two ways of arranging have to end in the same panel.
+        let profile = self.profile.borrow();
+        let mut places: Vec<_> = profile.buttons().iter().collect();
+        places.sort_by_key(|button| button.slot.number());
+        let places = places.iter().map(|button| {
+            let action = match button.action {
+                Action::Chord(chord) => chord.to_string(),
+                Action::Media(media) => media.name().to_owned(),
+            };
+            format!(
+                "{}x{} {} [{} {} {action}]",
+                button.slot.number(),
+                button.span.cells(),
+                // Not its label, which is the user's own words.
+                button.id.as_str(),
+                button.color.name(),
+                button.icon.name()
+            )
+        });
+        println!("layout: {}", places.collect::<Vec<_>>().join(" | "));
+        drop(profile);
         self.send(Event::Replaced);
     }
 

@@ -65,3 +65,8 @@ button.swatch.color-rose { background-color: #ffbebc; }
 button.swatch.color-slate { background-color: #32445c; }
 button.swatch:checked { outline-color: alpha(currentColor, 0.85); }
 button.glyph { min-width: 34px; min-height: 34px; padding: 0; }
+/* An empty place of the draft, and the place that a button being moved would go to. */
+.slate button.pick .free { border-radius: 10px; outline: 2px dashed #4a5d78; outline-offset: -2px; }
+.slate button.pick:checked .free { outline: 3px solid #ffffff; outline-offset: 0; }
+.slate button.pick.target .tile, .slate button.pick.target .free { outline: 3px dashed #ffd28d; outline-offset: 0; }
+.problem { min-height: 36px; }

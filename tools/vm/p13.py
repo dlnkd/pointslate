@@ -25,7 +25,9 @@ def begin(access=True):
     one_screen(); fresh(); count = 0; s = where()
     if access: request("allow"); click(400, 200); click(*s["status"]); time.sleep(.3); keys()
     return s
-def usable(name): return [can for role, can, n in tree() if n == name and "button" in role]
+def usable(name):
+    """Whether a button can be pressed. Not the choices of that name, such as the Undo icon."""
+    return [can for role, can, n in tree() if n == name and role == "button"]
 def edit(s): click(*s["edit"]); time.sleep(1.2)
 def select(n): act(f"Button {n}, {LABELS[n - 1]}")
 def preset(name):
@@ -61,7 +63,7 @@ def isolation():
     for name in PRESETS[1:]: preset(name)
     # The last of these was a media action. "Custom shortcut" makes it the shortcut in the controls again: Ctrl+S, from Save.
     preset("Custom shortcut"); key("alt", "h"); time.sleep(.3); letter(11); label("typed here"); shot(f"{OUT}/p13-2-changed.png")
-    ok("nor does any control of the editor, or typing in it", (keys(), "Sends Ctrl+Shift+L to the window that has the keyboard." in names(), "Button 3, typed here, Ctrl+Shift+L" in names()), ([], True, True))
+    ok("nor does any control of the editor, or typing in it", (keys(), "Sends Ctrl+Shift+L to the window with the keyboard." in names(), "Button 3, typed here, Ctrl+Shift+L" in names()), ([], True, True))
     ok("the panel in use is still the old one", ("Reopen tab, Ctrl+Shift+T" in names(), "typed here, Ctrl+Shift+L" in names(), color_of(s, "reopen")), (True, False, PAUSED_LILAC))
     click(*s["reopen"]); time.sleep(.4); ok("and a tap on it still sends nothing", keys(), [])
     key("alt", "c"); time.sleep(.8); act("Discard"); time.sleep(.8); ok("after Cancel and Discard the panel is paused, not armed", ("Paused. Arm the panel" in names(), "Save panel" in names()), (True, False))
@@ -70,7 +72,7 @@ def isolation():
 def cancel():
     """T11: Cancel preserves the original."""
     s = begin(); edit(s); change_reopen(); all_ = names(); shot(f"{OUT}/p13-3-draft.png")
-    ok("the draft shows the change, and what the button really sends", ("Button 3, again, Ctrl+D" in all_, "Reopen tab, Ctrl+Shift+T" in all_, "Sends Ctrl+D to the window that has the keyboard." in all_, usable("Save panel")), (True, True, True, [True]))
+    ok("the draft shows the change, and what the button really sends", ("Button 3, again, Ctrl+D" in all_, "Reopen tab, Ctrl+Shift+T" in all_, "Sends Ctrl+D to the window with the keyboard." in all_, usable("Save panel")), (True, True, True, [True]))
     key("alt", "c"); time.sleep(.8); shot(f"{OUT}/p13-4-question.png"); ok("Cancel asks first", ("Discard your changes?" in names(), "The panel stays as it was." in names()), (True, True))
     key("alt", "f4"); time.sleep(.8); ok("closing the question is not an answer: the draft and its window stay", ("Button 3, again, Ctrl+D" in names(), "Discard your changes?" in names()), (True, False))
     key("alt", "c"); time.sleep(.8); act("Keep editing"); time.sleep(.6); ok("Keep editing: the draft is still there", ("Button 3, again, Ctrl+D" in names(), "Discard your changes?" in names()), (True, False))
@@ -100,7 +102,7 @@ def controls():
     s = begin(access=False); edit(s)
     for n, name in enumerate(COLORS): select(n + 1); act(name)
     select(1); letter(26); select(2); key("alt", "h"); time.sleep(.3); letter(10); shot(f"{OUT}/p13-6-controls.png")
-    ok("Tab and a letter, with and without Shift, by keyboard", ("Button 1, New tab, Ctrl+Tab" in names(), "Button 2, Next tab, Ctrl+Shift+K" in names(), "Sends Ctrl+Shift+K to the window that has the keyboard." in names()), (True, True, True))
+    ok("Tab and a letter, with and without Shift, by keyboard", ("Button 1, New tab, Ctrl+Tab" in names(), "Button 2, Next tab, Ctrl+Shift+K" in names(), "Sends Ctrl+Shift+K to the window with the keyboard." in names()), (True, True, True))
     # A media button gets a shortcut that the user builds, starting from one that no preset has.
     select(6); preset("Custom shortcut"); ok("Custom shortcut on the media button starts from Ctrl+B, whatever was looked at before", ("Button 6, Play / pause, Ctrl+B" in names(), "Custom shortcut" in names()), (True, True)); preset("Play / pause")
     select(3); key("alt", "l"); key("ctrl", "a"); key("backspace"); time.sleep(.4)

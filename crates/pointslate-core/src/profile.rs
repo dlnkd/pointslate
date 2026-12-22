@@ -271,6 +271,11 @@ impl Slot {
         if slot < COLUMNS * ROWS { Some(Self(slot)) } else { None }
     }
 
+    /// Its number, counted along the rows from 0.
+    pub const fn number(self) -> u8 {
+        self.0
+    }
+
     pub const fn column(self) -> u8 {
         self.0 % COLUMNS
     }

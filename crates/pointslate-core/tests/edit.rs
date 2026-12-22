@@ -99,3 +99,192 @@ fn a_button_that_is_not_there_changes_nothing() {
     draft.set_color(usize::MAX, Color::Rose);
     assert_eq!((draft.set_label(9, "Fine"), draft.preset(6), draft.is_changed()), (Ok(()), None, false));
 }
+
+mod arrange {
+    use pointslate_core::edit::{Conflict, Draft, PRESETS};
+    use pointslate_core::profile::{Button, COLUMNS, Profile, ROWS, Slot, Span};
+
+    fn slot(number: u8) -> Slot {
+        Slot::new(number).expect("a place on the panel")
+    }
+
+    fn taken(label: &str) -> Result<(), Conflict> {
+        Err(Conflict::Taken(label.to_owned()))
+    }
+
+    /// Which button is in each place, by its label. A wide one is there twice.
+    fn layout(draft: &Draft) -> Vec<&str> {
+        (0..COLUMNS * ROWS).map(|number| draft.at(slot(number)).map_or("", |button| draft.buttons()[button].label.as_str())).collect()
+    }
+
+    /// No two buttons share a place, and none leaves its row.
+    fn is_sound(buttons: &[Button]) -> bool {
+        let mut seen = [false; (COLUMNS * ROWS) as usize];
+        buttons.iter().all(|button| {
+            let fits = button.slot.column() + button.span.cells() <= COLUMNS;
+            fits && (0..button.span.cells()).all(|n| !std::mem::replace(&mut seen[usize::from(button.slot.number() + n)], true))
+        })
+    }
+
+    const BROWSER: [&str; 6] = ["New tab", "Next tab", "Reopen tab", "Find", "Address", "Play / pause"];
+
+    #[test]
+    fn two_buttons_of_the_same_width_swap() {
+        let mut draft = Draft::new(&Profile::browser());
+        assert_eq!(layout(&draft), BROWSER);
+        assert_eq!(draft.move_to(0, slot(4)), Ok(()));
+        assert_eq!(layout(&draft), ["Address", "Next tab", "Reopen tab", "Find", "New tab", "Play / pause"]);
+        assert_eq!(draft.move_to(0, slot(4)), Ok(()), "to where it is already");
+        assert!(draft.undo() && !draft.can_undo(), "which was no change");
+        assert_eq!(layout(&draft), BROWSER);
+    }
+
+    /// T12, in the order of its words.
+    #[test]
+    fn a_wide_button_needs_the_place_to_its_right() {
+        let mut draft = Draft::new(&Profile::browser());
+        assert_eq!(draft.set_span(2, Span::Two), Err(Conflict::Edge), "Reopen tab is at the right edge");
+        assert_eq!(draft.set_span(0, Span::Two), taken("Next tab"));
+        assert_eq!(draft.set_span(5, Span::Two), Err(Conflict::Edge), "nor into the next row or off the panel");
+        assert!(!draft.is_changed() && !draft.can_undo());
+        draft.remove(1);
+        assert_eq!(draft.set_span(0, Span::Two), Ok(()));
+        assert_eq!(layout(&draft), ["New tab", "New tab", "Reopen tab", "Find", "Address", "Play / pause"]);
+        let wide = draft.finish().expect("still a panel");
+        assert_eq!((wide.buttons().len(), wide.buttons()[0].span, wide.buttons()[0].slot), (5, Span::Two, slot(0)));
+        // Undo goes back one draft at a time.
+        assert!(draft.undo());
+        assert_eq!(layout(&draft), ["New tab", "", "Reopen tab", "Find", "Address", "Play / pause"]);
+        assert!(draft.undo());
+        assert_eq!((layout(&draft), draft.is_changed()), (BROWSER.to_vec(), false));
+        assert!(!draft.undo(), "nothing is left to take back");
+    }
+
+    #[test]
+    fn a_move_onto_something_that_cannot_swap_changes_nothing() {
+        let mut draft = Draft::new(&Profile::browser());
+        draft.remove(1);
+        draft.set_span(0, Span::Two).expect("the place is free now");
+        let before = draft.clone();
+        // New tab is wide in places 0 and 1. The others are, in order: Reopen tab 2, Find 3, Address 4, Play / pause 5.
+        assert_eq!(draft.move_to(1, slot(0)), taken("New tab"), "a narrow one onto a wide one");
+        assert_eq!(draft.move_to(1, slot(1)), taken("New tab"), "or onto its second place");
+        assert_eq!(draft.move_to(0, slot(3)), taken("Find"), "a wide one onto two narrow ones");
+        assert_eq!(draft.move_to(0, slot(2)), Err(Conflict::Edge));
+        assert_eq!(draft.move_to(0, slot(5)), Err(Conflict::Edge));
+        assert_eq!(draft, before, "none of that left a trace");
+        // One place to the right, over its own second place.
+        draft.remove(1);
+        assert_eq!(draft.move_to(0, slot(1)), Ok(()));
+        assert_eq!(layout(&draft), ["", "New tab", "New tab", "Find", "Address", "Play / pause"]);
+        // Two wide ones swap.
+        draft.remove(2);
+        draft.set_span(1, Span::Two).expect("Find has room");
+        assert_eq!(layout(&draft), ["", "New tab", "New tab", "Find", "Find", "Play / pause"]);
+        assert_eq!(draft.move_to(0, slot(3)), Ok(()));
+        assert_eq!(layout(&draft), ["", "Find", "Find", "New tab", "New tab", "Play / pause"]);
+        assert_eq!(draft.move_to(0, slot(4)), taken("Play / pause"));
+    }
+
+    #[test]
+    fn a_new_button_goes_into_an_empty_place_only() {
+        let mut draft = Draft::new(&Profile::browser());
+        assert_eq!(draft.add(slot(3), &PRESETS[1]), Err(Conflict::Taken("Find".to_owned())));
+        draft.remove(3);
+        assert_eq!(draft.add(slot(3), &PRESETS[1]), Ok(5));
+        let new = &draft.buttons()[5];
+        assert_eq!(
+            (new.label.as_str(), new.action, new.slot, new.span, new.id.as_str()),
+            ("Close tab", PRESETS[1].action, slot(3), Span::One, "button-1")
+        );
+        draft.remove(0);
+        assert_eq!(draft.add(slot(0), &PRESETS[0]), Ok(5));
+        assert_eq!(draft.buttons()[5].id.as_str(), "button-2", "ids stay different");
+        assert!(draft.finish().is_ok());
+    }
+
+    #[test]
+    fn a_panel_without_buttons_cannot_be_finished_but_undo_brings_them_back() {
+        let mut draft = Draft::new(&Profile::browser());
+        for _ in 0..6 {
+            draft.remove(0);
+        }
+        assert!(draft.buttons().is_empty() && draft.finish().is_err());
+        draft.remove(0);
+        for left in (0..6).rev() {
+            assert!(draft.undo());
+            assert_eq!(draft.buttons().len(), 6 - left);
+        }
+        assert_eq!((draft.is_changed(), draft.can_undo()), (false, false));
+    }
+
+    #[test]
+    fn typing_a_label_is_one_step_to_undo() {
+        let mut draft = Draft::new(&Profile::browser());
+        for label in ["R", "Re", "Rel", "Relo", "Reload"] {
+            draft.set_label(2, label).expect("a fine label");
+        }
+        draft.set_label(3, "Seek").expect("a fine label");
+        draft.set_label(2, "Reload!").expect("a fine label");
+        assert!(draft.undo());
+        assert_eq!(draft.buttons()[2].label.as_str(), "Reload", "another button's label came between");
+        assert!(draft.undo());
+        assert_eq!(draft.buttons()[3].label.as_str(), "Find");
+        assert!(draft.undo());
+        assert_eq!((draft.buttons()[2].label.as_str(), draft.can_undo()), ("Reopen tab", false));
+    }
+
+    /// Many drafts made by chance: whatever was asked for, the buttons never overlap or leave their rows, a refusal
+    /// changes nothing, and undoing everything gives the panel back.
+    #[test]
+    fn no_sequence_of_changes_breaks_a_draft() {
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = |below: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % below) as usize
+        };
+        for _ in 0..300 {
+            let mut draft = Draft::new(&Profile::browser());
+            for _ in 0..40 {
+                let before = draft.clone();
+                let (button, place) = (next(7), slot(next(6) as u8));
+                let choice = next(7);
+                let refused = match choice {
+                    0 | 1 => draft.move_to(button, place).is_err(),
+                    2 => draft.set_span(button, if next(2) == 0 { Span::One } else { Span::Two }).is_err(),
+                    6 => draft.set_label(button, ["One", "Two", " ", "Three"][next(4)]).is_err(),
+                    3 => {
+                        draft.remove(button);
+                        false
+                    }
+                    4 => draft.add(place, &PRESETS[next(PRESETS.len() as u64)]).is_err(),
+                    _ => {
+                        draft.undo();
+                        false
+                    }
+                };
+                assert!(is_sound(draft.buttons()), "{:?}", layout(&draft));
+                assert!(!refused || draft == before, "a refusal changed something");
+                // Moving, widening and renaming keep every button, and one Undo takes back exactly one change.
+                let ids = |draft: &Draft| {
+                    let mut ids: Vec<_> = draft.buttons().iter().map(|button| button.id.as_str().to_owned()).collect();
+                    ids.sort();
+                    ids
+                };
+                if matches!(choice, 0 | 1 | 2 | 6) {
+                    assert_eq!(ids(&draft), ids(&before), "a button was lost or made");
+                }
+                if choice < 5 && draft.buttons() != before.buttons() {
+                    let mut back = draft.clone();
+                    assert!(back.undo());
+                    assert_eq!(back.buttons(), before.buttons(), "Undo went somewhere else");
+                }
+                assert_eq!(draft.finish().is_ok(), !draft.buttons().is_empty());
+            }
+            while draft.undo() {}
+            assert!(!draft.is_changed());
+        }
+    }
+}
