@@ -124,11 +124,11 @@ Weeks 7 and 8 cover 20 hours. A tester can change the panel without triggering a
 
 ### P14 · Arrange and resize
 
-- [ ] Implement drag to swap or move. Add a keyboard and touch alternative. Support wide tiles when the adjacent cell is clear.
+- [x] Implement drag to swap or move. Add a keyboard and touch alternative. Support wide tiles when the adjacent cell is clear.
 - **Estimate**  5 hours
 - **Dependencies**  P13
 - **Acceptance**  T12 passes. An invalid drop leaves the layout unchanged and explains the conflict.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P14.md](../../evidence/P14.md), commit `6882d75`. In a test VM, with a mouse.
 
 ### P15 · Save and recover
 
