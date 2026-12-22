@@ -48,6 +48,11 @@ fn hint(action: Action, trouble: Option<&Trouble>) -> String {
     }
 }
 
+/// What a screen reader says for a tile: its name, and what it does or why it can't.
+pub fn spoken(button: &Button, trouble: Option<&Trouble>) -> String {
+    format!("{}, {}", button.label.as_str(), hint(button.action, trouble))
+}
+
 pub struct TileView {
     pub root: gtk::Box,
     picture: Picture,
@@ -56,7 +61,13 @@ pub struct TileView {
 }
 
 impl TileView {
+    /// A tile that is a button for screen readers too.
     pub fn new(button: &Button) -> Self {
+        Self::with_role(button, gtk::AccessibleRole::Button)
+    }
+
+    /// A tile inside something that has a role of its own gets [`gtk::AccessibleRole::Presentation`].
+    pub fn with_role(button: &Button, role: gtk::AccessibleRole) -> Self {
         // The tiles decide how wide a name may be, and not the other way round.
         let name = gtk::Label::builder()
             .label(button.label.as_str())
@@ -81,7 +92,7 @@ impl TileView {
         content.append(&name);
         content.append(&line);
         let color = format!("color-{}", button.color.name());
-        let root = gtk::Box::builder().accessible_role(gtk::AccessibleRole::Button).css_classes(["tile", &color]).build();
+        let root = gtk::Box::builder().accessible_role(role).css_classes(["tile", &color]).build();
         root.append(&content);
         Self { root, picture, hint, cue }
     }
@@ -108,7 +119,7 @@ impl TileView {
         self.cue.set(if unavailable { icon::UNAVAILABLE } else { icon::WARNING });
         self.cue.area.set_visible(trouble.is_some());
         let hint = hint(button.action, trouble);
-        self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, {hint}", button.label.as_str()))]);
+        self.root.update_property(&[gtk::accessible::Property::Label(&spoken(button, trouble))]);
         self.root.update_state(&[gtk::accessible::State::Disabled(off || trouble.is_some())]);
         match trouble {
             Some(trouble) if size == Size::Compact => self.hint.set_label(trouble.short_hint()),

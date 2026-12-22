@@ -50,3 +50,18 @@ window.panel { background: none; }
 .large .tile .name { font-size: 19px; }
 .large .tile .hint { font-size: 15px; }
 .large .note { min-height: 44px; font-size: 16px; }
+
+/* The draft in the editor window. Its tiles are buttons there, to select one. */
+.slate button.pick, .slate button.pick:hover, .slate button.pick:active, .slate button.pick:checked { min-width: 0; min-height: 0; padding: 0; background: none; }
+.slate button.pick:checked .tile { outline: 3px solid #ffffff; outline-offset: 0; }
+.slate button.pick:focus-visible { outline: 2px solid #b3d9fe; outline-offset: 3px; }
+.slate .badge { font-size: 12px; font-weight: bold; padding: 4px 10px; border-radius: 10px; background: #32445c; }
+button.swatch { min-width: 30px; min-height: 30px; padding: 0; border: none; border-radius: 15px; box-shadow: none; background-image: none; outline: 3px solid transparent; outline-offset: 2px; }
+button.swatch.color-mint { background-color: #9ceacd; }
+button.swatch.color-sky { background-color: #b3d9fe; }
+button.swatch.color-lilac { background-color: #cdc3ff; }
+button.swatch.color-amber { background-color: #ffd28d; }
+button.swatch.color-rose { background-color: #ffbebc; }
+button.swatch.color-slate { background-color: #32445c; }
+button.swatch:checked { outline-color: alpha(currentColor, 0.85); }
+button.glyph { min-width: 34px; min-height: 34px; padding: 0; }

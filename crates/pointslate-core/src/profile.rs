@@ -155,6 +155,11 @@ impl Profile {
         &self.buttons
     }
 
+    /// The same panel with other buttons, if they go together.
+    pub fn with_buttons(&self, buttons: Vec<Button>) -> Result<Self, Refusal> {
+        Self::new(self.name.clone(), buttons)
+    }
+
     /// Reads a file, but never more of it than one byte over the limit.
     pub fn read(source: impl Read) -> io::Result<Result<Self, Refusal>> {
         let mut bytes = Vec::new();
@@ -314,7 +319,7 @@ impl<const MAX: usize> Text<MAX> {
     }
 
     /// [`Profile::new`] doesn't accept this.
-    fn is_blank(&self) -> bool {
+    pub(crate) fn is_blank(&self) -> bool {
         self.0.trim().is_empty()
     }
 }

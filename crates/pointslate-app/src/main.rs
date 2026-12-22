@@ -2,6 +2,7 @@
 
 mod arrange;
 mod chord;
+mod editor;
 mod icon;
 mod input;
 mod keyboard;

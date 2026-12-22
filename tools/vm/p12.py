@@ -13,7 +13,7 @@ ENABLE, ONLY = "Preview only. Enable shortcuts", "Preview only. Shortcuts can't 
 UNSUPPORTED = "Try the buttons. Shortcuts can't be used here: press Preview only to see why."
 STILL = "  You can still edit and preview this panel."
 OFFERS = "Your desktop doesn't offer keyboard access to apps. On KDE Plasma 6, that comes with the package xdg-desktop-portal-kde. Make sure that it is installed and up to date, log out and in again, and then try again." + STILL
-NO_FLOATING = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its buttons would do, but not do it.  It needs KDE Plasma 6 in a Wayland session.  You can still preview this panel."
+NO_FLOATING = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its buttons would do, but not do it.  It needs KDE Plasma 6 in a Wayland session." + STILL
 CTRL_L = ["down Control_L", "down l", "up l", "up Control_L"]
 TILE, GAP, HEAD = {"compact": (100, 72), "standard": (130, 92), "large": (164, 116)}, {"compact": 6, "standard": 6, "large": 8}, {"compact": 48, "standard": 48, "large": 56}
 count = 0
@@ -97,14 +97,14 @@ def window():
     act(ONLY); time.sleep(1.2); all_ = names(); shot(f"{OUT}/p12-window-reason.png")
     ok("the status button gives the reason, with no way to ask", (NO_FLOATING in all_, "Close" in all_, "Try again" in all_ or "Enable shortcuts" in all_, asked(), log("^support")), (True, True, False, 0, []))
     key("alt", "f4"); time.sleep(.6); act("Edit this panel"); time.sleep(1.2); all_ = names()
-    ok("Edit has no placement there, and Quit", ("Reset placement" in all_ or "Top left" in all_, "Quit PointSlate" in all_), (False, True))
+    ok("Edit works there, without placement, and has Quit", ("Save panel" in all_, "Placement…" in all_ or "Reset placement" in all_, "Quit" in all_), (True, False, True))
     sh(f"timeout 5 {x11}"); ok("a second start leaves one copy", sh("pgrep -x -c pointslate"), "1")
     # Its Edit window is still open, and the panel's window has the keyboard after that second start.
     key("alt", "f4"); time.sleep(1.2); ok("closing the panel's window ends PointSlate, with its other window", sh("pgrep -x pointslate"), "")
     sh(f"mkdir -p {STATE}; echo '{json.dumps({'version': 1, 'corner': 'top-left', 'size': 'compact', 'shown': 'handle', 'screen': ''})}' > {STATE}/placement.json"); start(x11, "$HOME/ps/panel.log"); time.sleep(4)
     ok("a start there keeps a saved placement as it is, here a collapsed panel", (saved()["corner"], saved()["size"], saved()["shown"], "Edit this panel" in names()), ("top-left", "compact", "handle", False))
     act("Collapse or restore the panel"); ok("until the user changes it", (saved()["shown"], "Edit this panel" in names()), ("panel", True))
-    act("Edit this panel"); time.sleep(1.2); act("Quit PointSlate"); time.sleep(1.2); ok("and Quit ends it", sh("pgrep -x pointslate"), "")
+    act("Edit this panel"); time.sleep(1.2); act("Quit"); time.sleep(1.2); ok("and Quit ends it", sh("pgrep -x pointslate"), "")
 
 if __name__ == "__main__":
     try: run({"first": first, "sizes": sizes, "support": support, "window": window}, sys.argv[1:])

@@ -14,6 +14,7 @@ use pointslate_core::profile::{Action, Button, COLUMNS, Chord, Profile, ROWS};
 use pointslate_core::tap::{Contact, Tile, Time};
 
 use crate::arrange::{Choice, Controls};
+use crate::editor::TileEditor;
 use crate::icon::{self, Picture};
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
@@ -26,7 +27,7 @@ const ANSWER: Duration = Duration::from_secs(1);
 /// The width of the setup and editor windows, unless their text needs more, and the space around what is in them.
 const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
-/// About the height of the editor window, for as long as its real size isn't known.
+/// About the height of the smaller of these windows, for as long as their real size isn't known.
 const EDITOR_HEIGHT: i32 = 380;
 
 /// The answer to a tap on a media button. They come with P17.
@@ -48,7 +49,6 @@ const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your deskt
 const NO_FLOATING: &str = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its \
                            buttons would do, but not do it.\n\nIt needs KDE Plasma 6 in a Wayland session.";
 const STILL: &str = "You can still edit and preview this panel.";
-const STILL_PREVIEW: &str = "You can still preview this panel.";
 
 pub fn load_style() {
     let css = gtk::CssProvider::new();
@@ -66,7 +66,7 @@ struct Ui {
     /// Why this desktop can't give keyboard access, if it can't. The panel's rules know whether, and this is the reason.
     unsupported: RefCell<Option<String>>,
     /// Whether the panel is the Browser example, unchanged. Preview then says what its shortcuts do in Firefox.
-    example: bool,
+    example: Cell<bool>,
     header: gtk::Box,
     body: gtk::Box,
     slate: gtk::Box,
@@ -75,9 +75,11 @@ struct Ui {
     status_text: gtk::Label,
     edit_text: gtk::Label,
     grid: gtk::Grid,
-    profile: Profile,
+    /// The panel in use. Only saving in the editor replaces it.
+    profile: RefCell<Profile>,
     /// In the order of the profile's buttons, like the numbers in [`Tile`].
-    tiles: Vec<TileView>,
+    tiles: RefCell<Vec<TileView>>,
+    title: gtk::Label,
     note: gtk::Label,
     /// As saved. The panel can be smaller, or on another screen, if this isn't possible now.
     placement: RefCell<Placement>,
@@ -88,7 +90,10 @@ struct Ui {
     /// The last change of placement couldn't be saved.
     unsaved: Cell<bool>,
     setup: RefCell<Option<Setup>>,
+    /// The window that says where the panel goes.
     editor: RefCell<Option<Editor>>,
+    /// The window that changes what is on it.
+    tiles_window: RefCell<Option<TilesWindow>>,
     panel: RefCell<Panel>,
     pointer: Cell<Pointer>,
     keyboard: RefCell<Option<(Session, Rc<Keyboard>)>>,
@@ -117,7 +122,14 @@ struct Setup {
     problem: RefCell<Option<String>>,
 }
 
-/// An ordinary window. It has where the panel goes, and later what is on it.
+/// An ordinary window with a draft of the panel.
+struct TilesWindow {
+    window: gtk::ApplicationWindow,
+    /// Kept for as long as the window is open.
+    _editor: Rc<TileEditor>,
+}
+
+/// An ordinary window that has where the panel goes.
 struct Editor {
     window: gtk::ApplicationWindow,
     controls: Controls,
@@ -144,7 +156,7 @@ pub fn show(app: &gtk::Application) {
         match setup {
             _ if collapsed => ui.send(Event::Expand),
             Some(setup) => setup.present(),
-            None if ui.floating => ui.open_editor(),
+            None if ui.floating => ui.open_placement(),
             None => ui.window.present(),
         }
         return;
@@ -303,7 +315,7 @@ impl Ui {
             window,
             floating,
             unsupported: RefCell::default(),
-            example: profile == Profile::browser(),
+            example: Cell::new(profile == Profile::browser()),
             header,
             body: controls,
             slate,
@@ -312,8 +324,9 @@ impl Ui {
             status_text,
             edit_text,
             grid,
-            profile,
-            tiles,
+            profile: RefCell::new(profile),
+            tiles: RefCell::new(tiles),
+            title: name,
             note,
             // The size that the widgets get below. Where the panel is, and whether that size fits there, comes later.
             spot: RefCell::new(Spot { size: placement.size, screen: None }),
@@ -322,6 +335,7 @@ impl Ui {
             unsaved: Cell::default(),
             setup: RefCell::default(),
             editor: RefCell::default(),
+            tiles_window: RefCell::default(),
             panel: RefCell::default(),
             pointer: Cell::new(Pointer::new(Instant::now())),
             keyboard: RefCell::default(),
@@ -553,7 +567,7 @@ impl Ui {
         self.grid.set_row_spacing(gap as u32);
         self.grid.set_column_spacing(gap as u32);
         self.edit_text.set_visible(size != Size::Compact);
-        for tile in &self.tiles {
+        for tile in &*self.tiles.borrow() {
             tile.resize(size);
         }
     }
@@ -641,7 +655,7 @@ impl Ui {
         let (left, top) = self.window.surface_transform();
         let mut widget = self.window.pick(x - left, y - top, gtk::PickFlags::DEFAULT);
         while let Some(found) = widget {
-            if let Some(index) = self.tiles.iter().position(|tile| found == tile.root) {
+            if let Some(index) = self.tiles.borrow().iter().position(|tile| found == tile.root) {
                 return Some(Tile(index as u8));
             }
             widget = found.parent();
@@ -649,8 +663,8 @@ impl Ui {
         None
     }
 
-    fn button(&self, tile: Tile) -> &Button {
-        &self.profile.buttons()[usize::from(tile.0)]
+    fn button(&self, tile: Tile) -> Button {
+        self.profile.borrow().buttons()[usize::from(tile.0)].clone()
     }
 
     /// Updates the panel and the screen, and does what follows from it.
@@ -679,7 +693,7 @@ impl Ui {
             }
             Effect::Explain(tile) => match self.button(tile).action {
                 Action::Chord(chord) => {
-                    let what = match in_firefox(chord).filter(|_| self.example) {
+                    let what = match in_firefox(chord).filter(|_| self.example.get()) {
                         Some(does) => format!("{chord} {does} in Firefox."),
                         None => format!("This would send {chord}."),
                     };
@@ -947,7 +961,7 @@ impl Ui {
         let Some(setup) = setup.as_ref() else { return };
         let asking = self.panel.borrow().is_asking();
         let (text, again) = match (&*self.unsupported.borrow(), &*setup.problem.borrow()) {
-            (Some(reason), _) => (format!("{reason}\n\n{}", if self.floating { STILL } else { STILL_PREVIEW }), true),
+            (Some(reason), _) => (format!("{reason}\n\n{STILL}"), true),
             (None, Some(problem)) => (problem.clone(), true),
             (None, None) => (RATIONALE.to_owned(), false),
         };
@@ -976,8 +990,11 @@ impl Ui {
         // Plasma puts the editor window in the middle of the screen. Where the panel would cover more of it than its
         // margin, the panel goes behind it too. That is behind all other windows, so not where there is room for both.
         let spot = self.spot.borrow();
-        let editor =
-            self.editor.try_borrow().ok().and_then(|editor| editor.as_ref().map(|editor| (editor.window.width(), editor.window.height())));
+        let placement = self.editor.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window.clone()));
+        let tiles_window = self.tiles_window.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window.clone()));
+        // As wide as the wider one and as high as the higher one, if both are open.
+        let sizes = [placement, tiles_window].into_iter().flatten().map(|window| (window.width(), window.height()));
+        let editor = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
         // Until the window has its size, these are close.
         let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
         let covers = !collapsed
@@ -1019,7 +1036,8 @@ impl Ui {
         self.note.set_label(self.result.borrow().as_deref().unwrap_or(note));
         let off = !matches!(mode, Mode::Ready | Mode::Preview);
         let keyboard = self.keyboard.borrow().as_ref().map(|(_, keyboard)| keyboard.clone());
-        for (index, (tile, button)) in self.tiles.iter().zip(self.profile.buttons()).enumerate() {
+        let (tiles, profile) = (self.tiles.borrow(), self.profile.borrow());
+        for (index, (tile, button)) in tiles.iter().zip(profile.buttons()).enumerate() {
             let trouble = match button.action {
                 Action::Chord(chord) => keyboard.as_ref().and_then(|keyboard| keyboard.layout_problem(chord)).map(Trouble::Blocked),
                 Action::Media(_) => Some(Trouble::Unavailable),
@@ -1028,19 +1046,136 @@ impl Ui {
         }
     }
 
-    /// Opens the editor, an ordinary window that takes the keyboard focus, or raises it. Tiles can't be edited yet.
+    /// Opens the editor, an ordinary window that takes the keyboard focus, or raises it. It works on a draft, which only
+    /// becomes the panel when it is saved.
     fn open_editor(self: &Rc<Self>) {
+        self.send(Event::OpenEditor);
+        if let Some(open) = &*self.tiles_window.borrow() {
+            open.window.present();
+            return;
+        }
+        let placement = gtk::Button::with_mnemonic("_Placement…");
+        // An ordinary window is where the desktop puts it.
+        placement.set_visible(self.floating);
+        // Short, so that the four fit next to each other.
+        let quit = gtk::Button::with_mnemonic("_Quit");
+        quit.set_tooltip_text(Some("Quit PointSlate"));
+        let cancel = gtk::Button::with_mnemonic("_Cancel");
+        let save = gtk::Button::with_mnemonic("_Save panel");
+        save.add_css_class("suggested-action");
+        save.set_sensitive(false);
+        let saving = save.clone();
+        let editor =
+            TileEditor::new(&self.profile.borrow(), move |editor| saving.set_sensitive(editor.is_changed() && editor.result().is_some()));
+        // On a small screen the window can be smaller than what is in it.
+        let scrolled =
+            gtk::ScrolledWindow::builder().child(&editor.root).propagate_natural_width(true).propagate_natural_height(true).build();
+        let window = dialog(&self.app, "Edit panel", &[scrolled.upcast_ref()], &[&placement, &quit, &cancel, &save]);
+        // As high as what is in it, where the screen has room for that.
+        window.set_default_size(DIALOG, -1);
+        let ui = Rc::downgrade(self);
+        placement.connect_clicked(move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.open_placement();
+            }
+        });
+        let app = self.app.clone();
+        quit.connect_clicked(move |_| app.quit());
+        let closing = window.clone();
+        cancel.connect_clicked(move |_| closing.close());
+        // Set once the draft may go: it was saved, or the user said so.
+        let done = Rc::new(Cell::new(false));
+        let (ui, draft, closing, finished) = (Rc::downgrade(self), Rc::downgrade(&editor), window.clone(), done.clone());
+        save.connect_clicked(move |_| {
+            if let (Some(ui), Some(profile)) = (ui.upgrade(), draft.upgrade().and_then(|editor| editor.result())) {
+                ui.take_over(profile);
+                finished.set(true);
+                closing.close();
+            }
+        });
+        let (ui, draft) = (Rc::downgrade(self), Rc::downgrade(&editor));
+        window.connect_close_request(move |window| {
+            if draft.upgrade().is_some_and(|editor| editor.is_changed()) && !done.get() {
+                let question = gtk::AlertDialog::builder()
+                    .modal(true)
+                    .message("Discard your changes?")
+                    .detail("The panel stays as it was.")
+                    .buttons(["Keep editing", "Discard"])
+                    .cancel_button(0)
+                    .default_button(0)
+                    .build();
+                let (closing, done) = (window.clone(), done.clone());
+                question.choose(Some(window), gio::Cancellable::NONE, move |answer| {
+                    if answer == Ok(1) {
+                        done.set(true);
+                        closing.close();
+                    }
+                });
+                return glib::Propagation::Stop;
+            }
+            if let Some(ui) = ui.upgrade() {
+                ui.tiles_window.replace(None);
+                ui.window_closed();
+            }
+            glib::Propagation::Proceed
+        });
+        self.follow_size(&window);
+        self.tiles_window.replace(Some(TilesWindow { window: window.clone(), _editor: editor }));
+        window.present();
+    }
+
+    /// Makes a finished draft the panel in use. It stays paused: the tiles under the pointer may be other ones now.
+    fn take_over(self: &Rc<Self>, profile: Profile) {
+        while let Some(child) = self.grid.first_child() {
+            self.grid.remove(&child);
+        }
+        let tiles = lay_out(&profile, &self.grid);
+        let size = self.spot.borrow().size;
+        for tile in &tiles {
+            tile.resize(size);
+        }
+        self.title.set_label(profile.name());
+        self.example.set(profile == Profile::browser());
+        self.tiles.replace(tiles);
+        self.profile.replace(profile);
+        self.result.take();
+        println!("edit: saved");
+        self.send(Event::Replaced);
+    }
+
+    /// One of the two ordinary windows closed. The panel can be armed again when both are.
+    fn window_closed(self: &Rc<Self>) {
+        if self.editor.borrow().is_none() && self.tiles_window.borrow().is_none() {
+            self.send(Event::CloseEditor);
+        } else {
+            self.draw();
+        }
+    }
+
+    /// Whether the panel would cover a window depends on that window's size.
+    fn follow_size(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
+        for notify in [gtk::ApplicationWindow::connect_default_width_notify, gtk::ApplicationWindow::connect_default_height_notify] {
+            let ui = Rc::downgrade(self);
+            notify(
+                window,
+                Box::new(move |_: &gtk::ApplicationWindow| {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.draw();
+                    }
+                }),
+            );
+        }
+    }
+
+    /// Opens the window that says where the panel goes, or raises it. The panel is paused while it is open.
+    fn open_placement(self: &Rc<Self>) {
         self.send(Event::OpenEditor);
         if let Some(editor) = &*self.editor.borrow() {
             editor.window.present();
             return;
         }
         let note = gtk::Label::builder()
-            .label(if self.floating {
-                "The panel is paused while this window is open. Changes count at once. Editing tiles comes later."
-            } else {
-                "The panel is paused while this window is open. Editing tiles comes later."
-            })
+            .label("The panel is paused while this window is open. Changes count at once.")
             .wrap(true)
             .max_width_chars(48)
             .xalign(0.0)
@@ -1056,12 +1191,9 @@ impl Ui {
             }
         });
         let reset = gtk::Button::with_mnemonic("_Reset placement");
-        // An ordinary window is where the desktop puts it.
-        controls.root.set_visible(self.floating);
-        reset.set_visible(self.floating);
         let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
         let close = gtk::Button::with_mnemonic("_Close");
-        let window = dialog(&self.app, "Edit panel", &[note.upcast_ref(), controls.root.upcast_ref()], &[&reset, &quit, &close]);
+        let window = dialog(&self.app, "Place panel", &[note.upcast_ref(), controls.root.upcast_ref()], &[&reset, &quit, &close]);
         let ui = Rc::downgrade(self);
         reset.connect_clicked(move |_| {
             if let Some(ui) = ui.upgrade() {
@@ -1077,22 +1209,11 @@ impl Ui {
         window.connect_close_request(move |_| {
             if let Some(ui) = ui.upgrade() {
                 ui.editor.replace(None);
-                ui.send(Event::CloseEditor);
+                ui.window_closed();
             }
             glib::Propagation::Proceed
         });
-        // Whether the panel would cover this window depends on its size.
-        for notify in [gtk::ApplicationWindow::connect_default_width_notify, gtk::ApplicationWindow::connect_default_height_notify] {
-            let ui = Rc::downgrade(self);
-            notify(
-                &window,
-                Box::new(move |_: &gtk::ApplicationWindow| {
-                    if let Some(ui) = ui.upgrade() {
-                        ui.draw();
-                    }
-                }),
-            );
-        }
+        self.follow_size(&window);
         self.editor.replace(Some(Editor { window: window.clone(), controls }));
         self.show_placement();
         window.present();
