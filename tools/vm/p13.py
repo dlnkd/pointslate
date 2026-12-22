@@ -95,7 +95,7 @@ def save():
     edit(s); ok("the next draft starts from the saved panel", "Button 3, again, Ctrl+D" in names(), True); select(4); preset("Play / pause"); act("Save panel"); time.sleep(.8)
     ok("a button can be given a media action, which the panel shows as not available", [n for n in names() if n.startswith("Play / pause,")], ["Play / pause, Not available yet"] * 2)
     click(400, 200); click(*s["status"]); time.sleep(.3); click(*s["find"]); time.sleep(.4); ok("and a tap on it sends nothing", (keys(), NO_MEDIA in names()), ([], True))
-    sh("pkill -x pointslate; sleep .5"); panel(); ok("not kept after quitting yet: a new start has the Browser example again", ("Reopen tab, Ctrl+Shift+T" in names(), "again, Ctrl+D" in names()), (True, False))
+    sh("pkill -x pointslate; sleep .5"); panel(); ok("kept after quitting: a new start has the saved panel", ("Reopen tab, Ctrl+Shift+T" in names(), "again, Ctrl+D" in names()), (False, True))
 
 def controls():
     """Every color, shortcuts built from the controls, and labels that can't be."""

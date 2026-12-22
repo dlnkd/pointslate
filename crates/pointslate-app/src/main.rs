@@ -7,6 +7,7 @@ mod icon;
 mod input;
 mod keyboard;
 mod modifiers;
+mod panels;
 mod store;
 mod strike;
 mod tile;

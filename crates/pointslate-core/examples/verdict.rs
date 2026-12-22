@@ -1,5 +1,6 @@
 //! For `tools/compare_checkers.py`: reads files from standard input, each after its length in 4 bytes (big-endian), and
-//! prints the result for each: `ok`, or the reason why it isn't a panel.
+//! prints the result for each: the reason why it isn't a panel, or `ok` and then the panel as PointSlate writes it, in
+//! hexadecimal digits.
 
 use std::io::{self, ErrorKind, Read, Write};
 
@@ -16,6 +17,12 @@ fn main() -> io::Result<()> {
         }
         let mut file = vec![0; u32::from_be_bytes(length) as usize];
         input.read_exact(&mut file)?;
-        writeln!(output, "{}", Profile::from_json(&file).map_or_else(|refusal| refusal.reason.code(), |_| "ok"))?;
+        match Profile::from_json(&file) {
+            Ok(panel) => {
+                let written: String = panel.to_json().bytes().map(|byte| format!("{byte:02x}")).collect();
+                writeln!(output, "ok:{written}")?;
+            }
+            Err(refusal) => writeln!(output, "{}", refusal.reason.code())?,
+        }
     }
 }

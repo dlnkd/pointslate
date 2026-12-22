@@ -73,6 +73,8 @@ struct Pick {
 pub struct TileEditor {
     pub root: gtk::Box,
     draft: RefCell<Draft>,
+    /// The panel from before the last save, if there is one. Undo goes back to it when nothing else is left to undo.
+    backup: Option<Profile>,
     selected: Cell<Option<Selected>>,
     /// While a button is being moved: the place it would go to if the user confirmed now.
     moving: Cell<Option<Slot>>,
@@ -150,7 +152,7 @@ const HOW_TO_MOVE: &str = "Press the place it should go to. Or use the arrow key
 
 impl TileEditor {
     /// `changed` runs after every change, also of what is selected.
-    pub fn new(profile: &Profile, changed: impl Fn(&Self) + 'static) -> Rc<Self> {
+    pub fn new(profile: &Profile, backup: Option<Profile>, changed: impl Fn(&Self) + 'static) -> Rc<Self> {
         let draft = Draft::new(profile);
         let name = gtk::Label::builder()
             .label(draft.name())
@@ -249,6 +251,7 @@ impl TileEditor {
         let editor = Rc::new(Self {
             root,
             draft: RefCell::new(draft),
+            backup,
             selected: Cell::default(),
             moving: Cell::default(),
             picture,
@@ -339,6 +342,12 @@ impl TileEditor {
 
     pub fn is_changed(&self) -> bool {
         self.draft.borrow().is_changed()
+    }
+
+    /// Says something in the place for problems, until the next change.
+    pub fn say(&self, text: &str) {
+        self.note.replace(Some(text.to_owned()));
+        self.show();
     }
 
     /// The panel as changed here, unless something in the window isn't finished.
@@ -435,6 +444,7 @@ impl TileEditor {
     }
 
     fn take_back(self: &Rc<Self>) {
+        let mut restored = false;
         // The selected button may be gone afterwards, or at another place in the list: its id says which one it is.
         let selected = {
             let mut draft = self.draft.borrow_mut();
@@ -442,13 +452,23 @@ impl TileEditor {
                 Some(Selected::Button(button)) => draft.buttons().get(button).map(|button| button.id.clone()),
                 _ => None,
             };
-            draft.undo();
+            match &self.backup {
+                // With nothing of this draft left to take back, Undo takes back the last save.
+                Some(backup) if !draft.can_undo() => {
+                    draft.replace(backup);
+                    restored = true;
+                }
+                _ => {
+                    draft.undo();
+                }
+            }
             id.and_then(|id| draft.buttons().iter().position(|button| button.id == id)).map(Selected::Button)
         };
         self.selected.set(selected);
         self.moving.set(None);
         self.bad_label.set(None);
-        self.note.take();
+        let said = "This is the panel from before the last save. Save panel keeps it, and Undo brings back the other one.";
+        self.note.replace(restored.then(|| said.to_owned()));
         self.remember_label();
         self.refresh();
     }
@@ -575,7 +595,7 @@ impl TileEditor {
         };
         let empty = matches!(self.selected.get(), Some(Selected::Empty(_)));
         self.inspector.set_sensitive(button.is_some() || empty);
-        self.undo.set_sensitive(draft.can_undo());
+        self.undo.set_sensitive(draft.can_undo() || self.backup.as_ref().is_some_and(|backup| backup.buttons() != draft.buttons()));
         // In an empty place, only an action can be chosen: that makes the button.
         for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref(), self.remove.upcast_ref()] {
             control.set_sensitive(button.is_some());

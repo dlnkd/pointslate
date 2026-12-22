@@ -107,7 +107,7 @@ def add():
     label("again"); act("Rose"); press("Save panel"); time.sleep(.8)
     ok("and it is a button like the others", (log("^layout")[-1].split(" | ")[2], "again, Ctrl+R" in names()), ("2x1 button-1 [rose restore Ctrl+R]", True))
 
-def panel():
+def in_use():
     """The panel in use follows a saved arrangement, and its taps go to the buttons where they are now."""
     s = begin(); edit(s); press(B[5]); key("alt", "r"); time.sleep(.4); press(B[2]); key("alt", "r"); time.sleep(.4); press(B[0]); key("alt", "m"); time.sleep(.3); key("down"); key("right"); key("ret"); time.sleep(.7)
     press(the("New tab")); key("alt", "w"); time.sleep(.4); press("Save panel"); time.sleep(.8); click(400, 200); move(500, 300); time.sleep(.3); shot(f"{OUT}/p14-7-panel.png")
@@ -121,5 +121,5 @@ def panel():
         choose("Top left", size.capitalize()); there(f"{size}: the panel keeps its size with a wide button and an empty place", "top-left", size, (1280, 800)); shot(f"{OUT}/p14-panel-{size}.png")
 
 if __name__ == "__main__":
-    try: run({"refusals": refusals, "pointer": pointer, "keyboard": keyboard, "add": add, "panel": panel}, sys.argv[1:])
+    try: run({"refusals": refusals, "pointer": pointer, "keyboard": keyboard, "add": add, "panel": in_use}, sys.argv[1:])
     finally: one_screen()

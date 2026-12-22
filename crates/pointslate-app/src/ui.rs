@@ -11,6 +11,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
 use pointslate_core::placement::{MARGIN, Placement, Shown, Size, TASKBAR};
 use pointslate_core::profile::{Action, Button, COLUMNS, Chord, Profile, ROWS};
+use pointslate_core::store::{self as saving, Expected, Loaded, Refused, Saved, Unreadable};
 use pointslate_core::tap::{Contact, Tile, Time};
 
 use crate::arrange::{Choice, Controls};
@@ -18,6 +19,7 @@ use crate::editor::TileEditor;
 use crate::icon::{self, Picture};
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
+use crate::panels::Folder;
 use crate::store;
 use crate::tile::{TileView, Trouble};
 
@@ -77,6 +79,14 @@ struct Ui {
     grid: gtk::Grid,
     /// The panel in use. Only saving in the editor replaces it.
     profile: RefCell<Profile>,
+    /// Where the panels are kept between starts.
+    folder: Folder,
+    /// The panels as the app has them: what the next save writes, with the editor's draft in the place of the one in use.
+    stored: RefCell<Saved>,
+    /// What the file held when it was last read or written. None if there was no file, or none that could be read.
+    known: RefCell<Option<Saved>>,
+    /// Why the file can't be read, while that is so, and which panel is shown in its place.
+    unreadable: Cell<Option<(Unreadable, StandIn)>>,
     /// In the order of the profile's buttons, like the numbers in [`Tile`].
     tiles: RefCell<Vec<TileView>>,
     title: gtk::Label,
@@ -122,11 +132,29 @@ struct Setup {
     problem: RefCell<Option<String>>,
 }
 
+/// The panel that is shown while the saved file can't be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StandIn {
+    /// The one from before the last save.
+    Backup,
+    /// The one that everybody starts with: there was no save before.
+    Start,
+    /// The one that was in use when the file turned out to be unreadable.
+    InUse,
+}
+
+/// What the user chose when the saved file wasn't what PointSlate expected.
+enum Answer {
+    /// To replace this other file.
+    Replace(Saved),
+    /// To replace a file that can't be read.
+    OverUnreadable,
+}
+
 /// An ordinary window with a draft of the panel.
 struct TilesWindow {
     window: gtk::ApplicationWindow,
-    /// Kept for as long as the window is open.
-    _editor: Rc<TileEditor>,
+    editor: Rc<TileEditor>,
 }
 
 /// An ordinary window that has where the panel goes.
@@ -271,7 +299,20 @@ impl Ui {
             }
         }
 
-        let profile = Profile::browser();
+        let folder = Folder::of_the_app();
+        let (stored, known, unreadable) = match saving::load(&folder) {
+            Loaded::Fresh => (Saved::new(Profile::browser()), None, None),
+            Loaded::Saved(saved) => (saved.clone(), Some(saved), None),
+            // Not the unreadable file, but the last one that was good, or else the panel that everybody starts with.
+            Loaded::Unreadable { why, backup: Some(backup) } => (backup, None, Some((why, StandIn::Backup))),
+            Loaded::Unreadable { why, backup: None } => (Saved::new(Profile::browser()), None, Some((why, StandIn::Start))),
+        };
+        println!(
+            "panels: revision {}{}",
+            stored.revision,
+            if unreadable.is_some() { ", in place of a file that can't be read" } else { "" }
+        );
+        let profile = stored.panel().clone();
         let grip = panel_button(&dots(), "Collapse or restore the panel");
         // It gets the space that the buttons leave, and can't make the panel wider.
         let name = gtk::Label::builder()
@@ -325,6 +366,10 @@ impl Ui {
             edit_text,
             grid,
             profile: RefCell::new(profile),
+            folder,
+            stored: RefCell::new(stored),
+            known: RefCell::new(known),
+            unreadable: Cell::new(unreadable),
             tiles: RefCell::new(tiles),
             title: name,
             note,
@@ -452,10 +497,12 @@ impl Ui {
             ui.unsupported.replace(Some(NO_FLOATING.to_owned()));
             ui.send(Event::Support(false));
             // This window is all there is to see, so closing it ends PointSlate, also while another one is open.
-            let app = app.clone();
+            let weak = Rc::downgrade(&ui);
             ui.window.connect_close_request(move |_| {
-                app.quit();
-                glib::Propagation::Proceed
+                if let Some(ui) = weak.upgrade() {
+                    ui.quit();
+                }
+                glib::Propagation::Stop
             });
         }
         if app.is_screensaver_active() {
@@ -1033,6 +1080,9 @@ impl Ui {
             Mode::Editing => "Paused while the editor is open.",
             Mode::Suspended => "Paused while the screen is locked.",
         };
+        // Until the user has done something about a saved file that can't be read, the panel says so in every mode.
+        let note =
+            if self.unreadable.get().is_some() { "Your saved panel can't be read. Press Edit to see what can be done." } else { note };
         self.note.set_label(self.result.borrow().as_deref().unwrap_or(note));
         let off = !matches!(mode, Mode::Ready | Mode::Preview);
         let keyboard = self.keyboard.borrow().as_ref().map(|(_, keyboard)| keyboard.clone());
@@ -1065,8 +1115,20 @@ impl Ui {
         save.add_css_class("suggested-action");
         save.set_sensitive(false);
         let saving = save.clone();
-        let editor =
-            TileEditor::new(&self.profile.borrow(), move |editor| saving.set_sensitive(editor.is_changed() && editor.result().is_some()));
+        // While the saved file can't be read, saving what is shown is the way out, also without a change.
+        let unreadable = self.unreadable.get();
+        let backup = if unreadable.is_none() { saving::backup(&self.folder).map(|saved| saved.panel().clone()) } else { None };
+        let editor = TileEditor::new(&self.profile.borrow(), backup, move |editor| {
+            saving.set_sensitive((editor.is_changed() || unreadable.is_some()) && editor.result().is_some());
+        });
+        if let Some((why, shown)) = unreadable {
+            let shown = match shown {
+                StandIn::Backup => "the one from before the last save",
+                StandIn::Start => "the panel that PointSlate starts with",
+                StandIn::InUse => "the panel that you were using",
+            };
+            editor.say(&format!("{} This is {shown}. Save panel puts it in the file's place.", cant_read(why)));
+        }
         // On a small screen the window can be smaller than what is in it.
         let scrolled =
             gtk::ScrolledWindow::builder().child(&editor.root).propagate_natural_width(true).propagate_natural_height(true).build();
@@ -1079,18 +1141,20 @@ impl Ui {
                 ui.open_placement();
             }
         });
-        let app = self.app.clone();
-        quit.connect_clicked(move |_| app.quit());
+        let ui = Rc::downgrade(self);
+        quit.connect_clicked(move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.quit();
+            }
+        });
         let closing = window.clone();
         cancel.connect_clicked(move |_| closing.close());
         // Set once the draft may go: it was saved, or the user said so.
         let done = Rc::new(Cell::new(false));
         let (ui, draft, closing, finished) = (Rc::downgrade(self), Rc::downgrade(&editor), window.clone(), done.clone());
         save.connect_clicked(move |_| {
-            if let (Some(ui), Some(profile)) = (ui.upgrade(), draft.upgrade().and_then(|editor| editor.result())) {
-                ui.take_over(profile);
-                finished.set(true);
-                closing.close();
+            if let (Some(ui), Some(editor)) = (ui.upgrade(), draft.upgrade()) {
+                ui.save(&closing, &editor, &finished, None);
             }
         });
         let (ui, draft) = (Rc::downgrade(self), Rc::downgrade(&editor));
@@ -1120,8 +1184,119 @@ impl Ui {
             glib::Propagation::Proceed
         });
         self.follow_size(&window);
-        self.tiles_window.replace(Some(TilesWindow { window: window.clone(), _editor: editor }));
+        self.tiles_window.replace(Some(TilesWindow { window: window.clone(), editor }));
         window.present();
+    }
+
+    /// Saves the editor's draft and makes it the panel in use. If the saved file isn't the one that PointSlate last read
+    /// or wrote, nothing is written until the user has said what should happen. `answer` is what they said, if they did.
+    fn save(self: &Rc<Self>, window: &gtk::ApplicationWindow, editor: &Rc<TileEditor>, done: &Rc<Cell<bool>>, answer: Option<Answer>) {
+        // An answer only counts for the draft that the question was about, in the window that is still open.
+        let open = self.tiles_window.borrow().as_ref().is_some_and(|open| open.window == *window);
+        let Some(profile) = editor.result().filter(|_| open) else { return };
+        let known = self.known.borrow().clone();
+        let expected = match &answer {
+            None => Expected::Known(known.as_ref()),
+            Some(Answer::Replace(theirs)) => Expected::Replacing(theirs),
+            Some(Answer::OverUnreadable) => Expected::Unreadable,
+        };
+        let next = self.stored.borrow().with_panel(profile.clone());
+        let ask = |message: &str, detail: &str, buttons: &[&str], answered: Box<dyn Fn(i32)>| {
+            let question =
+                gtk::AlertDialog::builder().modal(true).message(message).detail(detail).cancel_button(0).default_button(0).build();
+            question.set_buttons(buttons);
+            question.choose(Some(window), gio::Cancellable::NONE, move |answer| answered(answer.unwrap_or(0)));
+        };
+        let again = |answer: fn(Saved) -> Answer, theirs: Saved| {
+            let (ui, window, editor, done) = (self.clone(), window.clone(), editor.clone(), done.clone());
+            move || ui.save(&window, &editor, &done, Some(answer(theirs.clone())))
+        };
+        match saving::commit(&self.folder, expected, &next) {
+            Ok(saved) => {
+                println!("panels: saved revision {}", saved.revision);
+                self.stored.replace(saved.clone());
+                self.known.replace(Some(saved));
+                self.unreadable.set(None);
+                self.take_over(profile);
+                done.set(true);
+                window.close();
+            }
+            Err(Refused::Failed(why)) => {
+                println!("panels: not saved: {why}");
+                editor.say(&format!("Saving didn't work: {why}. Your last saved panel is unchanged, and this draft is still open."));
+            }
+            Err(Refused::Changed(theirs)) => {
+                println!("panels: not saved: the file is another one now, with revision {}", theirs.revision);
+                let replace = again(Answer::Replace, (*theirs).clone());
+                let (ui, closing, done) = (self.clone(), window.clone(), done.clone());
+                ask(
+                    "The saved panel has changed",
+                    "Its file isn't the one that PointSlate last read or wrote. Nothing was written. \
+                     If you replace it, it is kept as the copy from before the last save.",
+                    &["Keep editing", "Use the saved one", "Replace it"],
+                    Box::new(move |answer| match answer {
+                        1 => {
+                            let panel = theirs.panel().clone();
+                            ui.stored.replace((*theirs).clone());
+                            ui.known.replace(Some((*theirs).clone()));
+                            ui.unreadable.set(None);
+                            ui.take_over(panel);
+                            done.set(true);
+                            closing.close();
+                        }
+                        2 => replace(),
+                        _ => {}
+                    }),
+                );
+            }
+            Err(Refused::Unreadable(why)) => {
+                println!("panels: not saved: the file can't be read");
+                // If this is news, the panel that is shown is the one that was in use.
+                if self.unreadable.get().is_none() {
+                    self.unreadable.set(Some((why, StandIn::InUse)));
+                    self.known.replace(None);
+                    self.draw();
+                }
+                let replace = again(|_| Answer::OverUnreadable, next.clone());
+                ask(
+                    "The saved panel can't be read",
+                    &format!(
+                        "{} Saving puts this draft in its place. The file that can't be read is kept next to it, under another name.",
+                        cant_read(why)
+                    ),
+                    &["Keep editing", "Save anyway"],
+                    Box::new(move |answer| {
+                        if answer == 1 {
+                            replace();
+                        }
+                    }),
+                );
+            }
+        }
+    }
+
+    /// Ends PointSlate. A draft with changes isn't dropped without a question.
+    fn quit(self: &Rc<Self>) {
+        let open = self.tiles_window.borrow().as_ref().filter(|open| open.editor.is_changed()).map(|open| open.window.clone());
+        let Some(window) = open else {
+            self.app.quit();
+            return;
+        };
+        window.present();
+        let question = gtk::AlertDialog::builder()
+            .modal(true)
+            .message("Quit without saving?")
+            .detail("The panel stays as it was, and your changes are lost.")
+            .buttons(["Keep editing", "Quit without saving"])
+            .cancel_button(0)
+            .default_button(0)
+            .build();
+        let app = self.app.clone();
+        question.choose(Some(&window), gio::Cancellable::NONE, move |answer| {
+            if answer == Ok(1) {
+                app.quit();
+            }
+        });
     }
 
     /// Makes a finished draft the panel in use. It stays paused: the tiles under the pointer may be other ones now.
@@ -1224,8 +1399,12 @@ impl Ui {
         });
         let closing = window.clone();
         close.connect_clicked(move |_| closing.close());
-        let app = self.app.clone();
-        quit.connect_clicked(move |_| app.quit());
+        let ui = Rc::downgrade(self);
+        quit.connect_clicked(move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.quit();
+            }
+        });
         let ui = Rc::downgrade(self);
         window.connect_close_request(move |_| {
             if let Some(ui) = ui.upgrade() {
@@ -1238,6 +1417,15 @@ impl Ui {
         self.editor.replace(Some(Editor { window: window.clone(), controls }));
         self.show_placement();
         window.present();
+    }
+}
+
+/// What is wrong with the saved file, in a sentence.
+fn cant_read(why: Unreadable) -> &'static str {
+    match why {
+        Unreadable::Damaged => "The file with your saved panel is damaged.",
+        Unreadable::Newer => "The file with your saved panel was written by a newer version of PointSlate.",
+        Unreadable::NoAccess => "The file with your saved panel can't be opened.",
     }
 }
 

@@ -171,7 +171,11 @@ impl Profile {
         if bytes.len() > MAX_SIZE {
             return Err(Reason::Size.into());
         }
-        let tree = Tree::parse(bytes)?;
+        Self::from_tree(Tree::parse(bytes)?)
+    }
+
+    /// One panel, as its own file or as a part of another one.
+    pub(crate) fn from_tree(tree: Tree) -> Result<Self, Refusal> {
         if !tree.is_clean() {
             return Err(Reason::Schema.into());
         }
@@ -188,6 +192,39 @@ impl Profile {
         let Tree::List(buttons) = buttons else { return Err(Reason::Schema.at("buttons")) };
         let buttons = buttons.into_iter().enumerate().map(|(index, button)| Button::from_tree(button).map_err(|e| e.on(index)));
         Self::new(name, buttons.collect::<Result<_, _>>()?)
+    }
+
+    /// The panel as a file of version 1, which [`Self::from_json`] reads back as the same panel.
+    pub fn to_json(&self) -> String {
+        let text = |text: &str| serde_json::Value::from(text).to_string();
+        let mut json = format!(
+            "{{\n  \"version\": 1,\n  \"name\": {},\n  \"grid\": {{\n    \"columns\": {COLUMNS},\n    \"rows\": {ROWS}\n  }},\n  \"buttons\": [",
+            text(self.name())
+        );
+        for (index, button) in self.buttons.iter().enumerate() {
+            let action = match button.action {
+                Action::Chord(chord) => {
+                    let key = match chord.key {
+                        Key::Letter(letter) => letter.upper().to_string(),
+                        Key::Tab => "Tab".to_owned(),
+                    };
+                    let shift = if chord.shift { "\"Shift\", " } else { "" };
+                    format!("{{\n        \"type\": \"chord\",\n        \"keys\": [\"Ctrl\", {shift}\"{key}\"]\n      }}")
+                }
+                Action::Media(media) => format!("{{\n        \"type\": \"media\",\n        \"command\": \"{}\"\n      }}", media.name()),
+            };
+            json += if index == 0 { "\n" } else { ",\n" };
+            json += &format!(
+                "    {{\n      \"id\": {},\n      \"slot\": {},\n      \"span\": {},\n      \"label\": {},\n      \"icon\": \"{}\",\n      \"color\": \"{}\",\n      \"action\": {action}\n    }}",
+                text(button.id.as_str()),
+                button.slot.number(),
+                button.span.cells(),
+                text(button.label.as_str()),
+                button.icon.name(),
+                button.color.name()
+            );
+        }
+        json + "\n  ]\n}\n"
     }
 }
 
@@ -447,7 +484,7 @@ impl Tree {
         }
     }
 
-    fn version(&self) -> Option<i64> {
+    pub(crate) fn version(&self) -> Option<i64> {
         self.get("version")?.int()
     }
 

@@ -4,4 +4,5 @@ pub mod edit;
 pub mod panel;
 pub mod placement;
 pub mod profile;
+pub mod store;
 pub mod tap;

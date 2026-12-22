@@ -75,9 +75,10 @@ def panel():
     move(400, 200)
     start(RUN, "$HOME/ps/panel.log"); time.sleep(2.5)
 STATE = "$HOME/.var/app/com.dlnkd.PointSlate/.local/state/pointslate" if "flatpak" in RUN else "$HOME/.local/state/pointslate"
+CONFIG = "$HOME/.var/app/com.dlnkd.PointSlate/config/pointslate" if "flatpak" in RUN else "$HOME/.config/pointslate"
 def fresh():
-    """Starts the receiver with the keyboard focus, and then the panel in its normal place."""
-    sh(f"pkill -x pointslate; pkill -x receiver; sleep .5; rm -rf {STATE}"); start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5)
+    """Starts the receiver with the keyboard focus, and then the panel in its normal place, with nothing saved."""
+    sh(f"pkill -x pointslate; pkill -x receiver; sleep .5; rm -rf {STATE} {CONFIG}"); start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5)
     panel(); click(400, 200); time.sleep(.3)
 def box():
     """Finds the panel and its tile on screen by colour."""

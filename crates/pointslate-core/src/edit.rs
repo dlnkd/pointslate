@@ -199,6 +199,11 @@ impl Draft {
         Ok(self.buttons.len() - 1)
     }
 
+    /// Puts another panel's buttons in the place of all of the draft's, as one change that can be taken back.
+    pub fn replace(&mut self, panel: &Profile) {
+        self.edit(None, |buttons| *buttons = panel.buttons().to_vec());
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.history.is_empty()
     }

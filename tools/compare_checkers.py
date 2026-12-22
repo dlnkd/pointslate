@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compares PointSlate's reader with the kit's checker on damaged copies of the example files. Usage: compare_checkers.py [count [seed]]
 
-Both must agree on which files are panels, and on the reason if one isn't. Known differences are in allowed(). Needs Python's jsonschema.
+Both must agree on which files are panels, and on the reason if one isn't. Known differences are in allowed(). Every panel that PointSlate
+reads, it also writes: the kit's checker has to accept that file, and it has to say the same as the file that was read. Needs Python's jsonschema.
 """
 import collections, copy, json, random, re, subprocess, sys
 from pathlib import Path
@@ -89,13 +90,17 @@ run = subprocess.run(["cargo", "run", "--quiet", "--release", "--locked", "-p", 
                      input=b"".join(len(raw).to_bytes(4, "big") + raw for raw in files))
 rusts = run.stdout.decode().split()
 assert len(rusts) == len(files), "one result for each file"
-same, known, wrong = collections.Counter(), collections.Counter(), []
+same, known, wrong, written = collections.Counter(), collections.Counter(), [], 0
 for raw, rust in zip(files, rusts):
     kit = validate(raw)
+    if rust.startswith("ok:"):
+        again = bytes.fromhex(rust[3:]); rust = "ok"; written += 1
+        if validate(again) != "ok" or (kit == "ok" and json.loads(again) != json.loads(raw)): wrong.append(("ok for what PointSlate wrote from it, with the same content", validate(again), again))
     if kit == rust: same[kit] += 1
     elif why := allowed(raw, kit, rust): known[why + (" - THE KIT ACCEPTS IT" if kit == "ok" else "")] += 1
     else: wrong.append((kit, rust, raw))
 print(f"{len(files)} files: {sum(same.values())} with the same result ({', '.join(f'{name} {n}' for name, n in same.most_common())})")
 for why, n in known.most_common(): print(f"  {n} known differences: {why}")
+print(f"  {written} panels written again by PointSlate: the kit's checker accepts each, with the same content")
 for kit, rust, raw in wrong[:5]: print(f"DIFFERENT: the kit says {kit}, PointSlate says {rust}:\n{raw.decode(errors='replace')}\n")
 if wrong: sys.exit(f"{len(wrong)} files with different results")
