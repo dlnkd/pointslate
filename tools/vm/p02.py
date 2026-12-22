@@ -34,7 +34,7 @@ def mouse():
     click(*T,which="right"); click(*T,which="middle"); ok("right and middle clicks", taps()-n, 0)
     click(*T); click(*T); time.sleep(.2); ok("two quick clicks after all that", taps()-n, 2); n=taps()
     click(*s["status"]); click(*T); time.sleep(.2); ok("paused again: a tap does nothing", taps()-n, 0)
-    click(*s["status"]); time.sleep(.2); click(*s["grip"]); time.sleep(.5); h=box(); shot(f"{OUT}/collapsed.png")
+    click(*s["status"]); time.sleep(.2); collapse(s); h=box(); shot(f"{OUT}/collapsed.png")
     print("     handle", h, f"{h[2]-h[0]}x{h[3]-h[1]}")
     hc=((h[0]+h[2])//2,(h[1]+h[3])//2); click(*hc); time.sleep(.5); ok("handle brings the panel back where it was", where()["box"], s["box"])
     click(*T); time.sleep(.2); ok("and it comes back paused", taps()-n, 0)
@@ -46,20 +46,19 @@ def editor():
     click(*s["status"]); time.sleep(.2); click(*T); time.sleep(.3); ok("armed: a tap counts", taps(), 1)
     l0=recv()["losses"]; click(*s["edit"]); time.sleep(1.5); shot(f"{OUT}/editor.png")
     ok("the editor took the focus from the receiver", recv()["losses"]-l0, 1)
-    click(*T); click(*s["status"]); click(*T); time.sleep(.2); ok("editing: taps and Arm do nothing", taps(), 1)
+    h=seen(f"{OUT}/editor.png", 1050); ok("while the editor is open, only the grip is left of the panel", (h[2]-h[0] < 90, h[3]-h[1] < 90, taps()), (True, True, 1))
     text("abc"); time.sleep(.3); ok("typing doesn't reach the receiver while the editor is open", letters(base), 0)
     click(300,150); time.sleep(.5); text("d"); time.sleep(.3); ok("clicking the receiver gives it the keyboard", letters(base), 1)
-    click(*T); time.sleep(.2); ok("still editing behind it: a tap does nothing", taps(), 1)
-    click(*s["edit"]); time.sleep(1); text("ef"); time.sleep(.3); shot(f"{OUT}/editor2.png"); ok("Edit raises the same editor and gives it the keyboard", letters(base), 1)
+    click((h[0]+h[2])//2,(h[1]+h[3])//2); time.sleep(1); text("ef"); time.sleep(.3); shot(f"{OUT}/editor2.png"); ok("the grip raises the same editor and gives it the keyboard", (letters(base), taps()), (1, 1))
     key("alt","f4"); time.sleep(.8); shot(f"{OUT}/closed.png")
     click(*T); time.sleep(.2); ok("after closing it, the panel is paused", taps(), 1)
     click(*s["status"]); time.sleep(.2); click(*T); time.sleep(.2); ok("and works again once armed", taps(), 2)
     sh(RUN); ok("a second start leaves one copy running", sh("pgrep -x -c pointslate"), "1")
-    click(*s["grip"]); time.sleep(.4); sh(RUN); time.sleep(.6); ok("a second start brings back a collapsed panel", where()["box"], s["box"])
+    collapse(s); sh(RUN); time.sleep(.6); ok("a second start brings back a collapsed panel", where()["box"], s["box"])
 def resized():
     s=ready(); n=0
     for _ in range(5):
-        move(*s["grip"]); time.sleep(.2); click(*s["grip"]); time.sleep(.4); h=box(); hc=((h[0]+h[2])//2,(h[1]+h[3])//2)
+        collapse(s); h=box(); hc=((h[0]+h[2])//2,(h[1]+h[3])//2)
         click(*hc); time.sleep(.5); button(True); time.sleep(.05); button(False); time.sleep(.4); b=box(); n+= b==s["box"]
     ok("5 times: handle clicked twice without moving, panel stays open", n, 5)
 def touch():

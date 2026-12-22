@@ -162,3 +162,40 @@ def request(answer, french=False):
     key("tab"); key("ret"); time.sleep(2.5); shot(f"{OUT}/dialog.png")
     ok("Plasma asks", portal("request"), 1)
     key(*{"allow": ["alt", "q" if french else "a"], "deny": ["alt", "d"], "close": ["alt", "f4"]}[answer]); time.sleep(1.8)
+
+SLATE = (0x18, 0x26, 0x3b)
+ACT = """import gi, sys; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+def walk(o):
+    yield o
+    for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))
+desk = Atspi.get_desktop(0)
+for n in range(desk.get_child_count()):
+    if desk.get_child_at_index(n).get_name() == 'pointslate':
+        for o in walk(desk.get_child_at_index(n)):
+            if o.get_name() == NAME and o.get_action_iface() and o.get_action_iface().get_n_actions(): print(o.get_action_iface().do_action(0)); sys.exit()
+print('missing')"""
+
+def act(name):
+    """Presses a button by its name, as a screen reader does."""
+    done = sh(f"echo {base64.b64encode(f'NAME = {name!r}{chr(10)}{ACT}'.encode()).decode()} | base64 -d | timeout 20 python3 -").splitlines()[-1]; time.sleep(.5)
+    if done != "True": ok(f"{name} can be pressed", done, "True")
+def names(): return [name for _, _, name in tree()]
+def seen(png, left=0, right=None):
+    """The box around everything in the panel's color, in the part of a picture between two columns."""
+    im = Image.open(png).convert("RGB").crop((left, 0, right or Image.open(png).width, Image.open(png).height)); px = im.load()
+    at = [(x, y) for y in range(0, im.height, 2) for x in range(0, im.width, 2) if px[x, y] == SLATE]
+    return at and (min(x for x, _ in at) + left, min(y for _, y in at), max(x for x, _ in at) + left + 2, max(y for _, y in at) + 2)
+def near(a, b, by=4): return bool(a) and all(abs(p - q) <= by for p, q in zip(a, b))
+def menu(s):
+    """Opens the window for the panel itself, with its grip."""
+    click(*s["grip"]); time.sleep(1.2)
+def collapse(s):
+    """Leaves only the grip of the panel: the grip's window has that."""
+    menu(s); key("alt", "o"); time.sleep(.7)
+def quit_app(s):
+    menu(s); key("alt", "q"); time.sleep(1.5)
+def exports(parts):
+    """What another check gets from this one with "import *": everything but its parts, whose names could hide a helper's."""
+    import inspect
+    names = inspect.stack()[1].frame.f_globals
+    return [name for name, value in names.items() if not name.startswith("_") and not any(value is part for part in parts.values())]

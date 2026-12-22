@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use pointslate_core::edit::{Conflict, Draft, PRESETS};
+use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS};
 use pointslate_core::placement::Size;
 use pointslate_core::profile::{Action, COLUMNS, Chord, Color, Icon, Key, Letter, Profile, ROWS, Reason, Slot, Span};
 
@@ -39,7 +39,7 @@ const ICONS: [(Icon, &str); 12] = [
 const TAB: u32 = 26;
 /// The key that the controls show for a button without a shortcut. No preset has Ctrl+B, so the list of actions stays
 /// on "Custom shortcut" when such a button gets one.
-const BLANK: u32 = 1;
+const BLANK_KEY: u32 = 1;
 
 fn key_at(place: u32) -> Key {
     let letter = u8::try_from(place).ok().filter(|&place| u32::from(place) < TAB).and_then(|place| Letter::new(char::from(b'A' + place)));
@@ -73,7 +73,7 @@ struct Pick {
 pub struct TileEditor {
     pub root: gtk::Box,
     draft: RefCell<Draft>,
-    /// The panel from before the last save, if there is one. Undo goes back to it when nothing else is left to undo.
+    /// The panel from before the last save, if there is one.
     backup: Option<Profile>,
     selected: Cell<Option<Selected>>,
     /// While a button is being moved: the place it would go to if the user confirmed now.
@@ -242,11 +242,16 @@ impl TileEditor {
         color_row.update_relation(&[gtk::accessible::Relation::LabelledBy(&[color_name.upcast_ref()])]);
         icon_rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[icon_name.upcast_ref()])]);
 
-        // One above the other: the window stays narrow enough to stand next to the panel on a small screen.
+        // The picture on the left, and what can be done with the selected place on the right.
+        slate.set_valign(gtk::Align::Start);
+        let right = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        right.append(&top);
+        right.append(&inspector);
+        let columns = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+        columns.append(&slate);
+        columns.append(&right);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        root.append(&slate);
-        root.append(&top);
-        root.append(&inspector);
+        root.append(&columns);
         root.append(&problem);
         let editor = Rc::new(Self {
             root,
@@ -350,6 +355,25 @@ impl TileEditor {
         self.show();
     }
 
+    /// Whether the panel from before the last save is another one than the draft.
+    pub fn can_restore(&self) -> bool {
+        self.backup.as_ref().is_some_and(|backup| backup.buttons() != self.draft.borrow().buttons())
+    }
+
+    /// Puts the panel from before the last save into the draft, as one change that Undo takes back.
+    pub fn restore(self: &Rc<Self>) {
+        let Some(backup) = &self.backup else { return };
+        self.draft.borrow_mut().replace(backup);
+        self.selected.set(None);
+        self.moving.set(None);
+        self.bad_label.set(None);
+        self.note.replace(Some(
+            "This is the panel from before the last save. Save panel keeps it, and Undo brings back the other one.".to_owned(),
+        ));
+        self.remember_label();
+        self.refresh();
+    }
+
     /// The panel as changed here, unless something in the window isn't finished.
     pub fn result(&self) -> Option<Profile> {
         if self.bad_label.get().is_some() { None } else { self.draft.borrow().finish().ok() }
@@ -434,17 +458,26 @@ impl TileEditor {
         self.note.replace(result.err().map(|conflict| wide_problem(&conflict)));
     }
 
+    /// The same button takes a button away, or puts one into an empty place: a shortcut for the user to set.
     fn read_remove(&self, selected: Selected) {
-        if let Selected::Button(button) = selected {
-            self.draft.borrow_mut().remove(button);
-            self.selected.set(None);
-            // What its label field had doesn't matter any more.
-            self.bad_label.set(None);
+        let mut draft = self.draft.borrow_mut();
+        match selected {
+            Selected::Button(button) => {
+                draft.remove(button);
+                self.selected.set(None);
+                // What its label field had doesn't matter any more.
+                self.bad_label.set(None);
+            }
+            Selected::Empty(slot) => {
+                if let Ok(button) = draft.add(slot, &BLANK) {
+                    self.selected.set(Some(Selected::Button(button)));
+                    self.label_before.replace(BLANK.name.to_owned());
+                }
+            }
         }
     }
 
     fn take_back(self: &Rc<Self>) {
-        let mut restored = false;
         // The selected button may be gone afterwards, or at another place in the list: its id says which one it is.
         let selected = {
             let mut draft = self.draft.borrow_mut();
@@ -452,23 +485,13 @@ impl TileEditor {
                 Some(Selected::Button(button)) => draft.buttons().get(button).map(|button| button.id.clone()),
                 _ => None,
             };
-            match &self.backup {
-                // With nothing of this draft left to take back, Undo takes back the last save.
-                Some(backup) if !draft.can_undo() => {
-                    draft.replace(backup);
-                    restored = true;
-                }
-                _ => {
-                    draft.undo();
-                }
-            }
+            draft.undo();
             id.and_then(|id| draft.buttons().iter().position(|button| button.id == id)).map(Selected::Button)
         };
         self.selected.set(selected);
         self.moving.set(None);
         self.bad_label.set(None);
-        let said = "This is the panel from before the last save. Save panel keeps it, and Undo brings back the other one.";
-        self.note.replace(restored.then(|| said.to_owned()));
+        self.note.take();
         self.remember_label();
         self.refresh();
     }
@@ -595,11 +618,13 @@ impl TileEditor {
         };
         let empty = matches!(self.selected.get(), Some(Selected::Empty(_)));
         self.inspector.set_sensitive(button.is_some() || empty);
-        self.undo.set_sensitive(draft.can_undo() || self.backup.as_ref().is_some_and(|backup| backup.buttons() != draft.buttons()));
+        self.undo.set_sensitive(draft.can_undo());
         // In an empty place, only an action can be chosen: that makes the button.
-        for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref(), self.remove.upcast_ref()] {
+        for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref()] {
             control.set_sensitive(button.is_some());
         }
+        self.remove.set_sensitive(button.is_some() || empty);
+        self.remove.set_label(if empty { "A_dd" } else { "_Remove" });
         for choice in self.colors.iter().chain(&self.icons) {
             choice.set_sensitive(button.is_some());
         }
@@ -612,7 +637,7 @@ impl TileEditor {
                 // Nothing of the button that was looked at before.
                 self.label.set_text("");
                 self.shift.set_active(false);
-                self.key.set_selected(BLANK);
+                self.key.set_selected(BLANK_KEY);
                 for choice in self.colors.iter().chain(&self.icons) {
                     choice.set_active(false);
                 }
@@ -620,7 +645,7 @@ impl TileEditor {
                 self.wide.set_active(false);
                 if empty {
                     self.heading.set_label("Empty");
-                    self.does.set_label("Choose an action to put a button here.");
+                    self.does.set_label("Choose an action to put a button here, or press Add for a shortcut of your own.");
                 } else {
                     self.heading.set_label("No button");
                     self.does.set_label("Select a button above to change it. This is a draft: nothing here is sent to other apps.");
@@ -644,7 +669,7 @@ impl TileEditor {
                     Action::Media(_) => {
                         // Not what another button had: "Custom shortcut" starts from here.
                         self.shift.set_active(false);
-                        self.key.set_selected(BLANK);
+                        self.key.set_selected(BLANK_KEY);
                         self.does.set_label("Controls a media player. PointSlate can't do that yet, so this button does nothing.");
                     }
                 }
@@ -773,6 +798,11 @@ mod tests {
             (key_at(0), key_at(25), key_at(TAB), key_at(u32::MAX)),
             (Key::Letter(Letter::new('A').unwrap()), Key::Letter(Letter::new('Z').unwrap()), Key::Tab, Key::Tab)
         );
+    }
+
+    #[test]
+    fn the_key_shown_for_a_button_without_a_shortcut_is_that_of_a_new_button() {
+        assert_eq!(BLANK.action, Action::Chord(Chord { shift: false, key: key_at(BLANK_KEY) }));
     }
 
     #[test]

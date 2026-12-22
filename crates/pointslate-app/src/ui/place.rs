@@ -158,7 +158,8 @@ impl Ui {
         }
     }
 
-    /// Opens the window that says where the panel goes, or raises it. The panel is paused while it is open.
+    /// Opens the window for the panel itself, or raises it: where it goes, collapsing it, and quitting. The panel is
+    /// paused while it is open.
     pub(super) fn open_placement(self: &Rc<Self>) {
         self.send(Event::OpenEditor);
         if let Some(editor) = &*self.editor.borrow() {
@@ -166,7 +167,11 @@ impl Ui {
             return;
         }
         let note = gtk::Label::builder()
-            .label("The panel is paused while this window is open. Changes count at once.")
+            .label(if self.floating {
+                "The panel is paused while this window is open. Changes count at once."
+            } else {
+                "The panel is paused while this window is open."
+            })
             .wrap(true)
             .max_width_chars(48)
             .xalign(0.0)
@@ -181,10 +186,23 @@ impl Ui {
                 });
             }
         });
-        let reset = gtk::Button::with_mnemonic("_Reset placement");
+        let reset = gtk::Button::builder().label("_Reset placement").use_underline(true).halign(gtk::Align::Start).build();
+        // An ordinary window is where the desktop puts it.
+        controls.root.set_visible(self.floating);
+        reset.set_visible(self.floating);
+        let collapse = gtk::Button::with_mnemonic("C_ollapse");
+        collapse.set_tooltip_text(Some("Leave only the grip. Pressing it brings the panel back."));
         let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
         let close = gtk::Button::with_mnemonic("_Close");
-        let window = dialog(&self.app, "Place panel", &[note.upcast_ref(), controls.root.upcast_ref()], &[&reset, &quit, &close]);
+        let parts = [note.upcast_ref::<gtk::Widget>(), controls.root.upcast_ref(), reset.upcast_ref()];
+        let window = dialog(&self.app, "Panel", &parts, &[&collapse, &quit, &close]);
+        let (ui, closing) = (Rc::downgrade(self), window.clone());
+        collapse.connect_clicked(move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.send(Event::Collapse);
+                closing.close();
+            }
+        });
         let ui = Rc::downgrade(self);
         reset.connect_clicked(move |_| {
             if let Some(ui) = ui.upgrade() {

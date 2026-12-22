@@ -34,7 +34,8 @@ def t05():
     interrupt("opening the editor", s["edit"], lambda: key("alt", "f4"))
     def expand():
         h = box(); click((h[0]+h[2])//2, (h[1]+h[3])//2)
-    interrupt("collapsing", s["grip"], expand)
+    interrupt("opening the panel's window", s["grip"], lambda: key("alt", "f4"))
+    collapse(s); expand(); time.sleep(.5); click(400, 200); click(*s["status"]); time.sleep(.3); keys(); tap(T); time.sleep(.4); ok("collapsed and brought back, it works once armed", keys(), CTRL_L)
     finger("begin", 0, *T); time.sleep(.2); sh("loginctl lock-session $(loginctl list-sessions --no-legend | awk '$4==\"seat0\"{print $1}')"); time.sleep(3); shot(f"{OUT}/t05-locked.png")
     finger("end", 0); time.sleep(.3); tap(T); time.sleep(.5); sh("loginctl unlock-session $(loginctl list-sessions --no-legend | awk '$4==\"seat0\"{print $1}')"); time.sleep(2.5)
     ok("locking the screen while a finger is on a tile, and tapping there while it is locked: nothing", keys(), []); shot(f"{OUT}/t05-unlocked.png")

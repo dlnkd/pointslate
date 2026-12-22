@@ -60,6 +60,9 @@ pub enum Conflict {
     Edge,
 }
 
+/// What a new button is when no preset was chosen for it: a shortcut for the user to set. No preset has Ctrl+B.
+pub const BLANK: Preset = preset("Shortcut", Icon::Keyboard, letter(false, 'B'));
+
 /// A panel that is being changed. No two of its buttons are ever in the same place, and none sticks out of its row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {

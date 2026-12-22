@@ -33,6 +33,8 @@ const ANSWER: Duration = Duration::from_secs(1);
 /// The width of the setup and editor windows, unless their text needs more, and the space around what is in them.
 const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
+/// The most that is left of a panel that isn't shown whole.
+const HANDLE: (i32, i32) = (72, 72);
 /// About the height of the smaller of these windows, for as long as their real size isn't known.
 const EDITOR_HEIGHT: i32 = 380;
 
@@ -81,6 +83,7 @@ struct Ui {
     status_text: gtk::Label,
     edit_text: gtk::Label,
     grid: gtk::Grid,
+    grip: gtk::Button,
     /// The panel in use. Only saving in the editor replaces it.
     profile: RefCell<Profile>,
     /// Where the panels are kept between starts.
@@ -317,7 +320,7 @@ impl Ui {
             if unreadable.is_some() { ", in place of a file that can't be read" } else { "" }
         );
         let profile = stored.panel().clone();
-        let grip = panel_button(&dots(), "Collapse or restore the panel");
+        let grip = panel_button(&dots(), "");
         // It gets the space that the buttons leave, and can't make the panel wider.
         let name = gtk::Label::builder()
             .label(profile.name())
@@ -369,6 +372,7 @@ impl Ui {
             status_text,
             edit_text,
             grid,
+            grip: grip.clone(),
             profile: RefCell::new(profile),
             folder,
             stored: RefCell::new(stored),
@@ -405,9 +409,16 @@ impl Ui {
                 }
             });
         };
+        // The grip is the way to everything about the panel itself. Of a panel that isn't shown whole, it is all there
+        // is, and brings back what is missing.
         on(&grip, |ui| {
             let collapsed = ui.panel.borrow().collapsed();
-            ui.send(if collapsed { Event::Expand } else { Event::Collapse });
+            let editing = ui.tiles_window.borrow().as_ref().map(|open| open.window.clone());
+            match editing {
+                _ if collapsed => ui.send(Event::Expand),
+                Some(editor) => editor.present(),
+                None => ui.open_placement(),
+            }
         });
         on(&ui.status, |ui| {
             let mode = ui.panel.borrow().mode();
@@ -675,14 +686,23 @@ impl Ui {
     fn draw(&self) {
         let panel = self.panel.borrow();
         let (mode, collapsed) = (panel.mode(), panel.collapsed());
-        self.body.set_visible(!collapsed);
-        self.grid.set_visible(!collapsed);
-        self.note.set_visible(!collapsed);
-        if collapsed {
+        // While the editor is open, the panel is out of the way: the editor has its own picture of it.
+        let tucked = self.tiles_window.try_borrow().is_ok_and(|open| open.is_some());
+        let small = collapsed || tucked;
+        self.body.set_visible(!small);
+        self.grid.set_visible(!small);
+        self.note.set_visible(!small);
+        if small {
             self.slate.add_css_class("handle")
         } else {
             self.slate.remove_css_class("handle")
         }
+        let grip = match (collapsed, tucked) {
+            (true, _) => "Show the panel",
+            (false, true) => "Show the editor",
+            (false, false) => "Panel menu",
+        };
+        self.grip.update_property(&[gtk::accessible::Property::Label(grip)]);
 
         // The panel must never cover the desktop's question, or the window that explains it: "Deny" could be under it.
         let asking = panel.is_asking() || self.setup.borrow().is_some();
@@ -696,13 +716,13 @@ impl Ui {
         let editor = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
         // Until the window has its size, these are close.
         let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
-        let covers = !collapsed
-            && spot.screen.as_ref().is_some_and(|&(_, width, height)| {
-                let (panel_width, panel_height) = spot.size.panel();
-                let beside = (width - editor_width) / 2 + DIALOG_MARGIN;
-                let above = (height - TASKBAR - editor_height) / 2 + DIALOG_MARGIN;
-                MARGIN + panel_width > beside && MARGIN + panel_height > above
-            });
+        let covers = spot.screen.as_ref().is_some_and(|&(_, width, height)| {
+            // Of a panel that isn't shown whole, only the grip is there.
+            let (panel_width, panel_height) = if small { HANDLE } else { spot.size.panel() };
+            let beside = (width - editor_width) / 2 + DIALOG_MARGIN;
+            let above = (height - TASKBAR - editor_height) / 2 + DIALOG_MARGIN;
+            MARGIN + panel_width > beside && MARGIN + panel_height > above
+        });
         let layer = if asking || covers && mode == Mode::Editing { Layer::Bottom } else { Layer::Top };
         if self.floating && self.window.layer() != layer {
             self.window.set_layer(layer);

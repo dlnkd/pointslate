@@ -48,7 +48,7 @@ def first():
     click(*s["tile"]); time.sleep(.3); ok("not armed: a tap sends nothing", keys(), [])
     click(*s["status"]); time.sleep(.3); ok("arming sends nothing", (keys(), "Ready. Pause the panel" in names()), ([], True))
     click(*s["tile"]); time.sleep(.4); ok("a tap sends the shortcut, and the panel says that it was sent, no more", (keys(), "Sent Ctrl+L." in names()), (CTRL_L, True)); shot(f"{OUT}/p12-5-sent.png")
-    click(*s["grip"]); time.sleep(.5); sh(RUN); time.sleep(.8); ok("collapsed, and PointSlate started again: the panel is back", where()["box"], s["box"])
+    collapse(s); sh(RUN); time.sleep(.8); ok("collapsed, and PointSlate started again: the panel is back", where()["box"], s["box"])
     sh(RUN); time.sleep(1.2); ok("started once more: the window that moves it, and still one PointSlate", ("Reset placement" in names(), sh("pgrep -x -c pointslate")), (True, "1"))
     key("alt", "q"); time.sleep(1.5); ok("Quit ends it, and its access", (sh("pgrep -x pointslate"), portal("session")), ("", 0))
     panel(); ok("a new start is a preview again, and asks for nothing", (ENABLE in names(), PREVIEW in names(), portal("request"), log("access")), (True, True, 0, []))
@@ -97,15 +97,18 @@ def window():
     act(ONLY); time.sleep(1.2); all_ = names(); shot(f"{OUT}/p12-window-reason.png")
     ok("the status button gives the reason, with no way to ask", (NO_FLOATING in all_, "Close" in all_, "Try again" in all_ or "Enable shortcuts" in all_, asked(), log("^support")), (True, True, False, 0, []))
     key("alt", "f4"); time.sleep(.6); act("Edit this panel"); time.sleep(1.2); all_ = names()
-    ok("Edit works there, without placement, and has Quit", ("Save panel" in all_, "Placement…" in all_ or "Reset placement" in all_, "Quit" in all_), (True, False, True))
+    ok("Edit works there", "Save panel" in all_, True); key("alt", "c"); time.sleep(.6); act("Panel menu"); time.sleep(1.2); all_ = names()
+    ok("and the grip's window has Collapse and Quit, without placement", ("Collapse" in all_, "Quit PointSlate" in all_, "Reset placement" in all_ or "Top left" in all_), (True, True, False))
     sh(f"timeout 5 {x11}"); ok("a second start leaves one copy", sh("pgrep -x -c pointslate"), "1")
     # Its Edit window is still open, and the panel's window has the keyboard after that second start.
     key("alt", "f4"); time.sleep(1.2); ok("closing the panel's window ends PointSlate, with its other window", sh("pgrep -x pointslate"), "")
     sh(f"mkdir -p {STATE}; echo '{json.dumps({'version': 1, 'corner': 'top-left', 'size': 'compact', 'shown': 'handle', 'screen': ''})}' > {STATE}/placement.json"); start(x11, "$HOME/ps/panel.log"); time.sleep(4)
     ok("a start there keeps a saved placement as it is, here a collapsed panel", (saved()["corner"], saved()["size"], saved()["shown"], "Edit this panel" in names()), ("top-left", "compact", "handle", False))
-    act("Collapse or restore the panel"); ok("until the user changes it", (saved()["shown"], "Edit this panel" in names()), ("panel", True))
-    act("Edit this panel"); time.sleep(1.2); act("Quit"); time.sleep(1.2); ok("and Quit ends it", sh("pgrep -x pointslate"), "")
+    act("Show the panel"); ok("until the user changes it", (saved()["shown"], "Edit this panel" in names()), ("panel", True))
+    act("Panel menu"); time.sleep(1.2); act("Quit PointSlate"); time.sleep(1.2); ok("and Quit ends it", sh("pgrep -x pointslate"), "")
 
+parts = {"first": first, "sizes": sizes, "support": support, "window": window}
+__all__ = exports(parts)
 if __name__ == "__main__":
-    try: run({"first": first, "sizes": sizes, "support": support, "window": window}, sys.argv[1:])
+    try: run(parts, sys.argv[1:])
     finally: one_screen()

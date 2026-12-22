@@ -9,24 +9,8 @@ from drive import *
 
 CORNERS, SIZES = ["top-left", "top-right", "bottom-left", "bottom-right"], {"compact": (336, 268), "standard": (426, 312), "large": (532, 380)}
 # Plasma's floating taskbar is 54 high, but only keeps 46 for itself.
-MARGIN, TASKBAR, SLATE = 16, 46, (0x18, 0x26, 0x3b)
+MARGIN, TASKBAR = 16, 46
 ONE, TWO = "Virtual-1", "Virtual-2"
-ACT = """import gi, sys; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
-def walk(o):
-    yield o
-    for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))
-desk = Atspi.get_desktop(0)
-for n in range(desk.get_child_count()):
-    if desk.get_child_at_index(n).get_name() == 'pointslate':
-        for o in walk(desk.get_child_at_index(n)):
-            if o.get_name() == NAME and o.get_action_iface() and o.get_action_iface().get_n_actions(): print(o.get_action_iface().do_action(0)); sys.exit()
-print('missing')"""
-
-def act(name):
-    """Presses a button by its name, as a screen reader does."""
-    done = sh(f"echo {base64.b64encode(f'NAME = {name!r}{chr(10)}{ACT}'.encode()).decode()} | base64 -d | timeout 20 python3 -").splitlines()[-1]; time.sleep(.5)
-    if done != "True": ok(f"{name} can be pressed", done, "True")
-def names(): return [name for _, _, name in tree()]
 def saved(): return json.loads(sh(f"cat {STATE}/placement.json"))
 def spot():
     """What the panel says about itself: corner, size, screen, and that screen's width and height."""
@@ -36,16 +20,10 @@ def full():
     """All screens, in one picture the right way up."""
     sh("rm -f /tmp/p11.png; spectacle -b -n -f -o /tmp/p11.png; for n in $(seq 30); do [ -s /tmp/p11.png ] && break; sleep .2; done; sleep .5")
     subprocess.run(["scp", "-q", *SSH[1:-1], f"{HOST}:/tmp/p11.png", f"{OUT}/p11-full.png"], check=True); return f"{OUT}/p11-full.png"
-def seen(png, left=0, right=None):
-    """The box around everything in the panel's color, in the part of a picture between two columns."""
-    im = Image.open(png).convert("RGB").crop((left, 0, right or Image.open(png).width, Image.open(png).height)); px = im.load()
-    at = [(x, y) for y in range(0, im.height, 2) for x in range(0, im.width, 2) if px[x, y] == SLATE]
-    return at and (min(x for x, _ in at) + left, min(y for _, y in at), max(x for x, _ in at) + left + 2, max(y for _, y in at) + 2)
 def expected(corner, size, screen, scale=1, bar=TASKBAR):
     (w, h), (sw, sh_) = SIZES[size], screen
     x = MARGIN if "left" in corner else sw - MARGIN - w; y = MARGIN if "top" in corner else sh_ - bar - MARGIN - h
     return tuple(round(v * scale) for v in (x, y, x + w, y + h))
-def near(a, b, by=4): return bool(a) and all(abs(p - q) <= by for p, q in zip(a, b))
 def there(name, corner, size, screen, scale=1, png=None):
     move(W // 2, 20); time.sleep(.3); got, want = seen(png or shot(f"{OUT}/p11.png")), expected(corner, size, screen, scale); ok(name, near(got, want) or (got, want), True)
 def choose(*buttons):
@@ -76,8 +54,8 @@ def corners():
                 if (saved()["corner"], saved()["size"]) != (corner, size): ok(f"{scale:.0%} {corner} {size}: saved as chosen", saved(), (corner, size))
             # With the last size: the grip, the handle and Edit, by mouse.
             l, t, r, b = seen(f"{OUT}/p11.png"); big = fits == "large"; row = t + (12 + (28 if big else 24)) * scale; time.sleep(.2)
-            click(l + 40 * scale, row); time.sleep(.6); move(W // 2, 20); time.sleep(.3); h = seen(shot(f"{OUT}/p11.png")); inside = h[0] >= 0 and h[2] <= W and h[3] <= H - TASKBAR * scale + 2
-            ok(f"{scale:.0%} {corner}: the grip leaves a handle in the same corner", (saved()["shown"], inside, near((h[0] if "left" in corner else h[2], h[1] if "top" in corner else h[3]), (l if "left" in corner else r, t if "top" in corner else b))), ("handle", True, True))
+            click(l + 40 * scale, row); time.sleep(1.2); key("alt", "o"); time.sleep(.7); move(W // 2, 20); time.sleep(.3); h = seen(shot(f"{OUT}/p11.png")); inside = h[0] >= 0 and h[2] <= W and h[3] <= H - TASKBAR * scale + 2
+            ok(f"{scale:.0%} {corner}: the grip's window collapses the panel to a handle in the same corner", (saved()["shown"], inside, near((h[0] if "left" in corner else h[2], h[1] if "top" in corner else h[3]), (l if "left" in corner else r, t if "top" in corner else b))), ("handle", True, True))
             click((h[0] + h[2]) // 2, (h[1] + h[3]) // 2); time.sleep(.6); there(f"{scale:.0%} {corner}: the handle brings it back", corner, fits, screen, scale)
             click(r - 40 * scale, row); time.sleep(1.2); ok(f"{scale:.0%} {corner}: Edit opens its window", "Save panel" in names(), True); key("alt", "c"); time.sleep(.6)
     kscreen(f"output.{ONE}.scale.1"); choose("Reset placement"); there("back at 100%, reset: the normal place", "bottom-right", "standard", (1280, 800))
@@ -117,14 +95,14 @@ def window():
 
 def restart():
     one_screen(); fresh(); choose("Top right", "Compact"); again(); there("a new start: same corner and size", "top-right", "compact", (1280, 800))
-    act("Collapse or restore the panel"); again(); h = seen(shot(f"{OUT}/p11.png")); ok("collapsed, and started again: still the handle, in its corner", (saved()["shown"], h[2] - h[0] < 90, near((h[2], h[1]), (1264, 16))), ("handle", True, True))
+    act("Panel menu"); time.sleep(1.2); key("alt", "o"); time.sleep(.7); again(); h = seen(shot(f"{OUT}/p11.png")); ok("collapsed, and started again: still the handle, in its corner", (saved()["shown"], h[2] - h[0] < 90, near((h[2], h[1]), (1264, 16))), ("handle", True, True))
     sh(RUN); time.sleep(.8); there("a second start shows the panel", "top-right", "compact", (1280, 800)); again(); there("and it stays shown", "top-right", "compact", (1280, 800))
     choose("Large"); sh("pkill -9 -x pointslate"); panel(); there("after a crash: as before it", "top-right", "large", (1280, 800))
     kscreen(f"output.{ONE}.scale.2"); again(); there("started at 200%: steps down", "top-right", "standard", (640, 400), 2); kscreen(f"output.{ONE}.scale.1"); there("back at 100%: large again", "top-right", "large", (1280, 800))
     # With a screen chosen by name, the panel knows from the start where it is.
     sh("pkill -x pointslate; sleep .4"); d = json.dumps({"version": 1, "corner": "bottom-left", "size": "large", "shown": "panel", "screen": ONE}); sh(f"echo '{d}' > {STATE}/placement.json"); kscreen(f"output.{ONE}.scale.2"); panel()
     there("started at 200% on a screen chosen by name: steps down too", "bottom-left", "standard", (640, 400), 2); kscreen(f"output.{ONE}.scale.1"); there("and is large again at 100%", "bottom-left", "large", (1280, 800))
-    sh(RUN); time.sleep(1.2); act("Collapse or restore the panel"); ok("collapsed while the window is open", saved()["shown"], "handle"); act("Reset placement"); key("alt", "c"); time.sleep(.6)
+    sh(RUN); time.sleep(1.2); key("alt", "o"); time.sleep(.7); ok("Collapse in the panel's window", (saved()["shown"], "Reset placement" in names()), ("handle", False)); sh(RUN); time.sleep(1); sh(RUN); time.sleep(1.2); act("Reset placement"); key("alt", "c"); time.sleep(.6)
     there("Reset placement: the normal place, and the whole panel again", "bottom-right", "standard", (1280, 800)); ok("saved so", saved(), {"version": 1, "corner": "bottom-right", "size": "standard", "shown": "panel", "screen": ""})
     again(); there("and after a new start too", "bottom-right", "standard", (1280, 800))
 
@@ -188,6 +166,7 @@ def files():
     there("but it counts for now", "top-right", "standard", (1280, 800)); sh(f"chmod 700 {STATE}"); choose("Bottom left"); ok("and once it can be written, it is saved", saved()["corner"], "bottom-left")
 
 parts = {"corners": corners, "sizes": sizes, "window": window, "restart": restart, "rotate": rotate, "armed": armed, "unplug": unplug_, "files": files, "smaller": smaller}
+__all__ = exports(parts)
 if __name__ == "__main__":
     try: run(parts, sys.argv[1:])
     finally: one_screen()

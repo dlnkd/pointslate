@@ -11,22 +11,19 @@ impl Ui {
             open.window.present();
             return;
         }
-        let placement = gtk::Button::with_mnemonic("_Placement…");
-        // An ordinary window is where the desktop puts it.
-        placement.set_visible(self.floating);
-        // Short, so that the four fit next to each other.
-        let quit = gtk::Button::with_mnemonic("_Quit");
-        quit.set_tooltip_text(Some("Quit PointSlate"));
+        let restore = gtk::Button::with_mnemonic("Restore _previous save");
+        restore.set_tooltip_text(Some("Puts the panel from before the last save into this draft"));
         let cancel = gtk::Button::with_mnemonic("_Cancel");
         let save = gtk::Button::with_mnemonic("_Save panel");
         save.add_css_class("suggested-action");
         save.set_sensitive(false);
-        let saving = save.clone();
+        let (saving, restoring) = (save.clone(), restore.clone());
         // While the saved file can't be read, saving what is shown is the way out, also without a change.
         let unreadable = self.unreadable.get();
         let backup = if unreadable.is_none() { saving::backup(&self.folder).map(|saved| saved.panel().clone()) } else { None };
         let editor = TileEditor::new(&self.profile.borrow(), backup, move |editor| {
             saving.set_sensitive((editor.is_changed() || unreadable.is_some()) && editor.result().is_some());
+            restoring.set_sensitive(editor.can_restore());
         });
         if let Some((why, shown)) = unreadable {
             let shown = match shown {
@@ -39,19 +36,13 @@ impl Ui {
         // On a small screen the window can be smaller than what is in it.
         let scrolled =
             gtk::ScrolledWindow::builder().child(&editor.root).propagate_natural_width(true).propagate_natural_height(true).build();
-        let window = dialog(&self.app, "Edit panel", &[scrolled.upcast_ref()], &[&placement, &quit, &cancel, &save]);
-        // As high as what is in it, where the screen has room for that.
-        window.set_default_size(DIALOG, -1);
-        let ui = Rc::downgrade(self);
-        placement.connect_clicked(move |_| {
-            if let Some(ui) = ui.upgrade() {
-                ui.open_placement();
-            }
-        });
-        let ui = Rc::downgrade(self);
-        quit.connect_clicked(move |_| {
-            if let Some(ui) = ui.upgrade() {
-                ui.quit();
+        let window = dialog(&self.app, "Edit panel", &[scrolled.upcast_ref()], &[&restore, &cancel, &save]);
+        // As large as what is in it, where the screen has room for that.
+        window.set_default_size(-1, -1);
+        let draft = Rc::downgrade(&editor);
+        restore.connect_clicked(move |_| {
+            if let Some(editor) = draft.upgrade() {
+                editor.restore();
             }
         });
         let closing = window.clone();
@@ -92,6 +83,8 @@ impl Ui {
         });
         self.follow_size(&window);
         self.tiles_window.replace(Some(TilesWindow { window: window.clone(), editor }));
+        // The panel makes room now.
+        self.draw();
         window.present();
     }
 

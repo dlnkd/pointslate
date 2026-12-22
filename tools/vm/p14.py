@@ -101,7 +101,8 @@ def keyboard():
 def add():
     """A button for an empty place, by choosing an action."""
     s, box = start(); press(B[2]); key("alt", "r"); time.sleep(.5); press("Empty place, row 1, column 3"); shot(f"{OUT}/p14-6-empty.png")
-    ok("an empty place: only an action can be chosen", (said("Empty"), said("Choose an action to put a button here."), usable("Remove"), [can for role, can, n in tree() if n == "Move" and role == "toggle button"]), (True, True, [False], [False]))
+    ok("an empty place: an action can be chosen, or Add pressed", (said("Empty"), said("Choose an action to put a button here, or press Add for a shortcut of your own."), usable("Add"), [can for role, can, n in tree() if n == "Move" and role == "toggle button"]), (True, True, [True], [False]))
+    key("alt", "d"); time.sleep(.5); ok("Add: a button with a shortcut to set, which no preset has", ("Button 3, Shortcut, Ctrl+B" in places(), said("Custom shortcut"), usable("Remove")), (True, True, [True])); key("alt", "u"); time.sleep(.4); press("Empty place, row 1, column 3")
     preset("Reload"); time.sleep(.3); ok("choosing one puts a button there", (short(places()), said("Sends Ctrl+R to the window with the keyboard.")), (["New tab", "Next tab", "Reload", "Find", "Address", "Play / pause"], True))
     new = "Button 3, Reload, Ctrl+R"; ok("it is numbered by its place, like the others", new in places(), True)
     label("again"); act("Rose"); press("Save panel"); time.sleep(.8)
@@ -120,6 +121,8 @@ def in_use():
     for size in SIZES:
         choose("Top left", size.capitalize()); there(f"{size}: the panel keeps its size with a wide button and an empty place", "top-left", size, (1280, 800)); shot(f"{OUT}/p14-panel-{size}.png")
 
+parts = {"refusals": refusals, "pointer": pointer, "keyboard": keyboard, "add": add, "panel": in_use}
+__all__ = exports(parts)
 if __name__ == "__main__":
-    try: run({"refusals": refusals, "pointer": pointer, "keyboard": keyboard, "add": add, "panel": in_use}, sys.argv[1:])
+    try: run(parts, sys.argv[1:])
     finally: one_screen()

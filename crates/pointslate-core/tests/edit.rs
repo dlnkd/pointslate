@@ -1,6 +1,6 @@
 //! A draft changes one button at a time, and never the panel it was made from.
 
-use pointslate_core::edit::{Draft, PRESETS};
+use pointslate_core::edit::{BLANK, Draft, PRESETS};
 use pointslate_core::profile::{Action, Chord, Color, Icon, Key, Letter, Media, Profile, Reason, Text};
 
 const REOPEN: usize = 2;
@@ -17,6 +17,12 @@ fn every_preset_can_be_a_button_and_no_two_do_the_same() {
         let preset = PRESETS[draft.preset(n).expect("each of its actions is a preset")];
         assert_eq!((preset.name, preset.icon), (button.label.as_str(), button.icon));
     }
+}
+
+#[test]
+fn a_button_without_a_preset_has_a_shortcut_that_no_preset_has() {
+    assert!(Text::<18>::new(BLANK.name.to_owned()).is_some());
+    assert!(PRESETS.iter().all(|preset| preset.action != BLANK.action && preset.name != BLANK.name));
 }
 
 #[test]

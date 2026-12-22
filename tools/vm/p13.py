@@ -53,9 +53,10 @@ def isolation():
     """T11: no live output while editing, from the panel in use or from the draft."""
     s = begin(); click(*s["reopen"]); time.sleep(.4); ok("before: Reopen tab sends Ctrl+Shift+T", keys(), CTRL_SHIFT_T)
     edit(s); all_ = names(); shot(f"{OUT}/p13-1-editor.png")
-    ok("Edit opens a draft of the panel, and pauses the panel", ("Draft" in all_, [f"Button {n + 1}, {l}" in all_ for n, l in enumerate(LABELS)], "Paused while the editor is open" in all_, usable("Save panel")), (True, [True] * 6, True, [False]))
-    for tile in NAMES: click(*s[tile]); time.sleep(.1)
-    click(*s["status"]); time.sleep(.2); click(*s["reopen"]); time.sleep(.4); ok("taps on the panel in use, and Arm, do nothing while the editor is open", (keys(), "Paused while the editor is open" in names()), ([], True))
+    ok("Edit opens a draft of the panel", ("Draft" in all_, [f"Button {n + 1}, {l}" in all_ for n, l in enumerate(LABELS)], usable("Save panel")), (True, [True] * 6, [False]))
+    h = seen(f"{OUT}/p13-1-editor.png", 1050); ok("the panel in use makes room: only its grip is left, and no tile to tap", (h[2] - h[0] < 90, h[3] - h[1] < 90, "Show the editor" in all_, "Reopen tab, Ctrl+Shift+T" in all_), (True, True, True, False))
+    key("alt", "tab"); time.sleep(.8); click((h[0] + h[2]) // 2, (h[1] + h[3]) // 2); time.sleep(.8); key("alt", "l"); text("x"); key("backspace"); time.sleep(.3)
+    ok("its grip brings the editor back in front, with the keyboard, and sends nothing", (keys(), "Save panel" in names()), ([], True))
     for n in range(1, 7): select(n); time.sleep(.1)
     ok("pressing every button of the draft sends nothing", keys(), [])
     select(3)
@@ -64,15 +65,14 @@ def isolation():
     # The last of these was a media action. "Custom shortcut" makes it the shortcut in the controls again: Ctrl+S, from Save.
     preset("Custom shortcut"); key("alt", "h"); time.sleep(.3); letter(11); label("typed here"); shot(f"{OUT}/p13-2-changed.png")
     ok("nor does any control of the editor, or typing in it", (keys(), "Sends Ctrl+Shift+L to the window with the keyboard." in names(), "Button 3, typed here, Ctrl+Shift+L" in names()), ([], True, True))
-    ok("the panel in use is still the old one", ("Reopen tab, Ctrl+Shift+T" in names(), "typed here, Ctrl+Shift+L" in names(), color_of(s, "reopen")), (True, False, PAUSED_LILAC))
-    click(*s["reopen"]); time.sleep(.4); ok("and a tap on it still sends nothing", keys(), [])
-    key("alt", "c"); time.sleep(.8); act("Discard"); time.sleep(.8); ok("after Cancel and Discard the panel is paused, not armed", ("Paused. Arm the panel" in names(), "Save panel" in names()), (True, False))
+    key("alt", "c"); time.sleep(.8); act("Discard"); time.sleep(.8); move(500, 300); time.sleep(.3)
+    ok("after Cancel and Discard the panel is back as it was, and paused, not armed", ("Paused. Arm the panel" in names(), "Save panel" in names(), "Reopen tab, Ctrl+Shift+T" in names(), where()["box"], color_of(s, "reopen")), (True, False, True, s["box"], PAUSED_LILAC))
     click(400, 200); click(*s["reopen"]); time.sleep(.4); ok("so a tap sends nothing", keys(), []); click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(.4); ok("until it is armed: the old Ctrl+Shift+T", keys(), CTRL_SHIFT_T)
 
 def cancel():
     """T11: Cancel preserves the original."""
     s = begin(); edit(s); change_reopen(); all_ = names(); shot(f"{OUT}/p13-3-draft.png")
-    ok("the draft shows the change, and what the button really sends", ("Button 3, again, Ctrl+D" in all_, "Reopen tab, Ctrl+Shift+T" in all_, "Sends Ctrl+D to the window with the keyboard." in all_, usable("Save panel")), (True, True, True, [True]))
+    ok("the draft shows the change, and what the button really sends", ("Button 3, again, Ctrl+D" in all_, "Sends Ctrl+D to the window with the keyboard." in all_, usable("Save panel")), (True, True, [True]))
     key("alt", "c"); time.sleep(.8); shot(f"{OUT}/p13-4-question.png"); ok("Cancel asks first", ("Discard your changes?" in names(), "The panel stays as it was." in names()), (True, True))
     key("alt", "f4"); time.sleep(.8); ok("closing the question is not an answer: the draft and its window stay", ("Button 3, again, Ctrl+D" in names(), "Discard your changes?" in names()), (True, False))
     key("alt", "c"); time.sleep(.8); act("Keep editing"); time.sleep(.6); ok("Keep editing: the draft is still there", ("Button 3, again, Ctrl+D" in names(), "Discard your changes?" in names()), (True, False))
@@ -125,6 +125,8 @@ def preview():
     edit(s); act("Button 5, Reload, Ctrl+R"); preset("Address"); act("Save panel"); time.sleep(.8); click(*s["tile"]); time.sleep(.4)
     ok("changed back to the example, it says what Firefox does again", "Ctrl+L goes to the address bar in Firefox. Nothing was sent. To use it, press Enable." in names(), True)
 
+parts = {"isolation": isolation, "cancel": cancel, "save": save, "controls": controls, "preview": preview}
+__all__ = exports(parts)
 if __name__ == "__main__":
-    try: run({"isolation": isolation, "cancel": cancel, "save": save, "controls": controls, "preview": preview}, sys.argv[1:])
+    try: run(parts, sys.argv[1:])
     finally: one_screen()

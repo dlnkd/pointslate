@@ -64,7 +64,7 @@ def revoke():
     sh("systemctl --user restart plasma-xdg-desktop-portal-kde"); time.sleep(2.5); ok("the portal's backend restarts: access is lost", (len(log("keyboard: Lost")), log("keyboard")[-1]), (2, "keyboard: Lost"))
     click(400, 200); click(*s["tile"]); time.sleep(.3); ok("a tap only explains", keys(), [])
 def quit():
-    s = allowed(); click(*s["edit"]); time.sleep(1.2); key("alt", "q"); time.sleep(1.2)
+    s = allowed(); quit_app(s)
     ok("Quit in the editor ends PointSlate and its access", (sh("pgrep -x pointslate"), portal("session")), ("", 0))
     panel(); s = where(); click(400, 200); click(*s["tile"]); time.sleep(.3); ok("a new start is back to preview", (log("access"), "Nothing was sent" in log("^tap")[-1], keys()), ([], True, []))
     request("allow"); sh("pkill -9 -x pointslate"); time.sleep(1); ok("a crash ends the access too", portal("session"), 0)

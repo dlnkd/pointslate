@@ -109,7 +109,7 @@ def t03():
     ok("cancel setup with Not now: nothing is asked", (tries(), portal("request")), (1, 0))
     click(400, 200); time.sleep(.2); keys(); click(*s["tile"]); time.sleep(.3); ok("no key events without access", keys(), [])
     request("allow"); ok("approve once", (log("access")[-1], tries(), portal("session")), ("access granted", 2, 1))
-    click(*s["edit"]); time.sleep(1.2); key("alt", "q"); time.sleep(1.5); ok("quit ends the access", (sh("pgrep -x pointslate"), portal("session")), ("", 0))
+    quit_app(s); ok("quit ends the access", (sh("pgrep -x pointslate"), portal("session")), ("", 0))
     panel(); s = where(); click(400, 200); time.sleep(.2); keys(); click(*s["tile"]); click(*s["status"]); time.sleep(1); key("ret"); time.sleep(.5)
     ok("a fresh start: no restored access, nothing asked, no key events", (tries(), portal("session"), portal("request"), keys()), (0, 0, 0, []))
 

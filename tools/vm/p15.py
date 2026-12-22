@@ -36,10 +36,10 @@ def restart_():
     restart(); ok("a new start has it", ("Reload, Ctrl+R" in names(), "Reopen tab, Ctrl+Shift+T" in names(), log("^panels")), (True, False, ["panels: revision 1"]))
     change(s, 4, "Bookmark"); save(); ok("a second save keeps the first one as the copy from before", (ls(), file()["revision"], labels()[3], labels("panels.backup.json")[3]), (["panels.backup.json", "panels.json"], 2, "Bookmark", "Find"))
     sh("pkill -9 -x pointslate"); panel(); ok("after a crash too", ("Bookmark, Ctrl+D" in names(), "Reload, Ctrl+R" in names()), (True, True))
-    edit(s); ok("in a new draft, Undo is on: it goes back before the last save", (usable("Undo"), usable("Save panel")), ([True], [False])); key("alt", "u"); time.sleep(.4); shot(f"{OUT}/p15-1-restored.png")
-    ok("Undo: the draft is the panel from before, and the window says so", (short(places())[3], said(RESTORED), usable("Save panel")), ("Find", True, [True]))
-    key("alt", "u"); time.sleep(.4); ok("Undo again: the panel in use, and nothing to save", (short(places())[3], usable("Save panel")), ("Bookmark", [False]))
-    key("alt", "u"); time.sleep(.4); save(); ok("saved: the two have changed places", (file()["revision"], labels()[3], labels("panels.backup.json")[3]), (3, "Find", "Bookmark"))
+    edit(s); ok("a new draft offers the save before the last one", (usable("Restore previous save"), usable("Undo"), usable("Save panel")), ([True], [False], [False])); key("alt", "p"); time.sleep(.4); shot(f"{OUT}/p15-1-restored.png")
+    ok("Restore previous save: the draft is the panel from before, and the window says so", (short(places())[3], said(RESTORED), usable("Save panel"), usable("Restore previous save")), ("Find", True, [True], [False]))
+    key("alt", "u"); time.sleep(.4); ok("Undo: the panel in use again, and nothing to save", (short(places())[3], usable("Save panel"), usable("Restore previous save")), ("Bookmark", [False], [True]))
+    key("alt", "p"); time.sleep(.4); save(); ok("saved: the two have changed places", (file()["revision"], labels()[3], labels("panels.backup.json")[3]), (3, "Find", "Bookmark"))
     restart(); ok("and a new start has the one from before", ("Find, Ctrl+F" in names(), "Bookmark, Ctrl+D" in names(), "Reload, Ctrl+R" in names()), (True, False, True))
 
 def disk():
@@ -113,13 +113,15 @@ def unreadable():
 
 def quitting():
     """Quit asks before a changed draft is lost."""
-    s = begin(access=False); change(s, 3, "Reload"); key("alt", "q"); time.sleep(.8); shot(f"{OUT}/p15-8-quit.png")
+    s = begin(access=False); change(s, 3, "Reload"); sh(RUN); time.sleep(1.2); key("alt", "q"); time.sleep(.8); shot(f"{OUT}/p15-8-quit.png")
     ok("Quit with a changed draft asks", ("Quit without saving?" in names(), sh("pgrep -x -c pointslate")), (True, "1")); press("Keep editing")
     ok("Keep editing: still there, with the draft", (short(places())[2], sh("pgrep -x -c pointslate")), ("Reload", "1"))
-    key("alt", "p"); time.sleep(1); press("Quit PointSlate"); time.sleep(.6); ok("Quit in the other window asks too", "Quit without saving?" in names(), True); press("Quit without saving"); time.sleep(1)
+    press("Quit PointSlate"); time.sleep(.6); ok("Quit again asks again", "Quit without saving?" in names(), True); press("Quit without saving"); time.sleep(1)
     ok("Quit: PointSlate ends, and nothing was saved", (sh("pgrep -x pointslate"), ls()), ("", []))
-    panel(); edit(s); key("alt", "q"); time.sleep(1); ok("with nothing changed, Quit doesn't ask", sh("pgrep -x pointslate"), "")
+    panel(); edit(s); sh(RUN); time.sleep(1.2); key("alt", "q"); time.sleep(1); ok("with nothing changed, Quit doesn't ask", sh("pgrep -x pointslate"), "")
 
+parts = {"restart": restart_, "disk": disk, "conflict": conflict, "unreadable": unreadable, "quitting": quitting}
+__all__ = exports(parts)
 if __name__ == "__main__":
-    try: run({"restart": restart_, "disk": disk, "conflict": conflict, "unreadable": unreadable, "quitting": quitting}, sys.argv[1:])
+    try: run(parts, sys.argv[1:])
     finally: one_screen()
