@@ -83,7 +83,7 @@ def denied():
 def portal_():
     """The desktop's permission service is missing, in three ways."""
     unit = "$XDG_RUNTIME_DIR/systemd/user/xdg-desktop-portal.service.d"; restart = "systemctl --user daemon-reload; systemctl --user restart xdg-desktop-portal"
-    offers = "Your desktop doesn't offer keyboard access to apps. On KDE Plasma 6, that comes with the package xdg-desktop-portal-kde. Make sure that it is installed, log out and in again, and then try again.  You can still edit and preview this panel."
+    offers = "Your desktop doesn't offer keyboard access to apps. On KDE Plasma 6, that comes with the package xdg-desktop-portal-kde. Make sure that it is installed and up to date, log out and in again, and then try again.  You can still edit and preview this panel."
     cases = {"Plasma's part isn't installed": (f"mkdir -p {unit} ps/none; printf '[Service]\\nEnvironment=XDG_DESKTOP_PORTAL_DIR=%s\\n' $HOME/ps/none > {unit}/none.conf; {restart}", f"rm -r {unit} ps/none; {restart}"),
              "Plasma's part doesn't start": ("systemctl --user mask --runtime --now plasma-xdg-desktop-portal-kde; systemctl --user restart xdg-desktop-portal", f"systemctl --user unmask --runtime plasma-xdg-desktop-portal-kde; systemctl --user start plasma-xdg-desktop-portal-kde; {restart}"),
              "there is no service at all": ("systemctl --user mask --runtime --now xdg-desktop-portal", "systemctl --user unmask --runtime xdg-desktop-portal; systemctl --user start xdg-desktop-portal")}

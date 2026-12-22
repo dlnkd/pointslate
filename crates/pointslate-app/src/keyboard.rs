@@ -54,7 +54,7 @@ impl fmt::Display for Refusal {
             Self::Denied => f.write_str("Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks."),
             Self::Unsupported => f.write_str(
                 "Your desktop doesn't offer keyboard access to apps. On KDE Plasma 6, that comes with the package \
-                 xdg-desktop-portal-kde. Make sure that it is installed, log out and in again, and then try again.",
+                 xdg-desktop-portal-kde. Make sure that it is installed and up to date, log out and in again, and then try again.",
             ),
             Self::Failed(why) => {
                 write!(f, "Keyboard access didn't work. Try again. If that doesn't help, log out and in first.\n\nThe problem was: {why}")

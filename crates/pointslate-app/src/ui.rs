@@ -48,6 +48,7 @@ const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your deskt
 const NO_FLOATING: &str = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its \
                            buttons would do, but not do it.\n\nIt needs KDE Plasma 6 in a Wayland session.";
 const STILL: &str = "You can still edit and preview this panel.";
+const STILL_PREVIEW: &str = "You can still preview this panel.";
 
 pub fn load_style() {
     let css = gtk::CssProvider::new();
@@ -162,7 +163,8 @@ pub fn show(app: &gtk::Application) {
 fn in_firefox(chord: Chord) -> Option<&'static str> {
     Some(match chord.to_string().as_str() {
         "Ctrl+T" => "opens a new tab",
-        "Ctrl+Tab" => "goes to the next tab",
+        // Which one depends on a setting of Firefox: the next one, or the one used before.
+        "Ctrl+Tab" => "switches to another tab",
         "Ctrl+Shift+T" => "reopens the last closed tab",
         "Ctrl+F" => "finds text on the page",
         "Ctrl+L" => "goes to the address bar",
@@ -170,7 +172,7 @@ fn in_firefox(chord: Chord) -> Option<&'static str> {
     })
 }
 
-/// A button for the panel. The panel never has the keyboard focus, so nothing on it can be focused either.
+/// A button for the panel. A floating panel never has the keyboard focus, so nothing on it can be focused either.
 fn panel_button(content: &impl IsA<gtk::Widget>, name: &str) -> gtk::Button {
     let button = gtk::Button::builder().child(content).focusable(false).build();
     button.update_property(&[gtk::accessible::Property::Label(name)]);
@@ -425,17 +427,23 @@ impl Ui {
                 ui.follow_lock(app.is_screensaver_active());
             }
         });
-        if !floating {
-            ui.unsupported.replace(Some(NO_FLOATING.to_owned()));
-            ui.send(Event::Support(false));
-        }
         let (size, shown) = (ui.spot.borrow().size, ui.placement.borrow().shown);
         ui.resize(size);
         if shown == Shown::Handle {
             ui.send(Event::Collapse);
         }
         ui.place();
-        // After the saved placement is in use: what this does must not look like a change to it.
+        // The rest comes after the saved placement is in use: what it does must not look like a change to it.
+        if !floating {
+            ui.unsupported.replace(Some(NO_FLOATING.to_owned()));
+            ui.send(Event::Support(false));
+            // This window is all there is to see, so closing it ends PointSlate, also while another one is open.
+            let app = app.clone();
+            ui.window.connect_close_request(move |_| {
+                app.quit();
+                glib::Propagation::Proceed
+            });
+        }
         if app.is_screensaver_active() {
             ui.follow_lock(true);
         }
@@ -754,10 +762,13 @@ impl Ui {
                 self.no_access.set(REFUSED);
                 self.send(Event::Refused(session));
                 if refusal == Refusal::Unsupported {
+                    // The desktop lost it between the check and the question. The window says so by itself then.
                     self.unsupported.replace(Some(refusal.to_string()));
                     self.send(Event::Support(false));
+                    self.open_setup(None);
+                } else {
+                    self.open_setup(Some(format!("{refusal}\n\n{STILL}")));
                 }
-                self.open_setup(Some(format!("{refusal}\n\n{STILL}")));
                 return;
             }
         };
@@ -865,11 +876,21 @@ impl Ui {
         supported
     }
 
-    /// Asks for keyboard access, if this desktop can give it now. Otherwise the setup window says why not.
+    /// The user pressed the setup window's button. Asks for keyboard access, if this desktop can give it now and the
+    /// window said so. If it can't, the window says why. If it can only now, the window explains first, and asks on
+    /// the next press.
     fn enable(self: &Rc<Self>) {
         let ui = self.clone();
+        let window = self.setup.borrow().as_ref().map(|setup| setup.window.clone());
+        let explained = self.panel.borrow().is_supported();
         glib::spawn_future_local(async move {
-            if ui.clone().check_support().await {
+            let supported = ui.clone().check_support().await;
+            // The check can take a while. If the user closed the window meanwhile, they no longer want to be asked.
+            let waiting = ui.setup.borrow().as_ref().map(|setup| setup.window.clone()) == window;
+            if supported && explained && waiting {
+                if let Some(setup) = &*ui.setup.borrow() {
+                    setup.problem.take();
+                }
                 ui.send(Event::Enable);
                 ui.refresh_setup();
             }
@@ -926,7 +947,7 @@ impl Ui {
         let Some(setup) = setup.as_ref() else { return };
         let asking = self.panel.borrow().is_asking();
         let (text, again) = match (&*self.unsupported.borrow(), &*setup.problem.borrow()) {
-            (Some(reason), _) => (format!("{reason}\n\n{STILL}"), true),
+            (Some(reason), _) => (format!("{reason}\n\n{}", if self.floating { STILL } else { STILL_PREVIEW }), true),
             (None, Some(problem)) => (problem.clone(), true),
             (None, None) => (RATIONALE.to_owned(), false),
         };
@@ -1015,7 +1036,11 @@ impl Ui {
             return;
         }
         let note = gtk::Label::builder()
-            .label("The panel is paused while this window is open. Changes count at once. Editing tiles comes later.")
+            .label(if self.floating {
+                "The panel is paused while this window is open. Changes count at once. Editing tiles comes later."
+            } else {
+                "The panel is paused while this window is open. Editing tiles comes later."
+            })
             .wrap(true)
             .max_width_chars(48)
             .xalign(0.0)
