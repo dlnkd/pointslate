@@ -8,6 +8,7 @@ use ashpd::WindowIdentifier;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use pointslate_core::media::Players;
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
 use pointslate_core::placement::{MARGIN, Placement, Shown, Size, TASKBAR};
 use pointslate_core::profile::{Action, Button, COLUMNS, Chord, Profile, ROWS};
@@ -25,6 +26,7 @@ use crate::tile::{TileView, Trouble};
 
 mod access;
 mod edit;
+mod media;
 mod place;
 
 /// How long the desktop may take to confirm a shortcut. It normally takes a few milliseconds.
@@ -38,9 +40,6 @@ const DIALOG_MARGIN: i32 = 24;
 const HANDLE: (i32, i32) = (80, 72);
 /// About the height of the smaller of these windows, for as long as their real size isn't known.
 const EDITOR_HEIGHT: i32 = 380;
-
-/// The answer to a tap on a media button. They come with P17.
-const NO_MEDIA: &str = "PointSlate can't control media players yet. Nothing was sent.";
 
 /// What the panel says while there is no keyboard access, depending on why.
 const NOT_ASKED: &str = "Try the buttons. Nothing is sent to other apps.";
@@ -128,6 +127,15 @@ struct Ui {
     why_paused: Cell<Option<&'static str>>,
     /// How long the computer had been asleep when this was last looked at.
     slept: Cell<Duration>,
+    /// The session bus, where media players are. None until it is reached, and if it can't be.
+    bus: RefCell<Option<ashpd::zbus::Connection>>,
+    /// The media players that are running, and the one that the media buttons are for.
+    players: RefCell<Players>,
+    /// The window that asks which player the media buttons are for.
+    chooser: RefCell<Option<media::Chooser>>,
+    /// How often the panel has stopped being ready. A command that waits for a player's answers isn't sent if this
+    /// changed in the meantime.
+    left_ready: Cell<u32>,
 }
 
 /// The window that explains keyboard access before the desktop asks for it.
@@ -169,6 +177,8 @@ struct TilesWindow {
 struct Editor {
     window: gtk::ApplicationWindow,
     controls: Controls,
+    /// Says which player the media buttons are for.
+    media: gtk::Label,
 }
 
 /// The size of the panel, and the screen it is on.
@@ -205,6 +215,7 @@ pub fn show(app: &gtk::Application) {
     let ui = Ui::new(app, wayland && gtk4_layer_shell::is_supported());
     UI.set(Some(ui.clone()));
     ui.window.present();
+    glib::spawn_future_local(ui.clone().watch_players());
     glib::spawn_future_local(async move {
         ui.check_support().await;
     });
@@ -352,7 +363,15 @@ impl Ui {
         let grid = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(true).build();
         let tiles = lay_out(&profile, &grid);
         // Two lines, always, so that the panel keeps its size.
-        let note = gtk::Label::builder().css_classes(["note"]).wrap(true).lines(2).max_width_chars(1).valign(gtk::Align::Center).build();
+        let note = gtk::Label::builder()
+            .css_classes(["note"])
+            .wrap(true)
+            .lines(2)
+            // No sentence of PointSlate's own is longer, but one with a player's name in it can be.
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(1)
+            .valign(gtk::Align::Center)
+            .build();
 
         let slate = gtk::Box::new(gtk::Orientation::Vertical, 0);
         slate.add_css_class("slate");
@@ -403,6 +422,10 @@ impl Ui {
             sending: Cell::default(),
             why_paused: Cell::default(),
             slept: Cell::new(time_asleep()),
+            bus: RefCell::default(),
+            players: RefCell::default(),
+            chooser: RefCell::default(),
+            left_ready: Cell::default(),
         });
 
         let on = |button: &gtk::Button, act: fn(&Rc<Self>)| {
@@ -600,6 +623,9 @@ impl Ui {
         if next.mode() != before {
             self.result.take();
         }
+        if before == Mode::Ready && next.mode() != Mode::Ready {
+            self.left_ready.set(self.left_ready.get().wrapping_add(1));
+        }
         self.panel.replace(next);
         for effect in effects {
             self.perform(effect);
@@ -626,7 +652,7 @@ impl Ui {
                     let how = if self.panel.borrow().is_supported() { " To use it, press Enable." } else { "" };
                     format!("{what} Nothing was sent.{how}")
                 }
-                Action::Media(_) => NO_MEDIA.to_owned(),
+                Action::Media(command) => self.explain_media(command),
             },
             Effect::Busy(_) => "Still sending the last one. This tap was ignored.".to_owned(),
             Effect::Activate(tile, session, job) => match self.button(tile).action {
@@ -634,10 +660,10 @@ impl Ui {
                     Some(result) => result,
                     None => return,
                 },
-                Action::Media(_) => {
-                    self.send(Event::Done(job));
-                    NO_MEDIA.to_owned()
-                }
+                Action::Media(command) => match self.play(command, job) {
+                    Some(result) => result,
+                    None => return,
+                },
             },
         };
         self.finish(result);
@@ -715,8 +741,9 @@ impl Ui {
         let spot = self.spot.borrow();
         let placement = self.editor.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window.clone()));
         let tiles_window = self.tiles_window.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window.clone()));
-        // As wide as the wider one and as high as the higher one, if both are open.
-        let sizes = [placement, tiles_window].into_iter().flatten().map(|window| (window.width(), window.height()));
+        let chooser = self.chooser.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
+        // As wide as the widest one and as high as the highest one, if several are open.
+        let sizes = [placement, tiles_window, chooser].into_iter().flatten().map(|window| (window.width(), window.height()));
         let editor = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
         // Until a window has its size. For the editor this is too little, for the moment that takes.
         let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
@@ -763,12 +790,14 @@ impl Ui {
         let off = !matches!(mode, Mode::Ready | Mode::Preview);
         let keyboard = self.keyboard.borrow().as_ref().map(|(_, keyboard)| keyboard.clone());
         let (tiles, profile) = (self.tiles.borrow(), self.profile.borrow());
+        let player = self.media_hint();
         for (index, (tile, button)) in tiles.iter().zip(profile.buttons()).enumerate() {
             let trouble = match button.action {
                 Action::Chord(chord) => keyboard.as_ref().and_then(|keyboard| keyboard.layout_problem(chord)).map(Trouble::Blocked),
-                Action::Media(_) => Some(Trouble::Unavailable),
+                Action::Media(_) => player.clone().err(),
             };
-            tile.draw(button, off, panel.pressed() == Some(Tile(index as u8)), trouble.as_ref(), spot.size);
+            let pressed = panel.pressed() == Some(Tile(index as u8));
+            tile.draw(button, off, pressed, trouble.as_ref(), player.as_deref().ok(), spot.size);
         }
     }
 }

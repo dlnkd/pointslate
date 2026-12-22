@@ -25,7 +25,7 @@ def first():
     """From a system without PointSlate to the first shortcut, the way a user does it. Needs ~/PointSlate-test.flatpak in the VM."""
     global seen
     layouts("us"); sh("pkill -x pointslate; pkill -x receiver; flatpak uninstall --user -y --delete-data com.dlnkd.PointSlate"); ok("not installed", sh("flatpak info com.dlnkd.PointSlate > /dev/null 2>&1; echo $?"), "1")
-    began = time.time(); sh("flatpak install --user -y ~/PointSlate-test.flatpak"); ok("one command installs it", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate").split(), ["[Context]", "sockets=wayland;"]); print(f"      {time.time() - began:.0f} s")
+    began = time.time(); sh("flatpak install --user -y ~/PointSlate-test.flatpak"); ok("one command installs it", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate").split(), ["[Context]", "sockets=wayland;", "[Session", "Bus", "Policy]", "org.mpris.MediaPlayer2.*=talk"]); print(f"      {time.time() - began:.0f} s")
     start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); seen = 0
     key("meta_l"); time.sleep(2); text("pointslate"); time.sleep(2.5); shot(f"{OUT}/first-1-menu.png"); key("ret"); time.sleep(3)
     if sh("pgrep -x pointslate"): print("      started from the app menu")

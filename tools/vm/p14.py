@@ -7,7 +7,7 @@ import sys
 
 from p13 import *
 
-B = ["Button 1, New tab, Ctrl+T", "Button 2, Next tab, Ctrl+Tab", "Button 3, Reopen tab, Ctrl+Shift+T", "Button 4, Find, Ctrl+F", "Button 5, Address, Ctrl+L", "Button 6, Play / pause, Not available yet"]
+B = ["Button 1, New tab, Ctrl+T", "Button 2, Next tab, Ctrl+Tab", "Button 3, Reopen tab, Ctrl+Shift+T", "Button 4, Find, Ctrl+F", "Button 5, Address, Ctrl+L", "Button 6, Play / pause, Media"]
 EDGE = "This button is at the right edge, and a wide one needs the place to its right. Move it first."
 HOW = "Press the place it should go to. Or use the arrow keys and Enter. Escape leaves it where it is."
 def taken(name): return f"“{name}” is in the place to the right. Move or remove it first."

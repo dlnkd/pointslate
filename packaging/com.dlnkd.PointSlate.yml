@@ -7,10 +7,12 @@ sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: pointslate
-# Only a window on the screen. Keyboard access goes through the desktop's portal, which asks the user, and needs no
-# permission here. There is no access to devices, files, the network or other programs.
+# A window on the screen, and media players. Keyboard access goes through the desktop's portal, which asks the user,
+# and needs no permission here. There is no access to devices, files or the network. Of other programs, PointSlate can
+# only talk to media players, for its media buttons: not to the rest of the session bus.
 finish-args:
   - --socket=wayland
+  - --talk-name=org.mpris.MediaPlayer2.*
 cleanup:
   - /include
   - /lib/pkgconfig

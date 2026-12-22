@@ -53,6 +53,9 @@ pub enum Event {
     LayoutChanged(Session),
     /// Access ended: revoked, disconnected or failed.
     Lost(Session),
+    /// The media buttons are for another player now, or for none. What a tile would do may have changed since the tap
+    /// began.
+    PlayerChanged,
     /// The desktop confirmed that it has everything that belongs to this action.
     Done(Job),
     Arm,
@@ -196,7 +199,7 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
         Event::Refused(_) if panel.access == Access::Requested => panel.access = Access::None,
         Event::Granted(_) | Event::Refused(_) => {}
         Event::Stalled(_) => panel.armed = false,
-        Event::LayoutChanged(_) => panel.tap.spoil(),
+        Event::LayoutChanged(_) | Event::PlayerChanged => panel.tap.spoil(),
         Event::Lost(_) => {
             panel.access = Access::None;
             panel.armed = false;

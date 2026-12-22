@@ -368,7 +368,12 @@ impl<const MAX: usize> Text<MAX> {
 
 /// No control characters, and none that change the direction of the text around them.
 fn is_clean(text: &str) -> bool {
-    !text.chars().any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+    !text.chars().any(is_unsafe)
+}
+
+/// A control character, or one that changes the direction of the text around it.
+pub(crate) fn is_unsafe(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Why a file isn't a panel, and where the problem is. It never quotes the file.

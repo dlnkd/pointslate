@@ -11,7 +11,7 @@ use pointslate_core::placement::Size;
 use pointslate_core::profile::{Action, COLUMNS, Chord, Color, Icon, Key, Letter, Profile, ROWS, Reason, Slot, Span};
 
 use crate::icon::{self, Picture};
-use crate::tile::{self, TileView, Trouble};
+use crate::tile::{self, TileView};
 
 const COLORS: [(Color, &str); 6] = [
     (Color::Mint, "Mint"),
@@ -679,7 +679,7 @@ impl TileEditor {
                         // Not what another button had: "Custom shortcut" starts from here.
                         self.shift.set_active(false);
                         self.key.set_selected(BLANK_KEY);
-                        self.does.set_label("Controls a media player. PointSlate can't do that yet, so this button does nothing.");
+                        self.does.set_label("Asks a media player. On the panel, the button names the player that it is for.");
                     }
                 }
                 for (choice, (color, _)) in self.colors.iter().zip(COLORS) {
@@ -733,11 +733,11 @@ impl TileEditor {
                     // The button around it speaks for it.
                     let tile = TileView::with_role(button, gtk::AccessibleRole::Presentation);
                     tile.resize(Size::Compact);
-                    let trouble = matches!(button.action, Action::Media(_)).then_some(Trouble::Unavailable);
-                    tile.draw(button, false, false, trouble.as_ref(), Size::Compact);
+                    // A draft asks no player, so it names none.
+                    tile.draw(button, false, false, None, None, Size::Compact);
                     let pick = gtk::ToggleButton::builder().child(&tile.root).css_classes(["pick"]).build();
                     pick.set_active(self.selected.get() == Some(Selected::Button(index)));
-                    let spoken = format!("Button {}, {}", place.number() + 1, tile::spoken(button, trouble.as_ref()));
+                    let spoken = format!("Button {}, {}", place.number() + 1, tile::spoken(button, None, None));
                     pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
                     // It can be dragged to another place.
                     let source = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();

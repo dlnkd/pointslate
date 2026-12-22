@@ -15,8 +15,10 @@ use crate::icon::{self, Picture};
 pub enum Trouble {
     /// Not on the keyboard layout in use. That can change at any time.
     Blocked(Problem),
-    /// Not in this version of PointSlate.
-    Unavailable,
+    /// A media button with no player to ask: none is open, or the one it was for has closed.
+    NoPlayer,
+    /// A media button, while the user has to say which player it is for.
+    ChoosePlayer,
 }
 
 impl Trouble {
@@ -25,7 +27,8 @@ impl Trouble {
         match self {
             Self::Blocked(Problem::UnknownLayout | Problem::UnreportedLayout) => "Which layout?",
             Self::Blocked(_) => "Not on this layout",
-            Self::Unavailable => "Not available yet",
+            Self::NoPlayer => "No player",
+            Self::ChoosePlayer => "Choose player",
         }
     }
 
@@ -34,29 +37,32 @@ impl Trouble {
         match self {
             Self::Blocked(Problem::UnknownLayout | Problem::UnreportedLayout) => "Which layout?",
             Self::Blocked(_) => "Not on layout",
-            Self::Unavailable => "Not yet",
+            Self::NoPlayer => "No player",
+            Self::ChoosePlayer => "Which player?",
         }
     }
 }
 
-/// The line under a tile's name.
-fn hint(action: Action, trouble: Option<&Trouble>) -> String {
+/// The line under a tile's name. A media button names its player, where it is known which that is.
+fn hint(action: Action, trouble: Option<&Trouble>, player: Option<&str>) -> String {
     match (trouble, action) {
         (Some(trouble), _) => trouble.hint().to_owned(),
         (None, Action::Chord(chord)) => chord.to_string(),
-        (None, Action::Media(_)) => "Media".to_owned(),
+        (None, Action::Media(_)) => player.unwrap_or("Media").to_owned(),
     }
 }
 
 /// What a screen reader says for a tile: its name, and what it does or why it can't.
-pub fn spoken(button: &Button, trouble: Option<&Trouble>) -> String {
-    format!("{}, {}", button.label.as_str(), hint(button.action, trouble))
+pub fn spoken(button: &Button, trouble: Option<&Trouble>, player: Option<&str>) -> String {
+    format!("{}, {}", button.label.as_str(), hint(button.action, trouble, player))
 }
 
 pub struct TileView {
     pub root: gtk::Box,
     picture: Picture,
     hint: gtk::Label,
+    /// The hint, with the cue before it while there is trouble.
+    line: gtk::Box,
     cue: Picture,
 }
 
@@ -94,7 +100,7 @@ impl TileView {
         let color = format!("color-{}", button.color.name());
         let root = gtk::Box::builder().accessible_role(role).css_classes(["tile", &color]).build();
         root.append(&content);
-        Self { root, picture, hint, cue }
+        Self { root, picture, hint, line, cue }
     }
 
     /// Changes what style.css can't.
@@ -108,19 +114,31 @@ impl TileView {
         self.cue.resize(cue);
     }
 
-    /// `off` means that the panel's mode lets no tile act.
-    pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>, size: Size) {
-        let blocked = matches!(trouble, Some(Trouble::Blocked(_)));
-        let unavailable = matches!(trouble, Some(Trouble::Unavailable));
-        for (class, wanted) in [("off", off && trouble.is_none()), ("pressed", pressed), ("blocked", blocked), ("unavailable", unavailable)]
-        {
+    /// `off` means that the panel's mode lets no tile act. `player` is the media player that the panel's media buttons
+    /// are for.
+    pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>, player: Option<&str>, size: Size) {
+        let media = matches!(button.action, Action::Media(_));
+        for (class, wanted) in [("off", off && trouble.is_none()), ("pressed", pressed), ("blocked", trouble.is_some()), ("media", media)] {
             if wanted { self.root.add_css_class(class) } else { self.root.remove_css_class(class) }
         }
-        self.cue.set(if unavailable { icon::UNAVAILABLE } else { icon::WARNING });
         self.cue.area.set_visible(trouble.is_some());
-        let hint = hint(button.action, trouble);
-        self.root.update_property(&[gtk::accessible::Property::Label(&spoken(button, trouble))]);
-        self.root.update_state(&[gtk::accessible::State::Disabled(off || trouble.is_some())]);
+        // A player's name can be longer than the tile is wide. It gets the width of the tile and no more, like the name
+        // of the button. Shortcuts and the words for trouble are PointSlate's own, and are shown whole.
+        let named = media && trouble.is_none() && player.is_some();
+        self.line.set_halign(if named { gtk::Align::Fill } else { gtk::Align::Center });
+        self.hint.set_hexpand(named);
+        self.hint.set_max_width_chars(if named { 1 } else { -1 });
+        self.hint.set_ellipsize(if named { pango::EllipsizeMode::End } else { pango::EllipsizeMode::None });
+        if named {
+            self.root.add_css_class("named")
+        } else {
+            self.root.remove_css_class("named")
+        }
+        let hint = hint(button.action, trouble, player);
+        self.root.update_property(&[gtk::accessible::Property::Label(&spoken(button, trouble, player))]);
+        // A tap on a tile that needs a player to be chosen opens that choice.
+        let stuck = trouble.is_some_and(|trouble| *trouble != Trouble::ChoosePlayer);
+        self.root.update_state(&[gtk::accessible::State::Disabled(off || stuck)]);
         match trouble {
             Some(trouble) if size == Size::Compact => self.hint.set_label(trouble.short_hint()),
             _ => self.hint.set_label(&hint),
@@ -137,7 +155,7 @@ mod tests {
     #[test]
     fn the_browser_panel_shows_what_each_tile_does() {
         let panel = Profile::browser();
-        let shown: Vec<_> = panel.buttons().iter().map(|button| (button.label.as_str(), hint(button.action, None))).collect();
+        let shown: Vec<_> = panel.buttons().iter().map(|button| (button.label.as_str(), hint(button.action, None, None))).collect();
         let want = [
             ("New tab", "Ctrl+T"),
             ("Next tab", "Ctrl+Tab"),
@@ -152,10 +170,20 @@ mod tests {
     #[test]
     fn trouble_takes_the_place_of_the_action() {
         for button in Profile::browser().buttons() {
-            let shown = |trouble| hint(button.action, Some(&trouble));
+            let shown = |trouble| hint(button.action, Some(&trouble), Some("Elisa"));
             assert_eq!(shown(Trouble::Blocked(Problem::NotOnLayout("Russian".to_owned()))), "Not on this layout");
             assert_eq!(shown(Trouble::Blocked(Problem::UnknownLayout)), "Which layout?");
-            assert_eq!(shown(Trouble::Unavailable), "Not available yet");
+            assert_eq!(shown(Trouble::NoPlayer), "No player");
+            assert_eq!(shown(Trouble::ChoosePlayer), "Choose player");
         }
+    }
+
+    #[test]
+    fn a_media_tile_names_its_player() {
+        let panel = Profile::browser();
+        let shown: Vec<_> = panel.buttons().iter().map(|button| hint(button.action, None, Some("Elisa"))).collect();
+        assert_eq!(shown, ["Ctrl+T", "Ctrl+Tab", "Ctrl+Shift+T", "Ctrl+F", "Ctrl+L", "Elisa"]);
+        assert_eq!(spoken(&panel.buttons()[5], None, Some("Elisa")), "Play / pause, Elisa");
+        assert_eq!(spoken(&panel.buttons()[5], Some(&Trouble::NoPlayer), None), "Play / pause, No player");
     }
 }

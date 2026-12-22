@@ -7,12 +7,12 @@ from p11 import *
 
 def chord(*names): return [f"down {n}" for n in names] + [f"up {n}" for n in reversed(names)]
 CTRL_L, CTRL_D, CTRL_SHIFT_T = chord("Control_L", "l"), chord("Control_L", "d"), chord("Control_L", "Shift_L", "T")
-LABELS = ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Reopen tab, Ctrl+Shift+T", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, Not available yet"]
+LABELS = ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Reopen tab, Ctrl+Shift+T", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, Media"]
 PRESETS = ["Custom shortcut", "New tab", "Close tab", "Reopen tab", "Next tab", "Previous tab", "Find", "Address", "Reload", "New window", "Bookmark", "Undo", "Redo", "Cut", "Copy", "Paste", "Select all", "Save", "Play / pause", "Next track", "Previous track"]
 COLORS = {"Mint": "9ceacd", "Sky": "b3d9fe", "Lilac": "cdc3ff", "Amber": "ffd28d", "Rose": "ffbebc", "Slate": "32445c"}
 PAUSED_ROSE, PAUSED_LILAC = "b28584", "8f8ab0"
 ICONS = ["Plus", "Arrow", "Turn back", "Magnifier", "Globe", "Star", "Keyboard", "Undo", "Redo", "Play and pause", "Next track", "Previous track"]
-NO_MEDIA = "PointSlate can't control media players yet. Nothing was sent."
+NO_MEDIA = "No media player is open. Open one, then tap again. Nothing was sent."
 count = 0
 
 def keys():
@@ -86,14 +86,14 @@ def save():
     """T11: Save keeps the change, and the target must be refocused before use."""
     s = begin(); edit(s); change_reopen(); act("Save panel"); time.sleep(.8); all_ = names()
     ok("Save panel closes the editor, and the panel has the change", ("Save panel" in all_, "again, Ctrl+D" in all_, "Reopen tab, Ctrl+Shift+T" in all_, log("^edit"), color_of(s, "reopen")), (False, True, False, ["edit: saved"], PAUSED_ROSE))
-    ok("the other five are as before", [n for n in all_ if n in ("New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, Not available yet")], ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, Not available yet"])
+    ok("the other five are as before", [n for n in all_ if n in ("New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, No player")], ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, No player"])
     click(*s["reopen"]); time.sleep(.4); ok("it comes back paused: a tap sends nothing", (keys(), "Paused. Arm the panel" in names()), ([], True))
     # The desktop gives the keyboard back to the window that had it before the editor. A click there makes sure.
     click(400, 200); click(*s["status"]); time.sleep(.3); ok("arming sends nothing", keys(), [])
     click(*s["reopen"]); time.sleep(.4); shot(f"{OUT}/p13-5-saved.png"); ok("armed: exactly Ctrl+D, and the panel says so", (keys(), "Sent Ctrl+D." in names(), color_of(s, "reopen")), (CTRL_D, True, COLORS["Rose"]))
     click(*s["tile"]); time.sleep(.4); ok("and Address still sends Ctrl+L", keys(), CTRL_L)
     edit(s); ok("the next draft starts from the saved panel", "Button 3, again, Ctrl+D" in names(), True); select(4); preset("Play / pause"); act("Save panel"); time.sleep(.8)
-    ok("a button can be given a media action, which the panel shows as not available", [n for n in names() if n.startswith("Play / pause,")], ["Play / pause, Not available yet"] * 2)
+    ok("a button can be given a media action, which the panel shows as without a player while none is open", [n for n in names() if n.startswith("Play / pause,")], ["Play / pause, No player"] * 2)
     click(400, 200); click(*s["status"]); time.sleep(.3); click(*s["find"]); time.sleep(.4); ok("and a tap on it sends nothing", (keys(), NO_MEDIA in names()), ([], True))
     sh("pkill -x pointslate; sleep .5"); panel(); ok("kept after quitting: a new start has the saved panel", ("Reopen tab, Ctrl+Shift+T" in names(), "again, Ctrl+D" in names()), (False, True))
 
@@ -112,7 +112,7 @@ def controls():
     text("  "); time.sleep(.4); ok("only spaces: said, and Save is off", ("A label needs something to read." in names(), usable("Save panel")), (True, [False]))
     key("ctrl", "a"); text("12345678901234567890"); time.sleep(.4); ok("more than 18 characters can't be typed, and 18 are fine", ("Button 3, 123456789012345678, Ctrl+Shift+T" in names(), usable("Save panel")), (True, [True]))
     act("Save panel"); time.sleep(.8); move(400, 200); time.sleep(.3); got = [color_of(s, tile) for tile in NAMES]; shot(f"{OUT}/p13-7-colors.png")
-    ok("saved: the six colors, in preview", got[:5], list(COLORS.values())[:5]); ok("the sixth button is the media one, which keeps its dark look", ("Play / pause, Not available yet" in names(), got[5]), (True, "18263b"))
+    ok("saved: the six colors, in preview", got[:5], list(COLORS.values())[:5]); ok("the sixth button is the media one, which is dark while no player is open", ("Play / pause, No player" in names(), got[5]), (True, "18263b"))
     ok("and the shortcuts and the long label", ("New tab, Ctrl+Tab" in names(), "Next tab, Ctrl+Shift+K" in names(), "123456789012345678, Ctrl+Shift+T" in names()), (True, True, True))
     for size in SIZES:
         choose("Top left", size.capitalize()); there(f"{size}: the panel keeps its size with the longest label", "top-left", size, (1280, 800)); shot(f"{OUT}/p13-long-{size}.png")

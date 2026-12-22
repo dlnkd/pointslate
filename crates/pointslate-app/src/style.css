@@ -26,12 +26,12 @@ window.panel { background: none; }
 .tile.color-rose.off { background: #b28584; }
 .tile.color-slate.off { background: #28374b; color: #c3ccd8; }
 /* After the colors, so that these win. They look the same while the panel is paused. */
-.tile.blocked, .tile.unavailable { background: #18263b; color: #c3ccd8; outline: 2px dashed #8fa0b6; outline-offset: -2px; }
-.tile.unavailable { outline-style: solid; outline-color: #6f8096; }
+.tile.blocked { background: #18263b; color: #c3ccd8; outline: 2px dashed #8fa0b6; outline-offset: -2px; }
 .tile.pressed { outline: 3px solid #ffffff; outline-offset: 0; }
 .tile .name { font-size: 15px; font-weight: bold; line-height: 1.1; margin: 0 4px; }
 .tile .hint { font-family: monospace; font-size: 12px; }
-.tile.blocked .hint, .tile.unavailable .hint { font-family: inherit; }
+.tile.named .hint { margin: 0 6px; }
+.tile.blocked .hint, .tile.media .hint { font-family: inherit; }
 .note { min-height: 38px; font-size: 13px; color: #dbe2ea; }
 
 .compact .status { min-width: 124px; font-size: 12px; }

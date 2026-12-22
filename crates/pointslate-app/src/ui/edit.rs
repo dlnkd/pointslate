@@ -245,9 +245,9 @@ impl Ui {
         self.send(Event::Replaced);
     }
 
-    /// One of the two ordinary windows closed. The panel can be armed again when both are.
+    /// One of the ordinary windows closed. The panel can be armed again when all of them are.
     pub(super) fn window_closed(self: &Rc<Self>) {
-        if self.editor.borrow().is_none() && self.tiles_window.borrow().is_none() {
+        if self.editor.borrow().is_none() && self.tiles_window.borrow().is_none() && self.chooser.borrow().is_none() {
             self.send(Event::CloseEditor);
         } else {
             self.draw();

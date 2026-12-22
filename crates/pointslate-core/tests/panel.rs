@@ -181,6 +181,16 @@ fn another_layout_cancels_a_tap_but_leaves_the_panel_armed() {
 }
 
 #[test]
+fn another_media_player_cancels_a_tap_but_leaves_the_panel_armed() {
+    let (panel, effects) = run(&[Event::Arm, DOWN, Event::PlayerChanged, UP]);
+    assert_eq!((panel.mode(), effects), (Mode::Ready, vec![]));
+    assert_eq!(feed(panel, &[DOWN, UP]).1, [act(1)]);
+    // In preview too: what the tap would be explained as isn't what was pressed.
+    let preview = feed(Panel::default(), &[DOWN, Event::PlayerChanged, UP]);
+    assert_eq!((preview.0.mode(), preview.1), (Mode::Preview, vec![]));
+}
+
+#[test]
 fn old_news_about_access_is_ignored() {
     // The first session ends, and the user allows a second one. Then late news of the first one arrives.
     let (panel, _) = run(&[Event::Lost(session(1)), Event::Enable]);

@@ -67,7 +67,7 @@ def sizes():
         layout(0); choose("Top left", size.capitalize()); there(f"{size}: paused", "top-left", size, (1280, 800)); shot(f"{OUT}/p11-{size}-paused.png")
         act("Paused. Arm the panel"); there(f"{size}: ready", "top-left", size, (1280, 800)); layout(1); there(f"{size}: tiles blocked by the layout", "top-left", size, (1280, 800)); shot(f"{OUT}/p11-{size}-blocked.png")
         w, h = SIZES[size]; click(16 + w // 2, 16 + h - 100); time.sleep(.4); there(f"{size}: with the reason", "top-left", size, (1280, 800)); shot(f"{OUT}/p11-{size}-reason.png")
-        ok(f"{size}: screen readers get the full words", [n for n in names() if n.startswith(("Address,", "Play / pause,"))], ["Address, Not on this layout", "Play / pause, Not available yet"])
+        ok(f"{size}: screen readers get the full words", [n for n in names() if n.startswith(("Address,", "Play / pause,"))], ["Address, Not on this layout", "Play / pause, No player"])
     layouts("us")
 
 def window():

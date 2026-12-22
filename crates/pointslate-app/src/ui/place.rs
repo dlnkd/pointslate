@@ -190,11 +190,22 @@ impl Ui {
         // An ordinary window is where the desktop puts it.
         controls.root.set_visible(self.floating);
         reset.set_visible(self.floating);
+        let media = gtk::Label::builder().wrap(true).max_width_chars(36).xalign(0.0).hexpand(true).build();
+        let players = gtk::Button::with_mnemonic("_Media player…");
+        let media_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        media_row.append(&media);
+        media_row.append(&players);
+        let ui = Rc::downgrade(self);
+        players.connect_clicked(move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.open_players();
+            }
+        });
         let collapse = gtk::Button::with_mnemonic("C_ollapse");
         collapse.set_tooltip_text(Some("Leave only the grip of the panel. Pressing the grip brings the panel back."));
         let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
         let close = gtk::Button::with_mnemonic("_Close");
-        let parts = [note.upcast_ref::<gtk::Widget>(), controls.root.upcast_ref(), reset.upcast_ref()];
+        let parts = [note.upcast_ref::<gtk::Widget>(), controls.root.upcast_ref(), reset.upcast_ref(), media_row.upcast_ref()];
         let window = dialog(&self.app, "Panel", &parts, &[&collapse, &quit, &close]);
         let (ui, closing) = (Rc::downgrade(self), window.clone());
         collapse.connect_clicked(move |_| {
@@ -227,7 +238,8 @@ impl Ui {
             glib::Propagation::Proceed
         });
         self.follow_size(&window);
-        self.editor.replace(Some(Editor { window: window.clone(), controls }));
+        self.editor.replace(Some(Editor { window: window.clone(), controls, media }));
+        self.show_players();
         self.show_placement();
         window.present();
     }

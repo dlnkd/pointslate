@@ -7,7 +7,7 @@ import sys
 from p11 import *
 
 DOES = {"new": ("Ctrl+T", "opens a new tab"), "next": ("Ctrl+Tab", "switches to another tab"), "reopen": ("Ctrl+Shift+T", "reopens the last closed tab"), "find": ("Ctrl+F", "finds text on the page"), "tile": ("Ctrl+L", "goes to the address bar")}
-MEDIA = "PointSlate can't control media players yet. Nothing was sent."
+MEDIA = "This would ask a media player to play or pause. Nothing was sent. To use it, press Enable."
 PREVIEW, PAUSED = "Try the buttons. Nothing is sent to other apps.", "Click the window you want to control, then Arm."
 ENABLE, ONLY = "Preview only. Enable shortcuts", "Preview only. Shortcuts can't be used here"
 UNSUPPORTED = "Try the buttons. Shortcuts can't be used here: press Preview only to see why."
@@ -39,7 +39,7 @@ def first():
     ok("it says that this is a preview, and that Enable goes on from there", (ENABLE in names(), PREVIEW in names()), (True, True)); shot(f"{OUT}/p12-1-preview.png")
     for tile in DOES:
         click(*s[tile]); time.sleep(.3); ok(f"preview, {tile}: the shortcut, and what Firefox does with it", (says(tile) in names(), keys()), (True, []))
-    shot(f"{OUT}/p12-2-explained.png"); click(*s["play"]); time.sleep(.3); ok("preview, Play / pause: says that it can't yet", MEDIA in names(), True)
+    shot(f"{OUT}/p12-2-explained.png"); click(*s["play"]); time.sleep(.3); ok("preview, Play / pause: says what it would do", MEDIA in names(), True)
     ok("the panel kept its size, and still nothing was asked", (where()["box"], portal("request"), asked()), (s["box"], 0, 0))
     click(*s["status"]); time.sleep(1.2); shot(f"{OUT}/p12-3-setup.png")
     ok("Enable explains first, in a window", (any(n.startswith("To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard.") for n in names()), "Enable shortcuts" in names(), portal("request")), (True, True, 0))

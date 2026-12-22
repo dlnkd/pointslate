@@ -14,7 +14,6 @@ pub type Drawing = &'static str;
 const SIZE: f64 = 24.0;
 
 pub const WARNING: Drawing = "M12 3.5L22 20.5H2ZM12 10V14.5M12 17.4V17.5";
-pub const UNAVAILABLE: Drawing = "M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12ZM5.7 5.7L18.3 18.3";
 pub const EYE: Drawing = "M2 12Q7 5.5 12 5.5T22 12Q17 18.5 12 18.5T2 12ZM9.3 12A2.7 2.7 0 1 1 14.7 12A2.7 2.7 0 1 1 9.3 12Z";
 pub const CLOCK: Drawing = "M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12ZM12 7V12L15.5 14";
 pub const PAUSE: Drawing = "M8 5V19M16 5V19";
@@ -90,7 +89,7 @@ fn draw(drawing: Drawing, context: &cairo::Context, size: f64) {
 mod tests {
     use super::*;
 
-    const OTHERS: [Drawing; 8] = [WARNING, UNAVAILABLE, EYE, CLOCK, PAUSE, CHECK, PENCIL, LOCK];
+    const OTHERS: [Drawing; 7] = [WARNING, EYE, CLOCK, PAUSE, CHECK, PENCIL, LOCK];
 
     /// The pixels of a drawing at twice its size, with a border around it.
     fn pixels(drawing: Drawing) -> Vec<Vec<bool>> {

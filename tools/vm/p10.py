@@ -11,7 +11,7 @@ SWATCHES = {"mint": "9ceacd", "sky": "b3d9fe", "lilac": "cdc3ff", "amber": "ffd2
 PREVIEW, OFF, ENDED = "Try the buttons. Nothing is sent to other apps.", "Keyboard access is off. Press Enable to ask for it again.", "Keyboard access has ended. Press Enable to ask for it again."
 PAUSED, READY = "Click the window you want to control, then Arm.", "Goes to the window you clicked last."
 CTRL_L, CTRL_TAB = ["down Control_L", "down l", "up l", "up Control_L"], ["down Control_L", "down Tab", "up Tab", "up Control_L"]
-TILES = ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Reopen tab, Ctrl+Shift+T", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, Not available yet"]
+TILES = ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Reopen tab, Ctrl+Shift+T", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, No player"]
 seen = 0
 def keys():
     global seen
@@ -38,7 +38,7 @@ def crop(s, name):
 
 def contract():
     s = begin(); file = json.load(open(SPEC)); p = read(); png = shot(f"{OUT}/p10-contract.png")
-    want = [f"{b['label']}, {'+'.join(b['action']['keys']) if b['action']['type'] == 'chord' else 'Not available yet'}" for b in file["buttons"]]
+    want = [f"{b['label']}, {'+'.join(b['action']['keys']) if b['action']['type'] == 'chord' else 'No player'}" for b in file["buttons"]]
     ok("six tiles, with the labels and actions of the kit's example, in its order", (p["tiles"], [b["slot"] for b in file["buttons"]]), (want, list(range(6)))); ok("the panel shows its name", ("label", True, file["name"]) in tree(), True)
     ok("five of them have the colors of the spec", [corner(s, tile, png)[0] for tile in NAMES[:5]], [SWATCHES[b["color"]] for b in file["buttons"][:5]])
     ok("Play / pause can't be used yet, and shows that in words and with the dark background", (p["usable"], corner(s, "play", png)[0]), ([True] * 5 + [False], "18263b")); ok("no permission yet: Enable is on the panel", (p["status"], p["note"]), (("Preview only. Enable shortcuts", True), PREVIEW))
@@ -66,10 +66,10 @@ def layouts_():
     layout(0); ok("back on US: all as before", (read()["tiles"], read()["usable"]), (TILES, [True] * 5 + [False]))
 
 def media():
-    s = begin(); click(*s["play"]); time.sleep(.3); why = "PointSlate can't control media players yet. Nothing was sent."; ok("preview: Play / pause says that it doesn't work yet", read()["note"], why)
+    s = begin(); click(*s["play"]); time.sleep(.3); why = "No media player is open. Open one, then tap again. Nothing was sent."; ok("preview: Play / pause says what it would do", read()["note"], "This would ask a media player to play or pause. Nothing was sent. To use it, press Enable.")
     request("allow"); click(400, 200); click(*s["status"]); time.sleep(.3); keys()
     for _ in range(5): click(*s["play"]); click(*s["tile"]); time.sleep(.1)
-    time.sleep(.4); ok("ready: five taps on it send nothing, and don't hold up the next tile", keys(), CTRL_L * 5); click(*s["play"]); time.sleep(.3); ok("and it says why", (read()["note"], read()["status"][0]), (why, "Ready. Pause the panel"))
+    time.sleep(.4); ok("ready, with no media player open: five taps on it send nothing, and don't hold up the next tile", keys(), CTRL_L * 5); click(*s["play"]); time.sleep(.3); ok("and it says why", (read()["note"], read()["status"][0]), (why, "Ready. Pause the panel"))
 
 def denied():
     s = begin(); request("deny"); text_, buttons = window("Set up shortcuts"); shot(f"{OUT}/p10-denied.png")
@@ -99,4 +99,6 @@ def portal_():
     s = begin(); click(*s["status"]); time.sleep(1.2); key("tab"); key("ret"); time.sleep(2.5); sh("systemctl --user restart plasma-xdg-desktop-portal-kde"); time.sleep(3); text_, buttons = window("Set up shortcuts"); shot(f"{OUT}/p10-portal-crash.png"); print("      " + text_)
     ok("Plasma's part crashes while it asks: the window says what to do", (text_.startswith("Keyboard access "), "ry again" in text_, buttons[:2]), (True, True, ["Not now", "Try again"])); key("alt", "f4"); time.sleep(.8); request("allow"); ok("and asking again works", read()["note"], PAUSED)
 
-run({"contract": contract, "states": states, "layouts": layouts_, "media": media, "denied": denied, "portal": portal_}, sys.argv[1:])
+parts = {"contract": contract, "states": states, "layouts": layouts_, "media": media, "denied": denied, "portal": portal_}
+__all__ = exports(parts)
+if __name__ == "__main__": run(parts, sys.argv[1:])
