@@ -1,0 +1,218 @@
+//! Keyboard access: finding out whether the desktop can give it, asking for it in the setup window, and what
+//! follows when it comes or goes.
+
+use super::*;
+
+impl Ui {
+    /// Asks for keyboard access, and uses it until it ends.
+    pub(super) async fn request_access(self: Rc<Self>, session: Session) {
+        println!("access requested");
+        let window = self.setup.borrow().as_ref().map(|setup| setup.window.clone());
+        let parent = match window {
+            Some(window) => WindowIdentifier::from_native(&window).await,
+            None => None,
+        };
+        let (keyboard, closed) = match Keyboard::open(parent).await {
+            Ok(opened) => opened,
+            Err(refusal) => {
+                println!("access refused: {refusal:?}");
+                self.no_access.set(REFUSED);
+                self.send(Event::Refused(session));
+                if refusal == Refusal::Unsupported {
+                    // The desktop lost it between the check and the question. The window says so by itself then.
+                    self.unsupported.replace(Some(refusal.to_string()));
+                    self.send(Event::Support(false));
+                    self.open_setup(None);
+                } else {
+                    self.open_setup(Some(format!("{refusal}\n\n{STILL}")));
+                }
+                return;
+            }
+        };
+        if let Some((group, names, held)) = self.layout_in_use().await {
+            keyboard.hint(group, &names, held);
+            // The setup window has the keyboard now.
+            keyboard.test_reports().await;
+        }
+        self.send(Event::Granted(session));
+        if !self.panel.borrow().has_access(session) {
+            // Nobody is waiting for it any more.
+            keyboard.close().await;
+            return;
+        }
+        println!("access granted");
+        let keyboard = Rc::new(keyboard);
+        self.keyboard.replace(Some((session, keyboard.clone())));
+        if let Some(setup) = self.setup.take() {
+            setup.window.destroy();
+        }
+        self.draw();
+        let ui = Rc::downgrade(&self);
+        drop(self);
+        let notify = |notice| {
+            if let Some(ui) = ui.upgrade() {
+                ui.hear(session, notice);
+            }
+        };
+        keyboard.watch(closed, notify).await;
+    }
+
+    /// Passes on what the desktop said about the keyboard.
+    pub(super) fn hear(self: &Rc<Self>, session: Session, notice: Notice) {
+        if !matches!(notice, Notice::Done(_)) {
+            println!("keyboard: {notice:?}");
+        }
+        match notice {
+            Notice::Stalled => self.send(Event::Stalled(session)),
+            Notice::LayoutChanged => {
+                self.result.take();
+                self.send(Event::LayoutChanged(session));
+            }
+            Notice::Done(job) => {
+                self.send(Event::Done(job));
+                if let Some((_, chord)) = self.sending.take().filter(|&(sent, _)| sent == job) {
+                    self.finish(format!("Sent {chord}."));
+                }
+            }
+            // Unless it was ended from here, and that already said why.
+            Notice::Lost if self.keyboard_of(session).is_some() => {
+                self.end_access(session);
+                match self.sending.take() {
+                    Some((_, chord)) => self.finish(maybe_sent(chord)),
+                    None => self.draw(),
+                }
+            }
+            Notice::Lost => {}
+        }
+    }
+
+    /// The keyboard layout in use, the names of all of them, and whether a modifier is held. Wayland only tells the window that has the keyboard, so
+    /// this works while the setup window has it: it gets it back when the desktop's dialog closes.
+    pub(super) async fn layout_in_use(&self) -> Option<(u32, Vec<String>, bool)> {
+        let window = self.setup.borrow().as_ref()?.window.clone();
+        for _ in 0..25 {
+            if window.is_active() {
+                let keyboard = gtk::prelude::WidgetExt::display(&window).default_seat()?.keyboard()?;
+                let names = keyboard.layout_names().iter().map(ToString::to_string).collect();
+                let held = !(keyboard.modifier_state() - gdk::ModifierType::LOCK_MASK).is_empty();
+                return Some((keyboard.active_layout_index().try_into().ok()?, names, held));
+            }
+            glib::timeout_future(std::time::Duration::from_millis(20)).await;
+        }
+        None
+    }
+
+    /// The keyboard, if it still belongs to this session.
+    pub(super) fn keyboard_of(&self, session: Session) -> Option<Rc<Keyboard>> {
+        self.keyboard.borrow().as_ref().filter(|(owner, _)| *owner == session).map(|(_, keyboard)| keyboard.clone())
+    }
+
+    pub(super) fn end_access(self: &Rc<Self>, session: Session) {
+        if let Some(keyboard) = self.keyboard_of(session) {
+            self.keyboard.take();
+            self.no_access.set(ENDED);
+            keyboard.hang_up();
+            glib::spawn_future_local(async move { keyboard.close().await });
+        }
+        self.send(Event::Lost(session));
+    }
+
+    /// Finds out whether this desktop can give keyboard access, without asking the user anything, and returns that.
+    pub(super) async fn check_support(self: Rc<Self>) -> bool {
+        if !self.floating {
+            return false;
+        }
+        let problem = Keyboard::support().await.err().map(|refusal| refusal.to_string());
+        let supported = problem.is_none();
+        println!("support: {}", if supported { "yes" } else { "no" });
+        self.unsupported.replace(problem);
+        if self.panel.borrow().is_supported() != supported {
+            self.send(Event::Support(supported));
+        }
+        self.refresh_setup();
+        supported
+    }
+
+    /// The user pressed the setup window's button. Asks for keyboard access, if this desktop can give it now and the
+    /// window said so. If it can't, the window says why. If it can only now, the window explains first, and asks on
+    /// the next press.
+    pub(super) fn enable(self: &Rc<Self>) {
+        let ui = self.clone();
+        let window = self.setup.borrow().as_ref().map(|setup| setup.window.clone());
+        let explained = self.panel.borrow().is_supported();
+        glib::spawn_future_local(async move {
+            let supported = ui.clone().check_support().await;
+            // The check can take a while. If the user closed the window meanwhile, they no longer want to be asked.
+            let waiting = ui.setup.borrow().as_ref().map(|setup| setup.window.clone()) == window;
+            if supported && explained && waiting {
+                if let Some(setup) = &*ui.setup.borrow() {
+                    setup.problem.take();
+                }
+                ui.send(Event::Enable);
+                ui.refresh_setup();
+            }
+        });
+    }
+
+    /// Opens the setup window, or raises it. `problem` says why the last request failed.
+    pub(super) fn open_setup(self: &Rc<Self>, problem: Option<String>) {
+        if self.setup.borrow().is_none() {
+            let text = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(52).build();
+            let later = gtk::Button::new();
+            let enable = gtk::Button::new();
+            let window = dialog(&self.app, "Set up shortcuts", &[text.upcast_ref()], &[&later, &enable]);
+            let closing = window.clone();
+            later.connect_clicked(move |_| closing.close());
+            let ui = Rc::downgrade(self);
+            enable.connect_clicked(move |button| {
+                if let Some(ui) = ui.upgrade() {
+                    button.set_sensitive(false);
+                    ui.enable();
+                }
+            });
+            let ui = Rc::downgrade(self);
+            window.connect_close_request(move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    ui.setup.take();
+                    ui.draw();
+                }
+                glib::Propagation::Proceed
+            });
+            self.setup.replace(Some(Setup { window, text, later, enable, problem: RefCell::default() }));
+            self.draw();
+        }
+        // The user opened it. What the desktop can do may have changed since the last look.
+        if problem.is_none() {
+            let ui = self.clone();
+            glib::spawn_future_local(async move {
+                ui.check_support().await;
+            });
+        }
+        let window = {
+            let setup = self.setup.borrow();
+            let setup = setup.as_ref().expect("it was just opened");
+            setup.problem.replace(problem);
+            setup.window.clone()
+        };
+        self.refresh_setup();
+        window.present();
+    }
+
+    /// Says in the setup window, if it is open, what stands between the user and the shortcuts.
+    pub(super) fn refresh_setup(&self) {
+        let setup = self.setup.borrow();
+        let Some(setup) = setup.as_ref() else { return };
+        let asking = self.panel.borrow().is_asking();
+        let (text, again) = match (&*self.unsupported.borrow(), &*setup.problem.borrow()) {
+            (Some(reason), _) => (format!("{reason}\n\n{STILL}"), true),
+            (None, Some(problem)) => (problem.clone(), true),
+            (None, None) => (RATIONALE.to_owned(), false),
+        };
+        setup.text.set_label(&text);
+        setup.enable.set_label(if again { "Try again" } else { "Enable shortcuts" });
+        setup.enable.set_sensitive(!asking);
+        // Where the panel can't float, no desktop setting changes that while PointSlate runs.
+        setup.enable.set_visible(self.floating);
+        setup.later.set_label(if self.floating { "Not now" } else { "Close" });
+    }
+}
