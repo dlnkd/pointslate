@@ -6,6 +6,8 @@ impl Ui {
     /// Opens the editor, an ordinary window that takes the keyboard focus, or raises it. It works on a draft, which only
     /// becomes the panel when it is saved.
     pub(super) fn open_editor(self: &Rc<Self>) {
+        // The draft is of the panel in use, which stays that one while the editor is open.
+        self.close_profiles();
         self.send(Event::OpenEditor);
         if let Some(open) = &*self.tiles_window.borrow() {
             open.window.present();
@@ -20,7 +22,10 @@ impl Ui {
         let (saving, restoring) = (save.clone(), restore.clone());
         // While the saved file can't be read, saving what is shown is the way out, also without a change.
         let unreadable = self.unreadable.get();
-        let backup = if unreadable.is_none() { saving::backup(&self.folder).map(|saved| saved.panel().clone()) } else { None };
+        // Of this panel, which is the one of this name. A panel that was renamed since then has none to go back to.
+        let name = self.profile.borrow().name().to_owned();
+        let before = |saved: Saved| saved.panels().iter().find(|panel| panel.name() == name).cloned();
+        let backup = if unreadable.is_none() { saving::backup(&self.folder).and_then(before) } else { None };
         let editor = TileEditor::new(&self.profile.borrow(), backup, move |editor| {
             saving.set_sensitive((editor.is_changed() || unreadable.is_some()) && editor.result().is_some());
             restoring.set_sensitive(editor.can_restore());
@@ -52,7 +57,7 @@ impl Ui {
         let (ui, draft, closing, finished) = (Rc::downgrade(self), Rc::downgrade(&editor), window.clone(), done.clone());
         save.connect_clicked(move |_| {
             if let (Some(ui), Some(editor)) = (ui.upgrade(), draft.upgrade()) {
-                ui.save(&closing, &editor, &finished, None);
+                ui.save(&closing, &editor, &finished);
             }
         });
         let (ui, draft) = (Rc::downgrade(self), Rc::downgrade(&editor));
@@ -88,69 +93,83 @@ impl Ui {
         window.present();
     }
 
-    /// Saves the editor's draft and makes it the panel in use. If the saved file isn't the one that PointSlate last read
-    /// or wrote, nothing is written until the user has said what should happen. `answer` is what they said, if they did.
-    pub(super) fn save(
-        self: &Rc<Self>,
-        window: &gtk::ApplicationWindow,
-        editor: &Rc<TileEditor>,
-        done: &Rc<Cell<bool>>,
-        answer: Option<Answer>,
-    ) {
-        // An answer only counts for the draft that the question was about, in the window that is still open.
-        let open = self.tiles_window.borrow().as_ref().is_some_and(|open| open.window == *window);
-        let Some(profile) = editor.result().filter(|_| open) else { return };
+    /// Saves the editor's draft and makes it the panel in use.
+    pub(super) fn save(self: &Rc<Self>, window: &gtk::ApplicationWindow, editor: &Rc<TileEditor>, done: &Rc<Cell<bool>>) {
+        let Some(profile) = editor.result() else { return };
+        let next = self.stored.borrow().with_panel(profile);
+        let (open, closing, editor, done) = (window.clone(), window.clone(), editor.clone(), done.clone());
+        let asker = Asker {
+            window: window.clone(),
+            keep: "Keep editing",
+            // An answer only counts for the draft that the question was about, in the window that is still open.
+            still: Box::new(move |ui| ui.tiles_window.borrow().as_ref().is_some_and(|now| now.window == open)),
+            then: Box::new(move |ui, wrote| match wrote {
+                Wrote::Saved | Wrote::Theirs => {
+                    let panel = ui.stored.borrow().panel().clone();
+                    ui.take_over(panel, "edit: saved");
+                    done.set(true);
+                    closing.close();
+                }
+                Wrote::Failed(why) => {
+                    editor.say(&format!("Saving didn't work: {why}. Your last saved panel is unchanged, and this draft is still open."));
+                }
+                Wrote::Dropped => {}
+            }),
+        };
+        self.write(next, None, Rc::new(asker));
+    }
+
+    /// Puts `next` in the place of what is saved, and tells the one who asked how that ended. If the saved file isn't
+    /// the one that PointSlate last read or wrote, nothing is written until the user has said what should happen.
+    /// `answer` is what they said, if they did.
+    pub(super) fn write(self: &Rc<Self>, next: Saved, answer: Option<Answer>, asker: Rc<Asker>) {
+        if !(asker.still)(self) {
+            return;
+        }
         let known = self.known.borrow().clone();
         let expected = match &answer {
             None => Expected::Known(known.as_ref()),
             Some(Answer::Replace(theirs)) => Expected::Replacing(theirs),
             Some(Answer::OverUnreadable) => Expected::Unreadable,
         };
-        let next = self.stored.borrow().with_panel(profile.clone());
         let ask = |message: &str, detail: &str, buttons: &[&str], answered: Box<dyn Fn(i32)>| {
             let question =
                 gtk::AlertDialog::builder().modal(true).message(message).detail(detail).cancel_button(0).default_button(0).build();
             question.set_buttons(buttons);
-            question.choose(Some(window), gio::Cancellable::NONE, move |answer| answered(answer.unwrap_or(0)));
+            question.choose(Some(&asker.window), gio::Cancellable::NONE, move |answer| answered(answer.unwrap_or(0)));
         };
-        let again = |answer: fn(Saved) -> Answer, theirs: Saved| {
-            let (ui, window, editor, done) = (self.clone(), window.clone(), editor.clone(), done.clone());
-            move || ui.save(&window, &editor, &done, Some(answer(theirs.clone())))
+        let adopt = |saved: Saved| {
+            self.stored.replace(saved.clone());
+            self.known.replace(Some(saved));
+            self.unreadable.set(None);
         };
         match saving::commit(&self.folder, expected, &next) {
             Ok(saved) => {
                 println!("panels: saved revision {}", saved.revision);
-                self.stored.replace(saved.clone());
-                self.known.replace(Some(saved));
-                self.unreadable.set(None);
-                self.take_over(profile);
-                done.set(true);
-                window.close();
+                adopt(saved);
+                (asker.then)(self, Wrote::Saved);
             }
             Err(Refused::Failed(why)) => {
                 println!("panels: not saved: {why}");
-                editor.say(&format!("Saving didn't work: {why}. Your last saved panel is unchanged, and this draft is still open."));
+                (asker.then)(self, Wrote::Failed(why));
             }
             Err(Refused::Changed(theirs)) => {
                 println!("panels: not saved: the file is another one now, with revision {}", theirs.revision);
-                let replace = again(Answer::Replace, (*theirs).clone());
-                let (ui, closing, done) = (self.clone(), window.clone(), done.clone());
+                let (ui, asker) = (self.clone(), asker.clone());
                 ask(
                     "The saved panel has changed",
                     "Its file isn't the one that PointSlate last read or wrote. Nothing was written. \
                      If you replace it, it is kept as the copy from before the last save.",
-                    &["Keep editing", "Use the saved one", "Replace it"],
+                    &[asker.keep, "Use the saved one", "Replace it"],
                     Box::new(move |answer| match answer {
-                        1 => {
-                            let panel = theirs.panel().clone();
+                        1 if (asker.still)(&ui) => {
                             ui.stored.replace((*theirs).clone());
                             ui.known.replace(Some((*theirs).clone()));
                             ui.unreadable.set(None);
-                            ui.take_over(panel);
-                            done.set(true);
-                            closing.close();
+                            (asker.then)(&ui, Wrote::Theirs);
                         }
-                        2 => replace(),
+                        2 => ui.write(next.clone(), Some(Answer::Replace((*theirs).clone())), asker.clone()),
+                        _ if (asker.still)(&ui) => (asker.then)(&ui, Wrote::Dropped),
                         _ => {}
                     }),
                 );
@@ -163,17 +182,19 @@ impl Ui {
                     self.known.replace(None);
                     self.draw();
                 }
-                let replace = again(|_| Answer::OverUnreadable, next.clone());
+                let (ui, asker) = (self.clone(), asker.clone());
                 ask(
                     "The saved panel can't be read",
                     &format!(
-                        "{} Saving puts this draft in its place. The file that can't be read is kept next to it, under another name.",
+                        "{} Saving puts what you have here in its place. The file that can't be read is kept next to it, under another name.",
                         cant_read(why)
                     ),
-                    &["Keep editing", "Save anyway"],
+                    &[asker.keep, "Save anyway"],
                     Box::new(move |answer| {
                         if answer == 1 {
-                            replace();
+                            ui.write(next.clone(), Some(Answer::OverUnreadable), asker.clone());
+                        } else if (asker.still)(&ui) {
+                            (asker.then)(&ui, Wrote::Dropped);
                         }
                     }),
                 );
@@ -205,8 +226,9 @@ impl Ui {
         });
     }
 
-    /// Makes a finished draft the panel in use. It stays paused: the tiles under the pointer may be other ones now.
-    pub(super) fn take_over(self: &Rc<Self>, profile: Profile) {
+    /// Makes a finished draft, or another panel, the panel in use. It stays paused: the tiles under the pointer may be
+    /// other ones now. `why` goes into the log.
+    pub(super) fn take_over(self: &Rc<Self>, profile: Profile, why: &str) {
         while let Some(child) = self.grid.first_child() {
             self.grid.remove(&child);
         }
@@ -216,11 +238,12 @@ impl Ui {
             tile.resize(size);
         }
         self.title.set_label(profile.name());
-        self.example.set(profile == Profile::browser());
+        self.choose.update_property(&[gtk::accessible::Property::Label(&profiles::spoken(profile.name()))]);
+        self.example.set(profile.buttons() == Profile::browser().buttons());
         self.tiles.replace(tiles);
         self.profile.replace(profile);
         self.result.take();
-        println!("edit: saved");
+        println!("{why}");
         // What is where, for the checks: two ways of arranging have to end in the same panel.
         let profile = self.profile.borrow();
         let mut places: Vec<_> = profile.buttons().iter().collect();
@@ -247,7 +270,8 @@ impl Ui {
 
     /// One of the ordinary windows closed. The panel can be armed again when all of them are.
     pub(super) fn window_closed(self: &Rc<Self>) {
-        if self.editor.borrow().is_none() && self.tiles_window.borrow().is_none() && self.chooser.borrow().is_none() {
+        let open = [self.editor.borrow().is_some(), self.tiles_window.borrow().is_some(), self.chooser.borrow().is_some()];
+        if !open.contains(&true) && self.profiles.borrow().is_none() {
             self.send(Event::CloseEditor);
         } else {
             self.draw();

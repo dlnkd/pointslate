@@ -118,6 +118,11 @@ impl Profile {
         Self::from_json(include_bytes!("../presets/browser.json")).expect("a test reads it")
     }
 
+    /// The other panel that PointSlate comes with: the kit's Listening example, for a media player.
+    pub fn listening() -> Self {
+        Self::from_json(include_bytes!("../presets/listening.json")).expect("a test reads it")
+    }
+
     /// Checks what no button can tell by itself.
     pub fn new(name: Text<32>, buttons: Vec<Button>) -> Result<Self, Refusal> {
         if buttons.is_empty() || buttons.len() > usize::from(COLUMNS * ROWS) {
@@ -153,6 +158,11 @@ impl Profile {
 
     pub fn buttons(&self) -> &[Button] {
         &self.buttons
+    }
+
+    /// The same panel under another name.
+    pub fn with_name(&self, name: Text<32>) -> Self {
+        Self { name, buttons: self.buttons.clone() }
     }
 
     /// The same panel with other buttons, if they go together.

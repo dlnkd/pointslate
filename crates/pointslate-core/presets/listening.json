@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "name": "Listening",
+  "grid": {
+    "columns": 3,
+    "rows": 2
+  },
+  "buttons": [
+    {
+      "id": "toggle",
+      "slot": 0,
+      "span": 2,
+      "label": "Play / pause",
+      "icon": "play",
+      "color": "amber",
+      "action": {
+        "type": "media",
+        "command": "play_pause"
+      }
+    },
+    {
+      "id": "next",
+      "slot": 2,
+      "span": 1,
+      "label": "Next",
+      "icon": "next",
+      "color": "mint",
+      "action": {
+        "type": "media",
+        "command": "next"
+      }
+    },
+    {
+      "id": "prev",
+      "slot": 3,
+      "span": 1,
+      "label": "Previous",
+      "icon": "previous",
+      "color": "sky",
+      "action": {
+        "type": "media",
+        "command": "previous"
+      }
+    }
+  ]
+}

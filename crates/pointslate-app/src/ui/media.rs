@@ -192,7 +192,8 @@ impl Ui {
             return;
         }
         let text = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).build();
-        let list = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        let list =
+            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).accessible_role(gtk::AccessibleRole::RadioGroup).build();
         list.update_property(&[gtk::accessible::Property::Label("Media players")]);
         let about = gtk::Label::builder()
             .label("PointSlate only asks the player to play, pause or change the track. The panel is paused while this window is open.")

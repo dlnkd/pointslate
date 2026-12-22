@@ -10,6 +10,10 @@ window.panel { background: none; }
 .slate button:active { background: #26364b; }
 .slate.handle { padding: 6px; }
 .slate .title { font-size: 17px; font-weight: bold; padding: 0 6px; }
+/* The name is a button too, which looks like the name until the pointer is on it. */
+.slate button.name { min-width: 0; padding: 0; background: none; }
+.slate button.name:hover { background: #26364b; }
+.slate button.name:active { background: #32445c; }
 /* The ring around a pressed tile is drawn in the gap between the tiles, where it stands out from every color. */
 .tile { min-width: 130px; min-height: 92px; border-radius: 10px; color: #142334; outline: 3px solid transparent; }
 .free { min-width: 130px; min-height: 92px; }

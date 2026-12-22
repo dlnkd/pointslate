@@ -6,7 +6,9 @@ use std::io;
 
 use pointslate_core::edit::{Draft, PRESETS};
 use pointslate_core::profile::Profile;
-use pointslate_core::store::{BACKUP, Expected, Files, Loaded, MAIN, MAX_SIZE, Refused, Saved, Unreadable, backup, commit, load};
+use pointslate_core::store::{
+    BACKUP, Denied, Expected, Files, Loaded, MAIN, MAX_PANELS, MAX_SIZE, Refused, Saved, Unreadable, backup, commit, load,
+};
 
 /// A folder in memory, in which the nth change can fail, with or without everything after it.
 #[derive(Default)]
@@ -308,4 +310,169 @@ fn a_backup_that_cannot_be_read_is_not_offered() {
     assert_eq!((backup(&folder), saved(&folder)), (None, second));
     folder.put(MAIN, b"nonsense");
     assert_eq!(load(&folder), Loaded::Unreadable { why: Unreadable::Damaged, backup: None });
+}
+
+/// The names of the panels, with a star at the one in use.
+fn names(saved: &Saved) -> Vec<String> {
+    saved
+        .panels()
+        .iter()
+        .enumerate()
+        .map(|(at, panel)| format!("{}{}", panel.name(), if at == saved.active() { "*" } else { "" }))
+        .collect()
+}
+
+/// As many panels as there is room for, each with other buttons, so that they can be told apart.
+fn full() -> Saved {
+    let mut saved = Saved::new(panel(0));
+    for n in 1..MAX_PANELS {
+        saved = saved.with_added(&panel(n)).expect("there is room");
+    }
+    saved
+}
+
+#[test]
+fn a_start_has_the_two_panels_that_pointslate_comes_with() {
+    let start = Saved::start();
+    assert_eq!(names(&start), ["Browser*", "Listening"]);
+    assert_eq!((start.panel(), &start.panels()[1], start.revision), (&Profile::browser(), &Profile::listening(), 0));
+    assert_eq!(Saved::from_json(start.to_json().as_bytes()), Ok(start));
+}
+
+#[test]
+fn another_panel_can_be_put_in_use_and_nothing_else_changes() {
+    let start = Saved::start();
+    let other = start.using(1).expect("there are two");
+    assert_eq!(names(&other), ["Browser", "Listening*"]);
+    assert_eq!((other.panels(), other.revision, other.panel()), (start.panels(), start.revision, &Profile::listening()));
+    assert_eq!(other.using(0), Ok(start.clone()));
+    assert_eq!(start.using(2), Err(Denied::Missing));
+    // What the editor saves goes into the panel in use, and leaves the other one alone.
+    let edited = other.with_panel(panel(3));
+    assert_eq!((&edited.panels()[0], edited.panel()), (&Profile::browser(), &panel(3)));
+}
+
+#[test]
+fn a_new_panel_goes_last_is_in_use_and_gets_a_name_of_its_own() {
+    let start = Saved::start();
+    let more = start.with_added(&Profile::browser()).expect("there is room");
+    assert_eq!(names(&more), ["Browser", "Listening", "Browser 2*"]);
+    assert_eq!(more.panel().buttons(), Profile::browser().buttons());
+    let more = more.with_added(&Profile::browser()).expect("there is room");
+    assert_eq!(names(&more), ["Browser", "Listening", "Browser 2", "Browser 3*"]);
+    assert_eq!(&more.panels()[..2], start.panels());
+}
+
+#[test]
+fn a_copy_goes_right_after_its_panel_and_is_in_use() {
+    let start = Saved::start();
+    let copied = start.with_copy(0).expect("there is room");
+    assert_eq!(names(&copied), ["Browser", "Browser 2*", "Listening"]);
+    assert_eq!(copied.panel().buttons(), Profile::browser().buttons());
+    // A copy of a copy counts on, and a gap is filled.
+    assert_eq!(names(&copied.with_copy(1).expect("there is room")), ["Browser", "Browser 2", "Browser 3*", "Listening"]);
+    assert_eq!(names(&copied.with_copy(0).expect("there is room")), ["Browser", "Browser 3*", "Browser 2", "Listening"]);
+    assert_eq!(start.with_copy(2), Err(Denied::Missing));
+}
+
+#[test]
+fn a_name_that_is_taken_gets_the_next_free_number() {
+    let saved = Saved::start();
+    assert_eq!(saved.free_name("Work").as_str(), "Work");
+    assert_eq!(saved.free_name("Browser").as_str(), "Browser 2");
+    // Not a number of its own making.
+    let odd = saved.renamed(1, "Browser 007").expect("a name");
+    assert_eq!(odd.free_name("Browser 007").as_str(), "Browser 007 2");
+    let nine = saved.renamed(1, "Take 9").expect("a name");
+    assert_eq!(nine.free_name("Take 9").as_str(), "Take 10");
+    // A name at the limit is cut to make room for the number, and stays within the limit.
+    let long = "a".repeat(32);
+    let saved = saved.renamed(0, &long).expect("32 characters are allowed");
+    let next = saved.free_name(&long);
+    assert_eq!(next.as_str(), format!("{} 2", "a".repeat(30)));
+    assert_eq!(next.as_str().chars().count(), 32);
+    let wide = "é".repeat(32);
+    assert_eq!(saved.renamed(1, &wide).expect("32 characters").free_name(&wide).as_str(), format!("{} 2", "é".repeat(30)));
+    // With every panel a copy of the same one, each has its own name.
+    let mut all = Saved::new(Profile::browser());
+    for _ in 1..MAX_PANELS {
+        all = all.with_copy(0).expect("there is room");
+    }
+    let mut seen: Vec<_> = all.panels().iter().map(Profile::name).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    assert_eq!(seen.len(), MAX_PANELS);
+}
+
+#[test]
+fn a_panel_can_be_renamed_to_any_name_that_is_one_and_is_free() {
+    let start = Saved::start();
+    let renamed = start.renamed(1, "  Music  ").expect("a name");
+    assert_eq!(names(&renamed), ["Browser*", "Music"]);
+    assert_eq!(renamed.panels()[1].buttons(), Profile::listening().buttons());
+    assert_eq!(start.renamed(0, "Browser"), Ok(start.clone()), "its own name is free for it");
+    assert_eq!(start.renamed(1, "Browser"), Err(Denied::Taken));
+    assert_eq!(start.renamed(1, " Browser "), Err(Denied::Taken));
+    for name in ["", "   ", &"a".repeat(33), "one\ntwo", "a\u{202e}b"] {
+        assert_eq!(start.renamed(0, name), Err(Denied::NoName), "{name:?}");
+    }
+    assert!(start.renamed(0, &"a".repeat(32)).is_ok());
+    assert_eq!(start.renamed(2, "Music"), Err(Denied::Missing));
+}
+
+#[test]
+fn a_panel_can_be_removed_but_never_the_last_one() {
+    let three = Saved::start().with_added(&panel(1)).expect("there is room").renamed(2, "Third").expect("a name");
+    assert_eq!(names(&three), ["Browser", "Listening", "Third*"]);
+    assert_eq!(names(&three.without(2).expect("three")), ["Browser", "Listening*"], "the one in use: the one before it");
+    assert_eq!(names(&three.without(0).expect("three")), ["Listening", "Third*"], "one before the one in use");
+    let first = three.using(0).expect("there");
+    assert_eq!(names(&first.without(0).expect("three")), ["Listening*", "Third"], "the first one, in use: the new first");
+    assert_eq!(names(&first.without(2).expect("three")), ["Browser*", "Listening"], "one after the one in use");
+    assert_eq!(three.without(3), Err(Denied::Missing));
+    let one = Saved::new(panel(1));
+    assert_eq!(one.without(0), Err(Denied::Last));
+    assert_eq!(first.without(1).and_then(|two| two.without(1)).and_then(|one| one.without(0)), Err(Denied::Last));
+}
+
+#[test]
+fn twelve_panels_are_the_limit_and_all_of_them_stay_as_they_are() {
+    let full = full();
+    assert_eq!(full.panels().len(), MAX_PANELS);
+    assert!(full.is_full());
+    assert_eq!(full.with_added(&Profile::browser()), Err(Denied::Full));
+    assert_eq!(full.with_copy(3), Err(Denied::Full));
+    for (n, saved) in full.panels().iter().enumerate() {
+        assert_eq!(saved.buttons(), panel(n).buttons(), "panel {n}");
+    }
+    // Everything else still works, and one less makes room again.
+    assert!(full.using(11).is_ok() && full.renamed(11, "Last").is_ok());
+    let less = full.without(5).expect("twelve");
+    assert!(!less.is_full());
+    assert_eq!(less.with_copy(0).expect("there is room").panels().len(), MAX_PANELS);
+    // It is written and read back whole.
+    assert_eq!(Saved::from_json(full.to_json().as_bytes()), Ok(full.clone()));
+    let folder = Folder::default();
+    let saved = commit(&folder, Expected::Known(None), &full).expect("nothing is in the way");
+    assert_eq!((saved.panels(), load(&folder)), (full.panels(), Loaded::Saved(saved.clone())));
+}
+
+#[test]
+fn putting_another_panel_in_use_does_not_cost_the_copy_from_before() {
+    let folder = Folder::default();
+    let first = commit(&folder, Expected::Known(None), &Saved::start()).expect("nothing is in the way");
+    let edited = commit(&folder, Expected::Known(Some(&first)), &first.with_panel(panel(4))).expect("nothing is in the way");
+    assert_eq!(backup(&folder), Some(first.clone()));
+    // There and back again.
+    let other = commit(&folder, Expected::Known(Some(&edited)), &edited.using(1).expect("two")).expect("nothing is in the way");
+    let back = commit(&folder, Expected::Known(Some(&other)), &other.using(0).expect("two")).expect("nothing is in the way");
+    assert_eq!((other.revision, back.revision, saved(&folder)), (3, 4, back.clone()));
+    assert_eq!(backup(&folder), Some(first), "still the panel from before the edit");
+    assert!(!folder.files.borrow().keys().any(|name| name.contains("new")), "nothing is left lying around");
+    // Any other change is a save like the editor's.
+    let renamed = commit(&folder, Expected::Known(Some(&back)), &back.renamed(1, "Music").expect("a name")).expect("nothing is in the way");
+    assert_eq!(backup(&folder), Some(back));
+    let fewer = commit(&folder, Expected::Known(Some(&renamed)), &renamed.without(1).expect("two")).expect("nothing is in the way");
+    assert_eq!(backup(&folder), Some(renamed));
+    assert_eq!(fewer.panels().len(), 1);
 }

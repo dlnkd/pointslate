@@ -61,6 +61,15 @@ fn the_browser_preset_is_the_kits_example() {
 }
 
 #[test]
+fn the_listening_preset_is_the_kits_example() {
+    let example = fs::read(spec("examples/valid-listening.json")).expect("the kit has it");
+    let listening = Profile::listening();
+    assert_eq!(listening, Profile::from_json(&example).expect("it is valid"));
+    assert_eq!(listening.name(), "Listening");
+    assert!(listening.buttons().iter().all(|button| matches!(button.action, Action::Media(_))));
+}
+
+#[test]
 fn raw_input_is_refused_like_the_kit_does() {
     assert_eq!(verdict(br#"{"version":1,"version":1}"#), "duplicate-key");
     assert_eq!(verdict(&[b'x'; MAX_SIZE + 1]), "size");

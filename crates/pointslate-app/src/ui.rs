@@ -28,6 +28,7 @@ mod access;
 mod edit;
 mod media;
 mod place;
+mod profiles;
 
 /// How long the desktop may take to confirm a shortcut. It normally takes a few milliseconds.
 const ANSWER: Duration = Duration::from_secs(1);
@@ -73,7 +74,8 @@ struct Ui {
     floating: bool,
     /// Why this desktop can't give keyboard access, if it can't. The panel's rules know whether, and this is the reason.
     unsupported: RefCell<Option<String>>,
-    /// Whether the panel is the Browser example, unchanged. Preview then says what its shortcuts do in Firefox.
+    /// Whether the panel has the buttons of the Browser example, unchanged. Preview then says what its shortcuts do in
+    /// Firefox.
     example: Cell<bool>,
     header: gtk::Box,
     body: gtk::Box,
@@ -84,7 +86,7 @@ struct Ui {
     edit_text: gtk::Label,
     grid: gtk::Grid,
     grip: gtk::Button,
-    /// The panel in use. Only saving in the editor replaces it.
+    /// The panel in use. Saving in the editor replaces it, and so does the list of panels.
     profile: RefCell<Profile>,
     /// Where the panels are kept between starts.
     folder: Folder,
@@ -97,6 +99,8 @@ struct Ui {
     /// In the order of the profile's buttons, like the numbers in [`Tile`].
     tiles: RefCell<Vec<TileView>>,
     title: gtk::Label,
+    /// The button around the name, which leads to the list of panels.
+    choose: gtk::Button,
     note: gtk::Label,
     /// As saved. The panel can be smaller, or on another screen, if this isn't possible now.
     placement: RefCell<Placement>,
@@ -133,6 +137,8 @@ struct Ui {
     players: RefCell<Players>,
     /// The window that asks which player the media buttons are for.
     chooser: RefCell<Option<media::Chooser>>,
+    /// The window that lists the panels.
+    profiles: RefCell<Option<profiles::Profiles>>,
     /// How often the panel has stopped being ready. A command that waits for a player's answers isn't sent if this
     /// changed in the meantime.
     left_ready: Cell<u32>,
@@ -165,6 +171,32 @@ enum Answer {
     Replace(Saved),
     /// To replace a file that can't be read.
     OverUnreadable,
+}
+
+/// Who asked for a save, and what they want to hear about it.
+struct Asker {
+    /// The window that questions about the save belong to.
+    window: gtk::ApplicationWindow,
+    /// The answer that changes nothing, in this window's words.
+    keep: &'static str,
+    /// Whether the save is still wanted, when a step of it is about to happen.
+    still: Box<Still>,
+    /// Told how it ended, unless a question was left without an answer that changes something.
+    then: Box<Then>,
+}
+
+type Still = dyn Fn(&Rc<Ui>) -> bool;
+type Then = dyn Fn(&Rc<Ui>, Wrote);
+
+/// How a save ended. What PointSlate has as saved is up to date when this is told.
+enum Wrote {
+    Saved,
+    /// Nothing was written: the user took the other file that was there instead.
+    Theirs,
+    /// Nothing was written, and this is why.
+    Failed(String),
+    /// Nothing was written: the user was asked, and chose to leave the file alone.
+    Dropped,
 }
 
 /// An ordinary window with a draft of the panel.
@@ -323,11 +355,11 @@ impl Ui {
 
         let folder = Folder::of_the_app();
         let (stored, known, unreadable) = match saving::load(&folder) {
-            Loaded::Fresh => (Saved::new(Profile::browser()), None, None),
+            Loaded::Fresh => (Saved::start(), None, None),
             Loaded::Saved(saved) => (saved.clone(), Some(saved), None),
             // Not the unreadable file, but the last one that was good, or else the panel that everybody starts with.
             Loaded::Unreadable { why, backup: Some(backup) } => (backup, None, Some((why, StandIn::Backup))),
-            Loaded::Unreadable { why, backup: None } => (Saved::new(Profile::browser()), None, Some((why, StandIn::Start))),
+            Loaded::Unreadable { why, backup: None } => (Saved::start(), None, Some((why, StandIn::Start))),
         };
         println!(
             "panels: revision {}{}",
@@ -345,6 +377,10 @@ impl Ui {
             .hexpand(true)
             .xalign(0.0)
             .build();
+        // The name leads to the list of panels.
+        let choose = panel_button(&name, &profiles::spoken(profile.name()));
+        choose.add_css_class("name");
+        choose.set_hexpand(true);
         let (status_icon, status_text) = (Picture::new(16, icon::EYE), gtk::Label::new(None));
         let status = panel_button(&icon_and_text(&status_icon, &status_text), "");
         status.add_css_class("status");
@@ -355,7 +391,7 @@ impl Ui {
         header.append(&grip);
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         controls.set_hexpand(true);
-        controls.append(&name);
+        controls.append(&choose);
         controls.append(&status);
         controls.append(&edit);
         header.append(&controls);
@@ -386,7 +422,7 @@ impl Ui {
             window,
             floating,
             unsupported: RefCell::default(),
-            example: Cell::new(profile == Profile::browser()),
+            example: Cell::new(profile.buttons() == Profile::browser().buttons()),
             header,
             body: controls,
             slate,
@@ -403,6 +439,7 @@ impl Ui {
             unreadable: Cell::new(unreadable),
             tiles: RefCell::new(tiles),
             title: name,
+            choose: choose.clone(),
             note,
             // The size that the widgets get below. Where the panel is, and whether that size fits there, comes later.
             spot: RefCell::new(Spot { size: placement.size, screen: None }),
@@ -425,6 +462,7 @@ impl Ui {
             bus: RefCell::default(),
             players: RefCell::default(),
             chooser: RefCell::default(),
+            profiles: RefCell::default(),
             left_ready: Cell::default(),
         });
 
@@ -457,6 +495,7 @@ impl Ui {
             }
         });
         on(&edit, Self::open_editor);
+        on(&choose, Self::open_profiles);
 
         // On the window and before its widgets, so that the release of every contact is seen, wherever it ends.
         let contacts = gtk::EventControllerLegacy::new();
@@ -742,8 +781,9 @@ impl Ui {
         let placement = self.editor.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window.clone()));
         let tiles_window = self.tiles_window.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window.clone()));
         let chooser = self.chooser.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
+        let profiles = self.profiles.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
         // As wide as the widest one and as high as the highest one, if several are open.
-        let sizes = [placement, tiles_window, chooser].into_iter().flatten().map(|window| (window.width(), window.height()));
+        let sizes = [placement, tiles_window, chooser, profiles].into_iter().flatten().map(|window| (window.width(), window.height()));
         let editor = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
         // Until a window has its size. For the editor this is too little, for the moment that takes.
         let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
