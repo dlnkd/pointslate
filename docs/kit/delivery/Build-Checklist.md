@@ -104,11 +104,11 @@ Weeks 5 and 6 cover 20 hours. A new user can run the preset, move it and recover
 
 ### P12 · Guide first use
 
-- [ ] Implement device support check, plain-language permission rationale and a safe preview. Reopening the app reveals a lost panel. Prepare a tester build.
+- [x] Implement device support check, plain-language permission rationale and a safe preview. Reopening the app reveals a lost panel. Prepare a tester build.
 - **Estimate**  5 hours
 - **Dependencies**  P08, P11
 - **Acceptance**  A tester can try preview without permission and can enable shortcuts later without rebuilding the panel.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P12.md](../../evidence/P12.md), commit `f168e9d`. Checked in a test VM; no person has tried it yet.
 
 ## 4. Make it editable
 
