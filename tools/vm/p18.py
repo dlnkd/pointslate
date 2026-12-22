@@ -103,9 +103,12 @@ def reject():
     for name, code in {**EXPECTED, **MADE}.items(): w = refused(name, code)
     shot(f"{OUT}/p18-4-refused.png"); ok("after all of them: no review, the two panels, nothing written, the panel untouched", (review(), w["panels"], w["marked"], ls(), header(), tiles()), (None, ["Browser", "Listening"], ["Browser"], [], [LIST], BROWSER))
     before = len(log("^import")); pick("locked.json"); w = window(); said = w["said"][0] if w["said"] else ""; asked = len(log("^import")) - before; print("      a file that may not be read:", said if asked else "the desktop's window didn't hand it over", flush=True)
-    ok("a file that may not be read: no panel comes of it, and PointSlate says why if it got that far", (review(), w["panels"], ls(), said == NOT_READ + "you aren't allowed to open it." + UNCHANGED if asked else True), (None, ["Browser", "Listening"], [], True))
-    if not asked: key("esc"); time.sleep(.8)
-    for name in ("pipe.json", "/dev/zero"):
+    # In the Flatpak the desktop hands files over through its portal, which gives up on this one itself.
+    flat = "flatpak" in RUN; want = "Your desktop's window for choosing a file didn't work." + UNCHANGED if flat else NOT_READ + "you aren't allowed to open it." + UNCHANGED
+    ok("a file that may not be read: no panel comes of it, and the list says why", (review(), w["panels"], ls(), said), (None, ["Browser", "Listening"], [], want))
+    # And on these two, the portal doesn't come back: it has to be started again. That is before PointSlate gets anything, so only the build without a package is asked.
+    if flat: print("      pipe.json and /dev/zero: left out in the Flatpak, where the desktop's portal hangs on them", flush=True)
+    for name in () if flat else ("pipe.json", "/dev/zero"):
         before = len(log("^import")); pick(name); asked = len(log("^import")) - before; w = window(); said = w["said"][0] if w["said"] else ""; print(f"      {name}:", said if asked else "the desktop's window didn't hand it over", flush=True)
         ok(f"{name}, which isn't an ordinary file: nothing is read from it", (review(), w["panels"], ls(), said == NOT_READ + "it isn't an ordinary file." + UNCHANGED if asked else True), (None, ["Browser", "Listening"], [], True))
         if not asked: key("esc"); time.sleep(.8)

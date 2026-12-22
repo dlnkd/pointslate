@@ -129,15 +129,27 @@ def where():
     return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), **tiles}
 TREE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
 def walk(o):
-    print(o.get_role_name(), o.get_state_set().contains(Atspi.StateType.SENSITIVE), ' '.join(o.get_name().splitlines()), sep='|')
-    for n in range(o.get_child_count()): walk(o.get_child_at_index(n))
+    # A window that is closing can be gone between two questions about it. Then it isn't there, and that is all.
+    try:
+        print(o.get_role_name(), o.get_state_set().contains(Atspi.StateType.SENSITIVE), ' '.join(o.get_name().splitlines()), sep='|')
+        children = [o.get_child_at_index(n) for n in range(o.get_child_count())]
+    except Exception: return
+    for child in children:
+        if child is not None: walk(child)
 desk = Atspi.get_desktop(0)
 for n in range(desk.get_child_count()):
-    if desk.get_child_at_index(n).get_name() == 'pointslate': walk(desk.get_child_at_index(n))"""
+    try: app = desk.get_child_at_index(n); mine = app.get_name() == 'pointslate'
+    except Exception: continue
+    if mine: walk(app)"""
 def tree():
     """What PointSlate's windows tell a screen reader: (role, whether it can be used, name). Needs Python's gi and at-spi2-core in the VM."""
-    lines = [l.split("|", 2) for l in sh(f"echo {base64.b64encode(TREE.encode()).decode()} | base64 -d | timeout 20 python3 -").splitlines()]
-    return [(role, usable == "True", name) for role, usable, name in lines]
+    for _ in range(3):
+        out = sh(f"echo {base64.b64encode(TREE.encode()).decode()} | base64 -d | timeout 20 python3 - 2> /dev/null")
+        lines = [l.split("|", 2) for l in out.splitlines()]
+        if all(len(l) == 3 for l in lines): return [(role, usable == "True", name) for role, usable, name in lines]
+        # Something else got into it, as can happen while a window comes or goes. Once more.
+        time.sleep(.5)
+    raise RuntimeError(f"what the windows tell a screen reader can't be read: {out[:400]}")
 def layouts(names):
     """Sets the user's keyboard layouts, such as "us,us(dvorak)", and switches to the first one. KWin sometimes misses the change (6 of 270 times), so this checks."""
     pairs = [re.fullmatch(r"(\w+)(?:\((\w+)\))?", name).groups("") for name in names.split(",")]

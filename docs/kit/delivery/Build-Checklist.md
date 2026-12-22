@@ -173,12 +173,12 @@ Changed on 2026-12-22: the order is P17, P21, P18, P19. P20 moves to weeks 11 an
 
 ### P18 · Import with a review screen
 
-- [ ] Use the file chooser. Read once within the cap, validate in memory and show resolved actions. Require confirmation and preserve the old profile.
+- [x] Use the file chooser. Read once within the cap, validate in memory and show resolved actions. Require confirmation and preserve the old profile.
 - **Estimate**  5 hours
 - **Dependencies**  P21
 - **Changed 2026-12-22**  After P21, not before it: an imported panel becomes a new profile, as P21 says. With only one panel, an import could do nothing but replace it, and that would have been built and then taken out again.
 - **Acceptance**  T15 and T16 pass. No live input occurs while importing or previewing a panel.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P18.md](../../evidence/P18.md), commit `0c2721e`. In a test VM. T15 passes, and T16 as far as it is about import; its last step, an export, comes with P19.
 
 ### P19 · Export a portable copy
 
