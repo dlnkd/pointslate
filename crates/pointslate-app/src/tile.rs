@@ -4,6 +4,7 @@
 
 use gtk::pango;
 use gtk::prelude::*;
+use pointslate_core::placement::Size;
 use pointslate_core::profile::{Action, Button};
 
 use crate::chord::Problem;
@@ -27,6 +28,15 @@ impl Trouble {
             Self::Unavailable => "Not available yet",
         }
     }
+
+    /// The same for a compact tile, which has no room for more. Its accessible name still has all of it.
+    fn short_hint(&self) -> &'static str {
+        match self {
+            Self::Blocked(Problem::UnknownLayout | Problem::UnreportedLayout) => "Which layout?",
+            Self::Blocked(_) => "Not on layout",
+            Self::Unavailable => "Not yet",
+        }
+    }
 }
 
 /// The line under a tile's name.
@@ -40,6 +50,7 @@ fn hint(action: Action, trouble: Option<&Trouble>) -> String {
 
 pub struct TileView {
     pub root: gtk::Box,
+    picture: Picture,
     hint: gtk::Label,
     cue: Picture,
 }
@@ -65,17 +76,29 @@ impl TileView {
         line.append(&hint);
         let content =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(1).valign(gtk::Align::Center).vexpand(true).build();
-        content.append(&Picture::new(22, icon::of(button.icon)).area);
+        let picture = Picture::new(22, icon::of(button.icon));
+        content.append(&picture.area);
         content.append(&name);
         content.append(&line);
         let color = format!("color-{}", button.color.name());
         let root = gtk::Box::builder().accessible_role(gtk::AccessibleRole::Button).css_classes(["tile", &color]).build();
         root.append(&content);
-        Self { root, hint, cue }
+        Self { root, picture, hint, cue }
+    }
+
+    /// Changes what style.css can't.
+    pub fn resize(&self, size: Size) {
+        let (picture, cue) = match size {
+            Size::Compact => (18, 11),
+            Size::Standard => (22, 13),
+            Size::Large => (30, 16),
+        };
+        self.picture.resize(picture);
+        self.cue.resize(cue);
     }
 
     /// `off` means that the panel's mode lets no tile act.
-    pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>) {
+    pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>, size: Size) {
         let blocked = matches!(trouble, Some(Trouble::Blocked(_)));
         let unavailable = matches!(trouble, Some(Trouble::Unavailable));
         for (class, wanted) in [("off", off && trouble.is_none()), ("pressed", pressed), ("blocked", blocked), ("unavailable", unavailable)]
@@ -87,7 +110,10 @@ impl TileView {
         let hint = hint(button.action, trouble);
         self.root.update_property(&[gtk::accessible::Property::Label(&format!("{}, {hint}", button.label.as_str()))]);
         self.root.update_state(&[gtk::accessible::State::Disabled(off || trouble.is_some())]);
-        self.hint.set_label(&hint);
+        match trouble {
+            Some(trouble) if size == Size::Compact => self.hint.set_label(trouble.short_hint()),
+            _ => self.hint.set_label(&hint),
+        }
     }
 }
 

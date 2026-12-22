@@ -267,3 +267,14 @@ fn an_interrupted_action_never_comes_back() {
         assert!(matches!(feed(panel, &[DOWN, UP]).1[..], [Did::Act(_)]), "{interruption:?}: a new tap works");
     }
 }
+
+#[test]
+fn the_desktops_question_stays_open_behind_another_mode() {
+    let (panel, _) = feed(Panel::default(), &[Event::Enable]);
+    assert_eq!((panel.mode(), panel.is_asking()), (Mode::Requesting, true));
+    let (panel, _) = feed(panel, &[Event::OpenEditor]);
+    assert_eq!((panel.mode(), panel.is_asking()), (Mode::Editing, true));
+    let (panel, _) = feed(panel, &[Event::Refused(session(1))]);
+    assert_eq!((panel.mode(), panel.is_asking()), (Mode::Editing, false));
+    assert!(!run(&[]).0.is_asking(), "not once there is access");
+}

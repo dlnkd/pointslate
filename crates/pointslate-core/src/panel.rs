@@ -122,6 +122,11 @@ impl Panel {
         self.collapsed
     }
 
+    /// Whether the desktop is asking the user about access now. The mode can be another one then, such as Editing.
+    pub fn is_asking(&self) -> bool {
+        self.access == Access::Requested
+    }
+
     /// Whether this session has access now.
     pub fn has_access(&self, session: Session) -> bool {
         self.access == Access::Granted && self.session == session

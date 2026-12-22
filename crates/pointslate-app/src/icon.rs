@@ -64,6 +64,11 @@ impl Picture {
         Self { area, drawing: shared }
     }
 
+    pub fn resize(&self, size: i32) {
+        self.area.set_content_width(size);
+        self.area.set_content_height(size);
+    }
+
     pub fn set(&self, drawing: Drawing) {
         if self.drawing.replace(drawing) != drawing {
             self.area.queue_draw();

@@ -6,22 +6,28 @@ use std::time::{Duration, Instant};
 
 use ashpd::WindowIdentifier;
 use gtk::prelude::*;
-use gtk::{gdk, glib};
+use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
+use pointslate_core::placement::{MARGIN, Placement, Shown, Size, TASKBAR};
 use pointslate_core::profile::{Action, Button, COLUMNS, Chord, Profile, ROWS};
 use pointslate_core::tap::{Contact, Tile, Time};
 
+use crate::arrange::{Choice, Controls};
 use crate::icon::{self, Picture};
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome};
+use crate::store;
 use crate::tile::{TileView, Trouble};
 
 /// How long the desktop may take to confirm a shortcut. It normally takes a few milliseconds.
 const ANSWER: Duration = Duration::from_secs(1);
 
-/// Space between the panel and the corner of the screen.
-const MARGIN: i32 = 16;
+/// The width of the setup and editor windows, unless their text needs more, and the space around what is in them.
+const DIALOG: i32 = 440;
+const DIALOG_MARGIN: i32 = 24;
+/// About the height of the editor window, for as long as its real size isn't known.
+const EDITOR_HEIGHT: i32 = 380;
 
 /// The answer to a tap on a media button. They come with P17.
 const NO_MEDIA: &str = "PointSlate can't control media players yet. Nothing was sent.";
@@ -41,18 +47,28 @@ pub fn load_style() {
 struct Ui {
     app: gtk::Application,
     window: gtk::ApplicationWindow,
+    header: gtk::Box,
     body: gtk::Box,
     slate: gtk::Box,
     status: gtk::Button,
     status_icon: Picture,
     status_text: gtk::Label,
+    edit_text: gtk::Label,
     grid: gtk::Grid,
     profile: Profile,
     /// In the order of the profile's buttons, like the numbers in [`Tile`].
     tiles: Vec<TileView>,
     note: gtk::Label,
+    /// As saved. The panel can be smaller, or on another screen, if this isn't possible now.
+    placement: RefCell<Placement>,
+    /// What is on the screen now.
+    spot: RefCell<Spot>,
+    /// Whether [`Ui::place`] is about to run.
+    placing: Cell<bool>,
+    /// The last change of placement couldn't be saved.
+    unsaved: Cell<bool>,
     setup: RefCell<Option<Setup>>,
-    editor: RefCell<Option<gtk::ApplicationWindow>>,
+    editor: RefCell<Option<Editor>>,
     panel: RefCell<Panel>,
     pointer: Cell<Pointer>,
     keyboard: RefCell<Option<(Session, Rc<Keyboard>)>>,
@@ -78,14 +94,35 @@ struct Setup {
     enable: gtk::Button,
 }
 
+/// An ordinary window. It has where the panel goes, and later what is on it.
+struct Editor {
+    window: gtk::ApplicationWindow,
+    controls: Controls,
+}
+
+/// The size of the panel, and the screen it is on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Spot {
+    size: Size,
+    /// The connector, width and height. Unknown until the panel is on a screen.
+    screen: Option<(String, i32, i32)>,
+}
+
 thread_local! {
     static UI: RefCell<Option<Rc<Ui>>> = const { RefCell::new(None) };
 }
 
-/// Shows the panel, and brings it back if it was collapsed.
+/// Shows the panel, and brings it back if it was collapsed. If it is there already, something may be covering it, so this
+/// opens the window that can move it.
 pub fn show(app: &gtk::Application) {
     if let Some(ui) = UI.with_borrow(Clone::clone) {
-        ui.send(Event::Expand);
+        let collapsed = ui.panel.borrow().collapsed();
+        let setup = ui.setup.borrow().as_ref().map(|setup| setup.window.clone());
+        match setup {
+            _ if collapsed => ui.send(Event::Expand),
+            Some(setup) => setup.present(),
+            None => ui.open_editor(),
+        }
         return;
     }
     if !gtk4_layer_shell::is_supported() {
@@ -169,15 +206,15 @@ fn dialog(app: &gtk::Application, title: &str, parts: &[&gtk::Widget], buttons: 
         row.append(*button);
     }
     let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
-    content.set_margin_top(24);
-    content.set_margin_bottom(24);
-    content.set_margin_start(24);
-    content.set_margin_end(24);
+    content.set_margin_top(DIALOG_MARGIN);
+    content.set_margin_bottom(DIALOG_MARGIN);
+    content.set_margin_start(DIALOG_MARGIN);
+    content.set_margin_end(DIALOG_MARGIN);
     for part in parts {
         content.append(*part);
     }
     content.append(&row);
-    gtk::ApplicationWindow::builder().application(app).title(title).default_width(460).child(&content).build()
+    gtk::ApplicationWindow::builder().application(app).title(title).default_width(DIALOG).child(&content).build()
 }
 
 impl Ui {
@@ -188,8 +225,7 @@ impl Ui {
         window.set_namespace(Some("pointslate"));
         window.set_layer(Layer::Top);
         window.set_keyboard_mode(KeyboardMode::None);
-        for edge in [Edge::Right, Edge::Bottom] {
-            window.set_anchor(edge, true);
+        for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
             window.set_margin(edge, MARGIN);
         }
 
@@ -207,41 +243,50 @@ impl Ui {
         let (status_icon, status_text) = (Picture::new(16, icon::EYE), gtk::Label::new(None));
         let status = panel_button(&icon_and_text(&status_icon, &status_text), "");
         status.add_css_class("status");
-        let edit = panel_button(&icon_and_text(&Picture::new(16, icon::PENCIL), &gtk::Label::new(Some("Edit"))), "Edit this panel");
+        let edit_text = gtk::Label::new(Some("Edit"));
+        let edit = panel_button(&icon_and_text(&Picture::new(16, icon::PENCIL), &edit_text), "Edit this panel");
         edit.add_css_class("edit");
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header.append(&grip);
-        let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let controls = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         controls.set_hexpand(true);
         controls.append(&name);
         controls.append(&status);
         controls.append(&edit);
         header.append(&controls);
 
-        let grid = gtk::Grid::builder().row_spacing(6).column_spacing(6).column_homogeneous(true).row_homogeneous(true).build();
+        let grid = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(true).build();
         let tiles = lay_out(&profile, &grid);
         // Two lines, always, so that the panel keeps its size.
         let note = gtk::Label::builder().css_classes(["note"]).wrap(true).lines(2).max_width_chars(1).valign(gtk::Align::Center).build();
 
-        let slate = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        let slate = gtk::Box::new(gtk::Orientation::Vertical, 0);
         slate.add_css_class("slate");
         slate.append(&header);
         slate.append(&grid);
         slate.append(&note);
         window.set_child(Some(&slate));
 
+        let placement = store::load();
         let ui = Rc::new(Self {
             app: app.clone(),
             window,
+            header,
             body: controls,
             slate,
             status,
             status_icon,
             status_text,
+            edit_text,
             grid,
             profile,
             tiles,
             note,
+            // The size that the widgets get below. Where the panel is, and whether that size fits there, comes later.
+            spot: RefCell::new(Spot { size: placement.size, screen: None }),
+            placement: RefCell::new(placement),
+            placing: Cell::default(),
+            unsaved: Cell::default(),
             setup: RefCell::default(),
             editor: RefCell::default(),
             panel: RefCell::default(),
@@ -310,6 +355,12 @@ impl Ui {
         let weak = Rc::downgrade(&ui);
         ui.window.connect_realize(move |window| {
             let Some(surface) = window.surface() else { return };
+            let on_screen = weak.clone();
+            surface.connect_enter_monitor(move |_, _| {
+                if let Some(ui) = on_screen.upgrade() {
+                    ui.place_soon();
+                }
+            });
             for size in ["width", "height"] {
                 let weak = weak.clone();
                 surface.connect_notify_local(Some(size), move |_, _| {
@@ -322,7 +373,19 @@ impl Ui {
         let weak = Rc::downgrade(&ui);
         ui.window.connect_unmap(move |_| {
             if let Some(ui) = weak.upgrade() {
+                let was_ready = ui.panel.borrow().mode() == Mode::Ready;
                 ui.send(Event::Unmapped);
+                ui.say_screen_changed(was_ready);
+            }
+        });
+        // Screens come and go, turn, and change their scale.
+        let monitors = gtk::prelude::WidgetExt::display(&ui.window).monitors();
+        ui.follow_screens(&monitors, 0, monitors.n_items());
+        let weak = Rc::downgrade(&ui);
+        monitors.connect_items_changed(move |monitors, position, _, added| {
+            if let Some(ui) = weak.upgrade() {
+                ui.follow_screens(monitors, position, added);
+                ui.screens_changed();
             }
         });
         let weak = Rc::downgrade(&ui);
@@ -331,11 +394,154 @@ impl Ui {
                 ui.follow_lock(app.is_screensaver_active());
             }
         });
+        let (size, shown) = (ui.spot.borrow().size, ui.placement.borrow().shown);
+        ui.resize(size);
+        if shown == Shown::Handle {
+            ui.send(Event::Collapse);
+        }
+        ui.place();
+        // After the saved placement is in use: what this does must not look like a change to it.
         if app.is_screensaver_active() {
             ui.follow_lock(true);
         }
         ui.draw();
         ui
+    }
+
+    /// A screen came, went, turned or changed its size. Arming and a tap in progress end at once: other tiles may be
+    /// under the pointer now, and the desktop may have moved the windows. Where the panel goes is decided afterwards.
+    fn screens_changed(self: &Rc<Self>) {
+        let was_ready = self.panel.borrow().mode() == Mode::Ready;
+        self.update_pointer(Pointer::resized);
+        self.send(Event::Replaced);
+        self.say_screen_changed(was_ready);
+        self.place_soon();
+    }
+
+    fn follow_screens(self: &Rc<Self>, monitors: &gio::ListModel, position: u32, added: u32) {
+        for monitor in (position..position + added).filter_map(|n| monitors.item(n).and_downcast::<gdk::Monitor>()) {
+            let changed = |weak: std::rc::Weak<Self>| {
+                move |_: &gdk::Monitor| {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.screens_changed();
+                    }
+                }
+            };
+            monitor.connect_geometry_notify(changed(Rc::downgrade(self)));
+            monitor.connect_connector_notify(changed(Rc::downgrade(self)));
+        }
+    }
+
+    /// The screens that there are now.
+    fn screens(&self) -> Vec<gdk::Monitor> {
+        let monitors = gtk::prelude::WidgetExt::display(&self.window).monitors();
+        monitors.iter::<gdk::Monitor>().flatten().filter(|monitor| monitor.is_valid() && monitor.connector().is_some()).collect()
+    }
+
+    /// Several things change at once when a screen does. This waits for all of them.
+    fn place_soon(self: &Rc<Self>) {
+        if !self.placing.replace(true) {
+            let ui = Rc::downgrade(self);
+            glib::idle_add_local_once(move || {
+                if let Some(ui) = ui.upgrade() {
+                    ui.placing.set(false);
+                    ui.place();
+                }
+            });
+        }
+    }
+
+    /// Puts the panel where it belongs on the screens that there are now, as large as it can be there. If that changes
+    /// anything, a tap in progress and arming end, because other tiles may be under the pointer now.
+    fn place(self: &Rc<Self>) {
+        let placement = self.placement.borrow().clone();
+        let screens = self.screens();
+        let chosen = placement.screen.and_then(|name| screens.into_iter().find(|screen| screen.connector().is_some_and(|c| c == name)));
+        let was_ready = self.panel.borrow().mode() == Mode::Ready;
+        if self.window.monitor() != chosen {
+            // This takes the panel off the screen for a moment.
+            self.window.set_monitor(chosen.as_ref());
+        }
+        let mut moved = false;
+        let (top, left) = (placement.corner.is_top(), placement.corner.is_left());
+        for (edge, wanted) in [(Edge::Top, top), (Edge::Bottom, !top), (Edge::Left, left), (Edge::Right, !left)] {
+            if self.window.is_anchor(edge) != wanted {
+                self.window.set_anchor(edge, wanted);
+                moved = true;
+            }
+        }
+        let screen = chosen.or_else(|| {
+            let surface = self.window.surface()?;
+            gtk::prelude::WidgetExt::display(&self.window).monitor_at_surface(&surface).filter(gdk::Monitor::is_valid)
+        });
+        let screen = screen.map(|screen| {
+            let area = screen.geometry();
+            (screen.connector().unwrap_or_default().into(), area.width(), area.height())
+        });
+        let size = screen.as_ref().map_or(placement.size, |&(_, width, height)| placement.size.fit((width, height)));
+        let spot = Spot { size, screen };
+        let before = self.spot.replace(spot.clone());
+        if spot != before || moved {
+            println!("panel: {} {} on {:?}", placement.corner.name(), size.name(), spot.screen);
+            if size != before.size {
+                self.resize(size);
+            }
+            // A new place is like a new size: the pointer may be over something else now.
+            self.update_pointer(Pointer::resized);
+            self.send(Event::Replaced);
+            self.say_screen_changed(was_ready);
+        }
+        self.show_placement();
+        self.draw();
+    }
+
+    fn resize(&self, size: Size) {
+        for &other in Size::ALL {
+            if other == size { self.slate.add_css_class(other.name()) } else { self.slate.remove_css_class(other.name()) }
+        }
+        let gap = size.gap();
+        for part in [&self.slate, &self.header, &self.body] {
+            part.set_spacing(gap);
+        }
+        self.grid.set_row_spacing(gap as u32);
+        self.grid.set_column_spacing(gap as u32);
+        self.edit_text.set_visible(size != Size::Compact);
+        for tile in &self.tiles {
+            tile.resize(size);
+        }
+    }
+
+    fn say_screen_changed(&self, was_ready: bool) {
+        if was_ready && self.panel.borrow().mode() == Mode::Paused {
+            self.result.replace(Some("Paused, because the screen changed.".to_owned()));
+            self.draw();
+        }
+    }
+
+    /// Changes the placement and remembers it.
+    fn arrange(self: &Rc<Self>, change: impl FnOnce(&mut Placement)) {
+        let mut placement = self.placement.borrow().clone();
+        change(&mut placement);
+        if *self.placement.borrow() == placement {
+            return;
+        }
+        let saved = store::save(&placement);
+        if let Err(error) = &saved {
+            println!("placement: can't save it: {error}");
+        }
+        self.unsaved.set(saved.is_err());
+        self.placement.replace(placement);
+        self.place();
+    }
+
+    /// Updates the controls in the editor window.
+    fn show_placement(&self) {
+        if let Some(editor) = &*self.editor.borrow() {
+            let text = |text: Option<glib::GString>| text.map(String::from).unwrap_or_default();
+            let screens: Vec<_> = self.screens().iter().map(|screen| (text(screen.connector()), text(screen.description()))).collect();
+            let problem = self.unsaved.get().then_some("This couldn't be saved, so it only counts until you quit.");
+            editor.controls.show(&self.placement.borrow(), self.spot.borrow().size, &screens, problem);
+        }
     }
 
     /// The desktop takes keys while the screen is locked too, and gives them to the lock screen. So the panel has to
@@ -410,6 +616,10 @@ impl Ui {
         self.panel.replace(next);
         for effect in effects {
             self.perform(effect);
+        }
+        let shown = if self.panel.borrow().collapsed() { Shown::Handle } else { Shown::Panel };
+        if self.placement.borrow().shown != shown {
+            self.arrange(|placement| placement.shown = shown);
         }
         self.draw();
     }
@@ -643,8 +853,22 @@ impl Ui {
         }
 
         // The panel must never cover the desktop's question, or the window that explains it: "Deny" could be under it.
-        let asking = mode == Mode::Requesting || self.setup.borrow().is_some();
-        let layer = if asking { Layer::Bottom } else { Layer::Top };
+        let asking = panel.is_asking() || self.setup.borrow().is_some();
+        // Plasma puts the editor window in the middle of the screen. Where the panel would cover more of it than its
+        // margin, the panel goes behind it too. That is behind all other windows, so not where there is room for both.
+        let spot = self.spot.borrow();
+        let editor =
+            self.editor.try_borrow().ok().and_then(|editor| editor.as_ref().map(|editor| (editor.window.width(), editor.window.height())));
+        // Until the window has its size, these are close.
+        let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
+        let covers = !collapsed
+            && spot.screen.as_ref().is_some_and(|&(_, width, height)| {
+                let (panel_width, panel_height) = spot.size.panel();
+                let beside = (width - editor_width) / 2 + DIALOG_MARGIN;
+                let above = (height - TASKBAR - editor_height) / 2 + DIALOG_MARGIN;
+                MARGIN + panel_width > beside && MARGIN + panel_height > above
+            });
+        let layer = if asking || covers && mode == Mode::Editing { Layer::Bottom } else { Layer::Top };
         if self.window.layer() != layer {
             self.window.set_layer(layer);
         }
@@ -679,40 +903,71 @@ impl Ui {
                 Action::Chord(chord) => keyboard.as_ref().and_then(|keyboard| keyboard.layout_problem(chord)).map(Trouble::Blocked),
                 Action::Media(_) => Some(Trouble::Unavailable),
             };
-            tile.draw(button, off, panel.pressed() == Some(Tile(index as u8)), trouble.as_ref());
+            tile.draw(button, off, panel.pressed() == Some(Tile(index as u8)), trouble.as_ref(), spot.size);
         }
     }
 
-    /// Opens the editor, an ordinary window that takes the keyboard focus, or raises it. Nothing can be edited yet.
+    /// Opens the editor, an ordinary window that takes the keyboard focus, or raises it. Tiles can't be edited yet.
     fn open_editor(self: &Rc<Self>) {
         self.send(Event::OpenEditor);
         if let Some(editor) = &*self.editor.borrow() {
-            editor.present();
+            editor.window.present();
             return;
         }
         let note = gtk::Label::builder()
-            .label("The panel is paused while this window is open.\nEditing tiles comes later. Type here to check that this window takes the keyboard:")
+            .label("The panel is paused while this window is open. Changes count at once. Editing tiles comes later.")
             .wrap(true)
+            .max_width_chars(48)
             .xalign(0.0)
             .build();
-        let entry = gtk::Entry::new();
-        let close = gtk::Button::with_label("Close");
-        let quit = gtk::Button::with_label("Quit PointSlate");
-        let editor = dialog(&self.app, "Edit panel", &[note.upcast_ref(), entry.upcast_ref()], &[&quit, &close]);
-        let window = editor.clone();
-        close.connect_clicked(move |_| window.close());
+        let ui = Rc::downgrade(self);
+        let controls = Controls::new(move |choice| {
+            if let Some(ui) = ui.upgrade() {
+                ui.arrange(|placement| match choice {
+                    Choice::Corner(corner) => placement.corner = corner,
+                    Choice::Size(size) => placement.size = size,
+                    Choice::Screen(screen) => placement.screen = screen,
+                });
+            }
+        });
+        let reset = gtk::Button::with_mnemonic("_Reset placement");
+        let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
+        let close = gtk::Button::with_mnemonic("_Close");
+        let window = dialog(&self.app, "Edit panel", &[note.upcast_ref(), controls.root.upcast_ref()], &[&reset, &quit, &close]);
+        let ui = Rc::downgrade(self);
+        reset.connect_clicked(move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.arrange(|placement| *placement = Placement { shown: placement.shown, ..Placement::default() });
+                ui.send(Event::Expand);
+            }
+        });
+        let closing = window.clone();
+        close.connect_clicked(move |_| closing.close());
         let app = self.app.clone();
         quit.connect_clicked(move |_| app.quit());
         let ui = Rc::downgrade(self);
-        editor.connect_close_request(move |_| {
+        window.connect_close_request(move |_| {
             if let Some(ui) = ui.upgrade() {
                 ui.editor.replace(None);
                 ui.send(Event::CloseEditor);
             }
             glib::Propagation::Proceed
         });
-        self.editor.replace(Some(editor.clone()));
-        editor.present();
+        // Whether the panel would cover this window depends on its size.
+        for notify in [gtk::ApplicationWindow::connect_default_width_notify, gtk::ApplicationWindow::connect_default_height_notify] {
+            let ui = Rc::downgrade(self);
+            notify(
+                &window,
+                Box::new(move |_: &gtk::ApplicationWindow| {
+                    if let Some(ui) = ui.upgrade() {
+                        ui.draw();
+                    }
+                }),
+            );
+        }
+        self.editor.replace(Some(Editor { window: window.clone(), controls }));
+        self.show_placement();
+        window.present();
     }
 }
 

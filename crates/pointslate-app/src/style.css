@@ -1,4 +1,5 @@
-/* Colours and sizes from docs/kit/design/Interaction-Spec.md, standard size. */
+/* Colours and sizes from docs/kit/design/Interaction-Spec.md. First the standard size. The other two are at the end, and
+   what a panel's sizes add up to is in pointslate_core::placement. */
 window.panel { background: none; }
 .slate { background: #18263b; color: #ffffff; border-radius: 16px; padding: 12px; }
 .slate button { min-width: 48px; min-height: 48px; padding: 0 4px; border: none; border-radius: 10px; box-shadow: none; background: #32445c; color: #ffffff; font-weight: bold; }
@@ -32,3 +33,20 @@ window.panel { background: none; }
 .tile .hint { font-family: monospace; font-size: 12px; }
 .tile.blocked .hint, .tile.unavailable .hint { font-family: inherit; }
 .note { min-height: 38px; font-size: 13px; color: #dbe2ea; }
+
+.compact .status { min-width: 124px; font-size: 12px; }
+.compact .edit { padding: 0; }
+.compact .title { font-size: 13px; padding: 0; }
+.compact .tile, .compact .free { min-width: 100px; min-height: 72px; }
+.compact .tile .name { font-size: 13px; line-height: 1; margin: 0 3px; }
+.compact .tile .hint { font-size: 11px; }
+.compact .note { min-height: 34px; font-size: 12px; }
+
+.slate.large button { min-width: 56px; min-height: 56px; font-size: 18px; }
+.slate.large .status { min-width: 192px; }
+.slate.large .edit { padding: 0 12px; }
+.large .title { font-size: 21px; }
+.large .tile, .large .free { min-width: 164px; min-height: 116px; }
+.large .tile .name { font-size: 19px; }
+.large .tile .hint { font-size: 15px; }
+.large .note { min-height: 44px; font-size: 16px; }

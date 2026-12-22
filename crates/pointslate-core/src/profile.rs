@@ -93,6 +93,7 @@ macro_rules! named {
         }
     };
 }
+pub(crate) use named;
 
 named!(Icon {
     Plus = "plus",
@@ -408,7 +409,7 @@ impl fmt::Display for Refusal {
 
 /// JSON with all that matters for the checks. Generated readers are more lenient than the format: they also take a list
 /// in the place of an object, for example.
-enum Tree {
+pub(crate) enum Tree {
     Int(i64),
     Text(String),
     List(Vec<Tree>),
@@ -419,7 +420,7 @@ enum Tree {
 }
 
 impl Tree {
-    fn parse(bytes: &[u8]) -> Result<Self, Reason> {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, Reason> {
         let reason = Cell::new(Reason::Json);
         let mut json = serde_json::Deserializer::from_slice(bytes);
         let tree = Strict { depth: 0, reason: &reason }.deserialize(&mut json).map_err(|_| reason.get())?;
@@ -427,7 +428,7 @@ impl Tree {
         Ok(tree)
     }
 
-    fn is_clean(&self) -> bool {
+    pub(crate) fn is_clean(&self) -> bool {
         match self {
             Self::Text(text) => is_clean(text),
             Self::List(items) => items.iter().all(Self::is_clean),
@@ -446,7 +447,7 @@ impl Tree {
     }
 
     /// The values of an object that has these fields and no others.
-    fn fields<const N: usize>(self, names: [&str; N]) -> Option<[Self; N]> {
+    pub(crate) fn fields<const N: usize>(self, names: [&str; N]) -> Option<[Self; N]> {
         let Self::Object(mut fields) = self else { return None };
         if fields.len() != N {
             return None;
@@ -458,7 +459,7 @@ impl Tree {
         values.collect::<Option<Vec<_>>>()?.try_into().ok()
     }
 
-    fn int(&self) -> Option<i64> {
+    pub(crate) fn int(&self) -> Option<i64> {
         if let Self::Int(number) = self { Some(*number) } else { None }
     }
 
@@ -466,11 +467,11 @@ impl Tree {
         if let Self::Text(text) = self { Some(text) } else { None }
     }
 
-    fn text(self) -> Option<String> {
+    pub(crate) fn text(self) -> Option<String> {
         if let Self::Text(text) = self { Some(text) } else { None }
     }
 
-    fn one_of<T: Copy>(&self, all: &[T], name: fn(T) -> &'static str) -> Option<T> {
+    pub(crate) fn one_of<T: Copy>(&self, all: &[T], name: fn(T) -> &'static str) -> Option<T> {
         let text = self.as_str()?;
         all.iter().copied().find(|&value| name(value) == text)
     }
