@@ -138,17 +138,30 @@ Weeks 7 and 8 cover 20 hours. A tester can change the panel without triggering a
 - **Acceptance**  T13 passes on truncated data, a failed write and a restart after commit.
 - **Evidence**  [docs/evidence/P15.md](../../evidence/P15.md), commit `c0a2566`. In a test VM.
 
+### P16a · Try real hardware
+
+Added on 2026-12-22. Everything up to P15 was checked in virtual machines, with a simulated mouse and touchscreen. The full matrix stays with P25. This is one early run, so that a problem with real touch or a real monitor shows before testers meet it.
+
+- [ ] Run T01 and T02 with a real touchscreen, T10 with a real monitor that is unplugged, and the checks of `tools/vm` on Plasma 6.6.
+- **Estimate**  3 hours, from the reserve
+- **Dependencies**  P15
+- **Acceptance**  Record the result of each, or that the hardware wasn't there. Touch is only promised to testers if T01 and T02 passed with it.
+- **Evidence**  _Link the test result, build, image or decision here._
+
 ### P16 · Observe the first five users
 
 - [ ] Give five volunteers the written tasks. Collect timings and private feedback. Count successful installs separately from editor success.
 - **Estimate**  4 hours
-- **Dependencies**  P15
+- **Dependencies**  P15, P16a
 - **Acceptance**  Record a denominator for each task, permission refusals and the highest-frequency issue. Decide whether to revise.
+- **Added 2026-12-22**  Before the first tester, from P24: a labeled test build with its quick start, a consent note, and a way to report a problem. Finding five people takes days, so P17, P21, P18 and P19 go on meanwhile. Only P20 waits for the results.
 - **Evidence**  _Link the test result, build, image or decision here._
 
 ## 5. Add media and sharing
 
 Weeks 9 and 10 cover 20 hours. A second person can inspect and use an exported panel.
+
+Changed on 2026-12-22: the order is P17, P21, P18, P19. P20 moves to weeks 11 and 12, where P21 was, because it waits for the testers of P16.
 
 ### P17 · Control a selected player
 
@@ -162,7 +175,8 @@ Weeks 9 and 10 cover 20 hours. A second person can inspect and use an exported p
 
 - [ ] Use the file chooser. Read once within the cap, validate in memory and show resolved actions. Require confirmation and preserve the old profile.
 - **Estimate**  5 hours
-- **Dependencies**  P15
+- **Dependencies**  P21
+- **Changed 2026-12-22**  After P21, not before it: an imported panel becomes a new profile, as P21 says. With only one panel, an import could do nothing but replace it, and that would have been built and then taken out again.
 - **Acceptance**  T15 and T16 pass. No live input occurs while importing or previewing a panel.
 - **Evidence**  _Link the test result, build, image or decision here._
 
@@ -190,7 +204,8 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 
 - [ ] Enable create, rename, duplicate, switch and delete for everyone. Include Browser and Listening. Keep at least one profile. Validate imports as new profiles.
 - **Estimate**  5 hours
-- **Dependencies**  P20
+- **Dependencies**  P15
+- **Changed 2026-12-22**  Moved up, to after P17 and before P18. It needs nothing from P16 to P20. "Validate imports as new profiles" is done with P18.
 - **Acceptance**  At 12 profiles, explain the capacity limit and preserve all layouts. Switching while holding a tile cancels it. No account or supporter state exists.
 - **Evidence**  _Link the test result, build, image or decision here._
 
@@ -198,7 +213,7 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 
 - [ ] Build a per-user Flatpak on a clean runner. Use a stable app ID. Document runtime needs, install size and permissions.
 - **Estimate**  5 hours
-- **Dependencies**  P21
+- **Dependencies**  P20, P21
 - **Acceptance**  T18 passes. The same artifact contains all features and works offline after setup.
 - **Evidence**  _Link the test result, build, image or decision here._
 

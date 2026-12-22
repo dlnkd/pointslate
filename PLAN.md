@@ -2,7 +2,7 @@
 
 PointSlate (called Pinrow, its working name, in the kit) is a standalone floating shortcut panel for KDE Plasma 6 on Wayland. Tap a tile and the focused app gets a shortcut such as Reopen tab, with no loss of keyboard focus. It's free, with one Flatpak and no accounts. Imported 2026-12-18 from Pinrow-Planning-Kit-v2. The full kit is in [docs/kit/](docs/kit/README.md).
 
-Status: P01 ([evidence](docs/evidence/P01.md)), P02 ([evidence](docs/evidence/P02.md)) and P03 ([evidence](docs/evidence/P03.md)) are done, and so is P04: the first decision ([record](docs/evidence/P04.md)) is to continue, with **mouse support only** until a real touchscreen has passed T01 and T02. P05 ([evidence](docs/evidence/P05.md)), P06 ([evidence](docs/evidence/P06.md)), P07 ([evidence](docs/evidence/P07.md)), P08 ([evidence](docs/evidence/P08.md), [support matrix](docs/support-matrix.md)) and P09 ([evidence](docs/evidence/P09.md)) are done too, and so are P10 ([evidence](docs/evidence/P10.md)), P11 ([evidence](docs/evidence/P11.md)), with T10 still to repeat on a real desktop, P12 ([evidence](docs/evidence/P12.md), [quick start for testers](docs/tester/Quick-Start.md)) P13 ([evidence](docs/evidence/P13.md)), P14 ([evidence](docs/evidence/P14.md)) and P15 ([evidence](docs/evidence/P15.md)). Next task is **P16**, which needs five people.
+Status: P01 ([evidence](docs/evidence/P01.md)), P02 ([evidence](docs/evidence/P02.md)) and P03 ([evidence](docs/evidence/P03.md)) are done, and so is P04: the first decision ([record](docs/evidence/P04.md)) is to continue, with **mouse support only** until a real touchscreen has passed T01 and T02. P05 ([evidence](docs/evidence/P05.md)), P06 ([evidence](docs/evidence/P06.md)), P07 ([evidence](docs/evidence/P07.md)), P08 ([evidence](docs/evidence/P08.md), [support matrix](docs/support-matrix.md)) and P09 ([evidence](docs/evidence/P09.md)) are done too, and so are P10 ([evidence](docs/evidence/P10.md)), P11 ([evidence](docs/evidence/P11.md)), with T10 still to repeat on a real desktop, P12 ([evidence](docs/evidence/P12.md), [quick start for testers](docs/tester/Quick-Start.md)) P13 ([evidence](docs/evidence/P13.md)), P14 ([evidence](docs/evidence/P14.md)) and P15 ([evidence](docs/evidence/P15.md)). Next are **P16a** and **P16**, which need real hardware and five people. **P17** can go on meanwhile.
 
 Run `./check.sh` before every commit, and `./check.sh --fresh` to build a clean checkout in a container. On a computer without Rust or GTK, use `tools/in-container.sh ./check.sh`. `tools/vm/p02.py` to `p15.py` run those tasks' checks in a test VM, `clip.py` records the walkthrough, and `packaging/` has the Flatpak; make sure that no other session is using that VM. `tools/record-env.sh` prints the details each test record needs, and `tools/pointkeys-baseline.sh` shows whether PointKeys or KWin's keyboard setting changed.
 
@@ -40,14 +40,23 @@ Budget is 160 h plus 20 h in reserve, at about 10 h a week. The first experiment
 - [x] **Weeks 1–2 · Prove the tap (P01–P04).** One tile sends Ctrl+Shift+T exactly once while the browser keeps focus, in a per-user Flatpak, then T01–T04 run. **Gate:** if it still fails after 20 h, pause and decide whether to narrow the scope or stop.
 - [x] **Weeks 3–4 · Harden input (P05–P08).** Gesture reducer, keymaps, failure and rearm handling, second machine. Keep only the configurations that pass.
 - [ ] **Weeks 5–6 · Build the panel (P09–P12).** Panel model against the fixtures, Browser preset, placement, first-run flow.
-- [ ] **Weeks 7–8 · Make it editable (P13–P16).** Editor, arranging tiles, atomic save, five-user test. Fix onboarding if fewer than 4 of the 5 finish.
-- [ ] **Weeks 9–10 · Media and sharing (P17–P20).** MPRIS, import review screen, export, first-use fixes.
-- [ ] **Weeks 11–12 · One free release (P21–P24).** Profiles, Flatpak, update and rollback, test build.
+- [ ] **Weeks 7–8 · Make it editable (P13–P16).** Editor, arranging tiles, atomic save, one run on real hardware (P16a), five-user test. Fix onboarding if fewer than 4 of the 5 finish.
+- [ ] **Weeks 9–10 · Media and sharing (P17, P21, P18, P19).** MPRIS, profiles, import review screen, export. These don't wait for the five testers.
+- [ ] **Weeks 11–12 · One free release (P20, P22–P24).** First-use fixes from the testers, Flatpak, update and rollback, test build.
 - [ ] **Weeks 13–14 · Release candidate (P25–P28).** Native test matrix, download path, triage, freeze.
 - [ ] **Weeks 15–16 · Launch and measure (P29–P32).** Walkthrough, project page on dlnkd.com, release, 48-hour, 7-day and 30-day reviews.
 - [ ] **Weeks 17–18 · Reserve.** Cut optional features before adding time.
 
 A task is ticked off only once its Evidence field in the Build Checklist is filled in.
+
+### Changed on 2026-12-22
+
+The kit's own plan and its PDF still have the first order. These four things differ here, in the Build Checklist and in the task files:
+
+- **Real hardware comes earlier.** P16a is new: one run with a real touchscreen and a real monitor, and the checks on Plasma 6.6, before testers get a build. Until then all results are from virtual machines. Its 3 hours come from the reserve, so there are 33 tasks and 163 hours now.
+- **P16 doesn't hold up the rest.** Finding five people takes days. P17, P21, P18 and P19 need nothing from them. Only P20 does.
+- **Profiles before import.** P21 moved up, to before P18: an imported panel becomes a new profile. With one panel, an import could only replace it, and that would have been built twice.
+- **Testers get what they need now.** A consent note and a way to report a problem come with the test build for P16, and not only with P24.
 
 ## Notes for this setup
 
