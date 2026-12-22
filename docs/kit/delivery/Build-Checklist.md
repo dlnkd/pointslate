@@ -202,12 +202,12 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 
 ### P21 · Support multiple profiles
 
-- [ ] Enable create, rename, duplicate, switch and delete for everyone. Include Browser and Listening. Keep at least one profile. Validate imports as new profiles.
+- [x] Enable create, rename, duplicate, switch and delete for everyone. Include Browser and Listening. Keep at least one profile. Validate imports as new profiles.
 - **Estimate**  5 hours
 - **Dependencies**  P15
 - **Changed 2026-12-22**  Moved up, to after P17 and before P18. It needs nothing from P16 to P20. "Validate imports as new profiles" is done with P18.
 - **Acceptance**  At 12 profiles, explain the capacity limit and preserve all layouts. Switching while holding a tile cancels it. No account or supporter state exists.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P21.md](../../evidence/P21.md), commits `db19a98` to `5936a83`. In a test VM. Imports as new profiles are left for P18, as planned.
 
 ### P22 · Package a single free release
 
