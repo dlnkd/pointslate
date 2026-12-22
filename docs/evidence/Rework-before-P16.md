@@ -25,7 +25,7 @@ Commit `dc3aff7`, as a Flatpak (SHA-256 `73142b899f9bc420fad64be2978e20332448bca
 | P14, arranging buttons | 51 of 51 |
 | P15, saving | 53 of 53 |
 | P11, placement and screens | 166 of 166 |
-| P12, first use | 54 of 54, and its window part on the build without a package, 14 of 14 |
+| P12, first use | 54 of 54, and its window part on the build without a package, 11 of 11 |
 | P02 and P03, the panel and keyboard access | 46 of 46 and 48 of 48 |
 | P10, the states | 55 of 55 |
 | T01 to T04, P05, P06, P07's lock, P08's first start, held, sticky and quick | 37, 19, 70, 7 and 27 |

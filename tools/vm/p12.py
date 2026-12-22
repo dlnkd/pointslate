@@ -88,7 +88,8 @@ def support():
 def window():
     """The panel can't float: no layer shell. Here that is X11, through Xwayland."""
     if "flatpak" in RUN: print("      skipped: this needs the plain build"); return
-    one_screen(); sh(f"pkill -x pointslate; pkill -x receiver; sleep .5; rm -rf {STATE}"); move(400, 200)
+    # One layout: with a second one left over from another check, Alt with a letter doesn't reach this window's buttons.
+    one_screen(); layouts("us"); sh(f"pkill -x pointslate; pkill -x receiver; sleep .5; rm -rf {STATE} {CONFIG}"); move(400, 200)
     x11 = "env GDK_BACKEND=x11 $(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY)=') $HOME/ps/pointslate"
     start(x11, "$HOME/ps/panel.log"); time.sleep(4); all_ = names()
     ok("an ordinary window that says preview only", ("PointSlate · Preview only" in all_, ONLY in all_, UNSUPPORTED in all_), (True, True, True)); box = seen(shot(f"{OUT}/p12-window.png"))

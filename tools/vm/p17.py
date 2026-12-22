@@ -221,4 +221,5 @@ parts = {"none": none, "one": one, "two": two, "leaves": leaves, "handover": han
 __all__ = exports(parts)
 if __name__ == "__main__":
     try: run(parts, sys.argv[1:])
-    finally: sh("pkill -x elisa; pkill -f 'fake_player[.]py'"); one_screen()
+    # Its panel isn't the one that other checks expect to find.
+    finally: sh(f"pkill -x elisa; pkill -f 'fake_player[.]py'; pkill -x pointslate; rm -rf {CONFIG}"); one_screen()

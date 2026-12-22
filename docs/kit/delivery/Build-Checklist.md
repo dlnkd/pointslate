@@ -165,11 +165,11 @@ Changed on 2026-12-22: the order is P17, P21, P18, P19. P20 moves to weeks 11 an
 
 ### P17 · Control a selected player
 
-- [ ] List MPRIS players and support Play/Pause, Next and Previous. Respect capabilities. Ask when multiple players are available.
+- [x] List MPRIS players and support Play/Pause, Next and Previous. Respect capabilities. Ask when multiple players are available.
 - **Estimate**  5 hours
 - **Dependencies**  P10
 - **Acceptance**  T14 passes. Disappearing or unavailable players never redirect to a different device or shortcut.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P17.md](../../evidence/P17.md), commit `a254904`. In a test VM, with test players and Elisa.
 
 ### P18 · Import with a review screen
 
