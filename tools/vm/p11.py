@@ -95,7 +95,7 @@ def window():
 
 def restart():
     one_screen(); fresh(); choose("Top right", "Compact"); again(); there("a new start: same corner and size", "top-right", "compact", (1280, 800))
-    act("Panel menu"); time.sleep(1.2); key("alt", "o"); time.sleep(.7); again(); h = seen(shot(f"{OUT}/p11.png")); ok("collapsed, and started again: still the handle, in its corner", (saved()["shown"], h[2] - h[0] < 90, near((h[2], h[1]), (1264, 16))), ("handle", True, True))
+    act("Panel settings"); time.sleep(1.2); key("alt", "o"); time.sleep(.7); again(); h = seen(shot(f"{OUT}/p11.png")); ok("collapsed, and started again: still the handle, in its corner", (saved()["shown"], h[2] - h[0] < 90, near((h[2], h[1]), (1264, 16))), ("handle", True, True))
     sh(RUN); time.sleep(.8); there("a second start shows the panel", "top-right", "compact", (1280, 800)); again(); there("and it stays shown", "top-right", "compact", (1280, 800))
     choose("Large"); sh("pkill -9 -x pointslate"); panel(); there("after a crash: as before it", "top-right", "large", (1280, 800))
     kscreen(f"output.{ONE}.scale.2"); again(); there("started at 200%: steps down", "top-right", "standard", (640, 400), 2); kscreen(f"output.{ONE}.scale.1"); there("back at 100%: large again", "top-right", "large", (1280, 800))

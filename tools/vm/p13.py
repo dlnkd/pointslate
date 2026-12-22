@@ -1,5 +1,5 @@
 """The P13 checks, with T11: one button is changed in a draft. The draft can't act, and only becomes the panel when it is saved (see drive.py).
-Usage: p13.py [isolation|cancel|save|controls|preview]...
+Usage: p13.py [isolation|cancel|save|controls|preview|grip]...
 """
 import sys
 
@@ -125,7 +125,21 @@ def preview():
     edit(s); act("Button 5, Reload, Ctrl+R"); preset("Address"); act("Save panel"); time.sleep(.8); click(*s["tile"]); time.sleep(.4)
     ok("changed back to the example, it says what Firefox does again", "Ctrl+L goes to the address bar in Firefox. Nothing was sent. To use it, press Enable." in names(), True)
 
-parts = {"isolation": isolation, "cancel": cancel, "save": save, "controls": controls, "preview": preview}
+def grip():
+    """The grip while the editor is open, also of a panel that was collapsed from the window it had open before."""
+    s = begin(); act("Panel settings"); time.sleep(1.2); edit(s); ok("Edit with the panel's own window open", "Save panel" in names(), True)
+    act("Collapse"); time.sleep(.8); all_ = names()
+    ok("Collapse from that window: the grip still leads to the editor", (saved()["shown"], "Show the editor" in all_, "Show the panel" in all_, "Save panel" in all_), ("handle", True, False, True))
+    act("Show the editor"); time.sleep(.8); all_ = names()
+    ok("and pressing it leaves the panel as it is", (saved()["shown"], "Show the editor" in all_, "Save panel" in all_, "Reopen tab, Ctrl+Shift+T" in all_), ("handle", True, True, False))
+    act("Cancel"); time.sleep(.8); all_ = names()
+    ok("after the editor, it is the grip of a collapsed panel", ("Show the panel" in all_, "Show the editor" in all_, "Save panel" in all_), (True, False, False))
+    act("Show the panel"); time.sleep(.8); ok("which brings the panel back", (saved()["shown"], "Reopen tab, Ctrl+Shift+T" in names(), keys()), ("panel", True, []))
+    edit(s); sh(RUN); time.sleep(1.2); all_ = names()
+    ok("started again while editing: the editor, and no other window", ("Save panel" in all_, "Quit PointSlate" in all_, sh("pgrep -x -c pointslate")), (True, False, "1")); key("alt", "c"); time.sleep(.6)
+    sh(RUN); time.sleep(1.2); ok("started again otherwise: the panel's own window", "Quit PointSlate" in names(), True); key("alt", "c")
+
+parts = {"isolation": isolation, "cancel": cancel, "save": save, "controls": controls, "preview": preview, "grip": grip}
 __all__ = exports(parts)
 if __name__ == "__main__":
     try: run(parts, sys.argv[1:])

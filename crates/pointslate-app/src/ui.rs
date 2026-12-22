@@ -30,11 +30,12 @@ mod place;
 /// How long the desktop may take to confirm a shortcut. It normally takes a few milliseconds.
 const ANSWER: Duration = Duration::from_secs(1);
 
-/// The width of the setup and editor windows, unless their text needs more, and the space around what is in them.
+/// The width of the setup window and of the panel's own window, unless their text needs more, and the space around what
+/// is in them. The editor is as wide as what it shows.
 const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
 /// The most that is left of a panel that isn't shown whole.
-const HANDLE: (i32, i32) = (72, 72);
+const HANDLE: (i32, i32) = (80, 72);
 /// About the height of the smaller of these windows, for as long as their real size isn't known.
 const EDITOR_HEIGHT: i32 = 380;
 
@@ -188,7 +189,10 @@ pub fn show(app: &gtk::Application) {
     if let Some(ui) = UI.with_borrow(Clone::clone) {
         let collapsed = ui.panel.borrow().collapsed();
         let setup = ui.setup.borrow().as_ref().map(|setup| setup.window.clone());
+        let editing = ui.tiles_window.borrow().as_ref().map(|open| open.window.clone());
         match setup {
+            // While the editor is open, the panel is out of the way whatever else is true of it.
+            _ if editing.is_some() => editing.iter().for_each(gtk::prelude::GtkWindowExt::present),
             _ if collapsed => ui.send(Event::Expand),
             Some(setup) => setup.present(),
             None if ui.floating => ui.open_placement(),
@@ -410,13 +414,13 @@ impl Ui {
             });
         };
         // The grip is the way to everything about the panel itself. Of a panel that isn't shown whole, it is all there
-        // is, and brings back what is missing.
+        // is: while the editor is open it leads back to the editor, and otherwise it brings the panel back.
         on(&grip, |ui| {
             let collapsed = ui.panel.borrow().collapsed();
             let editing = ui.tiles_window.borrow().as_ref().map(|open| open.window.clone());
             match editing {
-                _ if collapsed => ui.send(Event::Expand),
                 Some(editor) => editor.present(),
+                None if collapsed => ui.send(Event::Expand),
                 None => ui.open_placement(),
             }
         });
@@ -698,9 +702,9 @@ impl Ui {
             self.slate.remove_css_class("handle")
         }
         let grip = match (collapsed, tucked) {
-            (true, _) => "Show the panel",
-            (false, true) => "Show the editor",
-            (false, false) => "Panel menu",
+            (_, true) => "Show the editor",
+            (true, false) => "Show the panel",
+            (false, false) => "Panel settings",
         };
         self.grip.update_property(&[gtk::accessible::Property::Label(grip)]);
 
@@ -714,7 +718,7 @@ impl Ui {
         // As wide as the wider one and as high as the higher one, if both are open.
         let sizes = [placement, tiles_window].into_iter().flatten().map(|window| (window.width(), window.height()));
         let editor = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
-        // Until the window has its size, these are close.
+        // Until a window has its size. For the editor this is too little, for the moment that takes.
         let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
         let covers = spot.screen.as_ref().is_some_and(|&(_, width, height)| {
             // Of a panel that isn't shown whole, only the grip is there.
@@ -734,7 +738,7 @@ impl Ui {
             Mode::Requesting => (icon::CLOCK, "Waiting…", "Waiting for your answer to the desktop's question"),
             Mode::Paused => (icon::PAUSE, "Paused · Arm", "Paused. Arm the panel"),
             Mode::Ready => (icon::CHECK, "Ready", "Ready. Pause the panel"),
-            Mode::Editing => (icon::PENCIL, "Editing", "Paused while a window of PointSlate is open"),
+            Mode::Editing => (icon::PAUSE, "Paused", "Paused while a window of PointSlate is open"),
             Mode::Suspended => (icon::LOCK, "Locked", "Paused while the screen is locked"),
         };
         self.status_icon.set(icon);

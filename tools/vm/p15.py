@@ -113,12 +113,13 @@ def unreadable():
 
 def quitting():
     """Quit asks before a changed draft is lost."""
-    s = begin(access=False); change(s, 3, "Reload"); sh(RUN); time.sleep(1.2); key("alt", "q"); time.sleep(.8); shot(f"{OUT}/p15-8-quit.png")
+    # Quit is in the panel's own window, which has to be open before the editor: while editing, the grip leads to the editor.
+    s = begin(access=False); menu(s); change(s, 3, "Reload"); press("Quit PointSlate"); time.sleep(.8); shot(f"{OUT}/p15-8-quit.png")
     ok("Quit with a changed draft asks", ("Quit without saving?" in names(), sh("pgrep -x -c pointslate")), (True, "1")); press("Keep editing")
     ok("Keep editing: still there, with the draft", (short(places())[2], sh("pgrep -x -c pointslate")), ("Reload", "1"))
     press("Quit PointSlate"); time.sleep(.6); ok("Quit again asks again", "Quit without saving?" in names(), True); press("Quit without saving"); time.sleep(1)
     ok("Quit: PointSlate ends, and nothing was saved", (sh("pgrep -x pointslate"), ls()), ("", []))
-    panel(); edit(s); sh(RUN); time.sleep(1.2); key("alt", "q"); time.sleep(1); ok("with nothing changed, Quit doesn't ask", sh("pgrep -x pointslate"), "")
+    panel(); menu(s); edit(s); press("Quit PointSlate"); time.sleep(1); ok("with nothing changed, Quit doesn't ask", sh("pgrep -x pointslate"), "")
 
 parts = {"restart": restart_, "disk": disk, "conflict": conflict, "unreadable": unreadable, "quitting": quitting}
 __all__ = exports(parts)

@@ -191,7 +191,7 @@ impl Ui {
         controls.root.set_visible(self.floating);
         reset.set_visible(self.floating);
         let collapse = gtk::Button::with_mnemonic("C_ollapse");
-        collapse.set_tooltip_text(Some("Leave only the grip. Pressing it brings the panel back."));
+        collapse.set_tooltip_text(Some("Leave only the grip of the panel. Pressing the grip brings the panel back."));
         let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
         let close = gtk::Button::with_mnemonic("_Close");
         let parts = [note.upcast_ref::<gtk::Widget>(), controls.root.upcast_ref(), reset.upcast_ref()];

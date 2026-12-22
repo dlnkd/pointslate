@@ -104,6 +104,9 @@ pub struct TileEditor {
     note: RefCell<Option<String>>,
     /// Set while the controls are filled in, which isn't a change.
     showing: Cell<bool>,
+    /// When Add last made a button. The same control is Remove a moment later, and the second half of a double-click
+    /// must not take the new button away again.
+    added: Cell<Option<std::time::Instant>>,
     changed: Box<dyn Fn(&Self)>,
 }
 
@@ -147,6 +150,9 @@ fn wide_problem(conflict: &Conflict) -> String {
         Conflict::Edge => "This button is at the right edge, and a wide one needs the place to its right. Move it first.".to_owned(),
     }
 }
+
+/// Longer than any desktop's time between the two clicks of a double-click.
+const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(600);
 
 const HOW_TO_MOVE: &str = "Press the place it should go to. Or use the arrow keys and Enter. Escape leaves it where it is.";
 
@@ -279,6 +285,7 @@ impl TileEditor {
             bad_label: Cell::default(),
             note: RefCell::default(),
             showing: Cell::default(),
+            added: Cell::default(),
             changed: Box::new(changed),
         });
 
@@ -462,6 +469,7 @@ impl TileEditor {
     fn read_remove(&self, selected: Selected) {
         let mut draft = self.draft.borrow_mut();
         match selected {
+            Selected::Button(_) if self.added.get().is_some_and(|then| then.elapsed() < DOUBLE_CLICK) => {}
             Selected::Button(button) => {
                 draft.remove(button);
                 self.selected.set(None);
@@ -472,6 +480,7 @@ impl TileEditor {
                 if let Ok(button) = draft.add(slot, &BLANK) {
                     self.selected.set(Some(Selected::Button(button)));
                     self.label_before.replace(BLANK.name.to_owned());
+                    self.added.set(Some(std::time::Instant::now()));
                 }
             }
         }
@@ -619,7 +628,7 @@ impl TileEditor {
         let empty = matches!(self.selected.get(), Some(Selected::Empty(_)));
         self.inspector.set_sensitive(button.is_some() || empty);
         self.undo.set_sensitive(draft.can_undo());
-        // In an empty place, only an action can be chosen: that makes the button.
+        // In an empty place there is nothing to change yet: an action from the list makes a button, and so does Add.
         for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref()] {
             control.set_sensitive(button.is_some());
         }
