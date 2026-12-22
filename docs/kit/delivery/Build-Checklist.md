@@ -128,7 +128,7 @@ Weeks 7 and 8 cover 20 hours. A tester can change the panel without triggering a
 - **Estimate**  5 hours
 - **Dependencies**  P13
 - **Acceptance**  T12 passes. An invalid drop leaves the layout unchanged and explains the conflict.
-- **Evidence**  [docs/evidence/P14.md](../../evidence/P14.md), commit `6882d75`. In a test VM, with a mouse.
+- **Evidence**  [docs/evidence/P14.md](../../evidence/P14.md), commits `6882d75` to `4955714`. In a test VM, with a mouse.
 
 ### P15 · Save and recover
 
