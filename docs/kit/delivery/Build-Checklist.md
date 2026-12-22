@@ -132,11 +132,11 @@ Weeks 7 and 8 cover 20 hours. A tester can change the panel without triggering a
 
 ### P15 · Save and recover
 
-- [ ] Commit a validated new revision atomically. Keep a known-good backup, manage conflicts, support undo and test disk errors.
+- [x] Commit a validated new revision atomically. Keep a known-good backup, manage conflicts, support undo and test disk errors.
 - **Estimate**  5 hours
 - **Dependencies**  P14
 - **Acceptance**  T13 passes on truncated data, a failed write and a restart after commit.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P15.md](../../evidence/P15.md), commit `c0a2566`. In a test VM.
 
 ### P16 · Observe the first five users
 

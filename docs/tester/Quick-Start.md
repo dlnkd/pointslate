@@ -1,6 +1,6 @@
 # PointSlate · Quick start for testers
 
-This page goes with the test build `PointSlate-f168e9d.flatpak` (P12). Later versions differ: Edit changes the buttons there, and where the panel goes is behind its Placement button. The page gets rewritten for the next test build.
+This page goes with the test build `PointSlate-f168e9d.flatpak` (P12). Later versions differ: Edit changes the buttons there and saves them, and where the panel goes is behind its Placement button. The page has to be rewritten for the test build of P16.
 
 PointSlate is a small panel of buttons that floats above your windows. A button sends a keyboard shortcut, such as Reopen tab, to the window you are working in. This is a test build: it has one panel, for a web browser, and its buttons can't be changed yet.
 
