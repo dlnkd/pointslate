@@ -180,8 +180,7 @@ impl Ui {
 
     /// Puts a sentence where the answer to a tap goes, for something that ended after its window was closed.
     fn note_result(&self, message: &str) {
-        self.result.replace(Some(message.to_owned()));
-        self.draw();
+        self.answer(message.to_owned());
     }
 }
 

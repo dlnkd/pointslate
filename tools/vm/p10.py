@@ -22,12 +22,12 @@ def begin(names="us"):
 def read():
     """The panel as a screen reader has it: its status, its six tiles and whether they can be used, and the line at the bottom."""
     nodes = tree(); buttons = [(name, usable) for role, usable, name in nodes if role == "button"]; first = next(i for i, b in enumerate(buttons) if "Ctrl" in b[0] or "layout" in b[0])
-    window = [n for n in nodes if n[0] == "frame"].index(("frame", True, "PointSlate")); starts = [i for i, n in enumerate(nodes) if n[0] == "frame"] + [len(nodes)]
+    window = [n for n in nodes if n[0] in WINDOWS].index(("frame", True, "PointSlate")); starts = [i for i, n in enumerate(nodes) if n[0] in WINDOWS] + [len(nodes)]
     note = [name for role, _, name in nodes[starts[window]:starts[window + 1]] if role == "label"][-1]
     return {"status": buttons[first - 2], "tiles": [b[0] for b in buttons[first:first + 6]], "usable": [b[1] for b in buttons[first:first + 6]], "note": note}
 def window(title):
     """The text in one of the ordinary windows, and the names of its buttons."""
-    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] == "frame"] + [len(nodes)]
+    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] in WINDOWS] + [len(nodes)]
     for a, b in zip(at, at[1:]):
         if nodes[a][2] == title: return next(n[2] for n in nodes[a:b] if n[0] == "label"), [n[2] for n in nodes[a:b] if n[0] == "button"]
 def corner(s, tile, png):

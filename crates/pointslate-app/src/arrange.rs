@@ -6,6 +6,8 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use pointslate_core::placement::{Corner, Placement, Size};
 
+use crate::aloud;
+
 const CORNERS: [(Corner, &str); 4] = [
     (Corner::TopLeft, "Top left"),
     (Corner::TopRight, "Top right"),
@@ -81,7 +83,7 @@ impl Controls {
             }
         });
         // Below the choices, so that none of them moves under the pointer when it appears.
-        let note = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(48).lines(2).build();
+        let note = gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(48).lines(2).css_classes(["two-lines"]).build();
 
         // The corners are where they are on the screen.
         let map = gtk::Grid::builder().row_spacing(4).column_spacing(4).column_homogeneous(true).hexpand(true).build();
@@ -105,6 +107,11 @@ impl Controls {
         row.update_relation(&[gtk::accessible::Relation::LabelledBy(&[size_name.upcast_ref()])]);
         screen.update_relation(&[gtk::accessible::Relation::LabelledBy(&[screen_name.upcast_ref()])]);
         Self { root, corners, sizes, screen_name, screen, connectors, names: RefCell::default(), note, showing }
+    }
+
+    /// What it says below the choices now: why the panel isn't as chosen, if so.
+    pub fn says(&self) -> String {
+        self.note.text().into()
     }
 
     /// Shows the placement as it is now. `screens` has the connector and the description of each screen.
@@ -153,6 +160,10 @@ impl Controls {
             }
             (None, None) => String::new(),
         };
+        // A screen reader says it when it changes: it is about a choice that was just made, somewhere else in the window.
+        if self.note.text() != note {
+            aloud::say(&self.note, &note);
+        }
         self.note.set_label(&note);
         self.showing.set(false);
     }

@@ -191,6 +191,8 @@ def act(name):
     """Presses a button by its name, as a screen reader does."""
     done = sh(f"echo {base64.b64encode(f'NAME = {name!r}{chr(10)}{ACT}'.encode()).decode()} | base64 -d | timeout 20 python3 -").splitlines()[-1]; time.sleep(.5)
     if done != "True": ok(f"{name} can be pressed", done, "True")
+# What a window of PointSlate is for a screen reader: the panel and the ordinary windows are frames, and the questions that they ask are dialogs.
+WINDOWS = ("frame", "dialog")
 def names(): return [name for _, _, name in tree()]
 def seen(png, left=0, right=None):
     """The box around everything in the panel's color, in the part of a picture between two columns."""

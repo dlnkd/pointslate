@@ -208,6 +208,8 @@ impl Ui {
         choose.add_css_class("suggested-action");
         let parts = [text.upcast_ref::<gtk::Widget>(), list.upcast_ref(), about.upcast_ref()];
         let window = dialog(&self.app, "Media player", &parts, &[&cancel, &choose]);
+        // With no player open the keyboard starts here, and a screen reader says the window's first line with it.
+        cancel.update_relation(&[gtk::accessible::Relation::DescribedBy(&[text.upcast_ref()])]);
         let closing = window.clone();
         cancel.connect_clicked(move |_| closing.close());
         let (ui, closing) = (Rc::downgrade(self), window.clone());
@@ -249,13 +251,18 @@ impl Ui {
     /// Brings the two windows that name players up to date.
     pub(super) fn show_players(self: &Rc<Self>) {
         if let Some(editor) = &*self.editor.borrow() {
-            editor.media.set_label(&self.media_line());
+            let line = self.media_line();
+            // Players come and go while the window is open. A screen reader says what that changed here.
+            if !editor.media.text().is_empty() && editor.media.text() != line {
+                aloud::say(&editor.media, &line);
+            }
+            editor.media.set_label(&line);
         }
         let chooser = self.chooser.borrow();
         let Some(chooser) = chooser.as_ref() else { return };
         let players = self.players.borrow();
         let running = players.running();
-        chooser.text.set_label(&match (players.state(), running.is_empty()) {
+        let text = match (players.state(), running.is_empty()) {
             (State::Missing { title, .. }, true) => {
                 format!("{title} has closed, and no other media player is open. Open one, and it will be listed here.")
             }
@@ -266,7 +273,12 @@ impl Ui {
             (_, true) if self.bus.borrow().is_none() => "PointSlate can't reach media players on this desktop.".to_owned(),
             (_, true) => "No media player is open. Open one, and it will be listed here.".to_owned(),
             (_, false) => "Which player are the media buttons for?".to_owned(),
-        });
+        };
+        // Players come and go while the window is open. A screen reader says what that changed in its first line.
+        if !chooser.text.text().is_empty() && chooser.text.text() != text {
+            aloud::say(&chooser.text, &text);
+        }
+        chooser.text.set_label(&text);
         // A player that closed isn't marked any more, and nothing else is in its place: not one that has its name now.
         let is = |player: &media::Player, (name, owner): &(String, String)| &player.name == name && &player.owner == owner;
         let marked = chooser.marked.borrow().clone().filter(|marked| running.iter().any(|player| is(player, marked)));
@@ -275,7 +287,7 @@ impl Ui {
             chooser.list.remove(&row);
         }
         for (player, label) in running.iter().zip(media::choices(running)) {
-            let row = gtk::CheckButton::builder().label(label).group(&chooser.group).build();
+            let row = gtk::CheckButton::builder().label(label).group(&chooser.group).css_classes(["choice"]).build();
             row.set_active(marked.as_ref().is_some_and(|marked| is(player, marked)));
             let (ui, this) = (Rc::downgrade(self), (player.name.clone(), player.owner.clone()));
             row.connect_toggled(move |row| {
@@ -289,6 +301,9 @@ impl Ui {
             });
             chooser.list.append(&row);
         }
+        // Whether the keyboard can go to the list has changed with its rows.
+        chooser.list.set_visible(!running.is_empty());
+        stops_changed(&chooser.list);
         // The keyboard starts at the marked player, or at the first one: from there, the arrow keys and Space choose.
         // A list that changed under the keyboard gets it back the same way.
         let focus = gtk::prelude::GtkWindowExt::focus(&chooser.window);
@@ -299,7 +314,6 @@ impl Ui {
                 row.grab_focus();
             }
         }
-        chooser.list.set_visible(!running.is_empty());
         chooser.choose.set_sensitive(marked.is_some());
     }
 }

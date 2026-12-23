@@ -7,7 +7,7 @@ use super::*;
 
 const NO_NAME: &str = "A name needs something to read, and only characters that can be shown.";
 const TAKEN: &str = "Another panel has this name.";
-/// The most room that the list takes, in pixels: about seven panels. With more, it scrolls.
+/// The most room that the list takes, in pixels: about six panels. With more, it scrolls.
 const LIST_HEIGHT: i32 = 220;
 
 /// The window that lists the panels.
@@ -19,6 +19,11 @@ pub(super) struct Profiles {
     rows: gtk::ScrolledWindow,
     /// How the last change ended, if it didn't work. It stays until a change does.
     said: RefCell<Option<String>>,
+    /// Set when that is new, so that a screen reader says it even if the same words were there before.
+    fresh: Cell<bool>,
+    /// What the list last said about how many panels there are, where that stops something: at one, and at twelve.
+    /// It is said when that becomes so, and not each time it is shown again after another sentence.
+    standing: Cell<Option<&'static str>>,
     /// Never shown: it makes a list of one a choice like any other.
     group: gtk::CheckButton,
     count: gtk::Label,
@@ -44,6 +49,20 @@ impl Profiles {
 /// What the header's button for the list is called, for screen readers.
 pub(super) fn spoken(name: &str) -> String {
     format!("Panel {name}. Choose a panel")
+}
+
+/// What a screen reader says after a change to the panels that worked. Whoever looks at the list sees it there. Nothing
+/// for another panel being put in use: the list says that itself, where the keyboard is.
+fn outcome(before: &Saved, after: &Saved) -> Option<String> {
+    let (was, now) = (before.panel().name(), after.panel().name());
+    match after.panels().len().cmp(&before.panels().len()) {
+        std::cmp::Ordering::Greater => Some(format!("\u{201c}{now}\u{201d} was added, and is the panel in use now.")),
+        std::cmp::Ordering::Less => Some(format!("\u{201c}{was}\u{201d} was deleted. \u{201c}{now}\u{201d} is the panel in use now.")),
+        std::cmp::Ordering::Equal if before.active() == after.active() && was != now => {
+            Some(format!("This panel is called \u{201c}{now}\u{201d} now."))
+        }
+        std::cmp::Ordering::Equal => None,
+    }
 }
 
 /// Why a change wasn't made, in a sentence.
@@ -110,7 +129,8 @@ impl Ui {
             }
             changes.append(&row);
         }
-        let message = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).visible(false).build();
+        // Always there, with room for two lines, so that the window keeps its size when there is something to say.
+        let message = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
         let close = gtk::Button::with_mnemonic("_Close");
         // Twelve rows are higher than a small screen has room for, next to everything else.
         let rows = gtk::ScrolledWindow::builder()
@@ -169,6 +189,12 @@ impl Ui {
             glib::Propagation::Proceed
         });
         self.follow_size(&window);
+        // What it says below the list when it opens: why there is no deleting at one panel, or no adding at twelve.
+        let ui = Rc::downgrade(self);
+        say_when_active(&window, move || {
+            let ui = ui.upgrade();
+            ui.and_then(|ui| ui.profiles.borrow().as_ref().map(|open| open.message.text().to_string())).unwrap_or_default()
+        });
         let group = gtk::CheckButton::new();
         let showing = Cell::new(false);
         self.profiles.replace(Some(Profiles {
@@ -176,6 +202,8 @@ impl Ui {
             list,
             rows,
             said: RefCell::default(),
+            fresh: Cell::default(),
+            standing: Cell::default(),
             group,
             count,
             name,
@@ -206,6 +234,7 @@ impl Ui {
         let Some(profiles) = profiles.as_ref() else { return };
         let stored = self.stored.borrow();
         profiles.showing.set(true);
+        profiles.fresh.set(message.is_some());
         profiles.said.replace(message.map(str::to_owned));
         // The same panels, with another one in use: the rows stay, and with them where the list is scrolled to and
         // where the keyboard is.
@@ -220,7 +249,7 @@ impl Ui {
                 profiles.list.remove(&row);
             }
             for (index, panel) in stored.panels().iter().enumerate() {
-                let row = gtk::CheckButton::builder().label(panel.name()).group(&profiles.group).build();
+                let row = gtk::CheckButton::builder().label(panel.name()).group(&profiles.group).css_classes(["choice"]).build();
                 let ui = Rc::downgrade(self);
                 row.connect_toggled(move |row| {
                     if row.is_active()
@@ -233,8 +262,8 @@ impl Ui {
                 profiles.list.append(&row);
             }
         }
-        // The list keeps the room that its rows need, up to where it scrolls, whatever else the window shows. A window
-        // doesn't get larger for what its content would like, only for what it needs.
+        // The list keeps the room that its rows need, up to where it scrolls by itself. Where the screen is too small
+        // for the window, everything above the window's buttons scrolls, and the list isn't squeezed instead.
         let (_, needed, _, _) = profiles.list.measure(gtk::Orientation::Vertical, -1);
         profiles.rows.set_min_content_height(needed.min(LIST_HEIGHT));
         let in_use = rows().nth(stored.active());
@@ -270,6 +299,14 @@ impl Ui {
         }
         // What follows only reads, like this.
         self.show_name();
+        // The keyboard is never left on nothing. A button that had it can be off now: Rename when it has renamed, or
+        // Delete when one panel is left.
+        let focus = gtk::prelude::GtkWindowExt::focus(&profiles.window);
+        if focus.is_none_or(|focus| !focus.is_sensitive() || focus.root().is_none())
+            && let Some(row) = rows().nth(stored.active())
+        {
+            row.grab_focus();
+        }
     }
 
     /// Whether the name in the field can be given to the panel in use. Below the list is what is wrong with it if not,
@@ -291,9 +328,27 @@ impl Ui {
             _ => None,
         };
         let said = profiles.said.borrow();
-        let text = problem.map(why).or(said.as_deref()).or(standing);
+        let (about_name, about_panels) = (problem.map(why), said.as_deref().or(standing));
+        let text = about_name.or(about_panels);
+        // A screen reader says a problem with the name when it comes up, and how a change ended when it has: also if
+        // it ended like the one before, and not again when it is only shown again. What stops something at one panel
+        // or at twelve it says when that becomes so.
+        match (about_name, said.as_deref()) {
+            (Some(problem), _) if profiles.message.text() != problem => aloud::say(&profiles.window, problem),
+            (Some(_), _) => {}
+            (None, Some(said)) => {
+                if profiles.fresh.take() {
+                    aloud::say(&profiles.window, said);
+                }
+            }
+            (None, None) => {
+                profiles.fresh.set(false);
+                if profiles.standing.replace(standing) != standing {
+                    aloud::say(&profiles.window, standing.unwrap_or_default());
+                }
+            }
+        }
         profiles.message.set_label(text.unwrap_or_default());
-        profiles.message.set_visible(text.is_some());
     }
 
     fn rename(self: &Rc<Self>) {
@@ -341,19 +396,27 @@ impl Ui {
                 return;
             }
         };
-        let open = window.clone();
+        let (open, before) = (window.clone(), self.stored.borrow().clone());
         let asker = Asker {
             window,
             keep: "Cancel",
             still: Box::new(move |ui| ui.profiles.borrow().as_ref().is_some_and(|now| now.window == open)),
-            then: Box::new(|ui, wrote| {
+            then: Box::new(move |ui, wrote| {
                 let panel = ui.stored.borrow().panel().clone();
                 if *ui.profile.borrow() != panel {
                     ui.take_over(panel, "panels: another one is in use");
                 }
                 match wrote {
+                    Wrote::Saved => {
+                        // First what was done, and then what the list says about how things are now.
+                        let said = outcome(&before, &ui.stored.borrow());
+                        if let (Some(said), Some(profiles)) = (said, &*ui.profiles.borrow()) {
+                            aloud::say(&profiles.window, &said);
+                        }
+                        ui.show_profiles(None);
+                    }
                     // Also when nothing was written: a row that was marked for it is no longer the one in use.
-                    Wrote::Saved | Wrote::Theirs | Wrote::Dropped => ui.show_profiles(None),
+                    Wrote::Theirs | Wrote::Dropped => ui.show_profiles(None),
                     Wrote::Failed(why) => {
                         ui.show_profiles(Some(&format!("Saving didn't work: {why}. Your panels are as they were.")));
                     }
@@ -375,5 +438,26 @@ mod tests {
         assert_eq!(said.len(), all.len());
         assert!(why(Denied::Full).contains(&MAX_PANELS.to_string()));
         assert_eq!(spoken("Browser"), "Panel Browser. Choose a panel");
+    }
+
+    #[test]
+    fn a_screen_reader_hears_how_a_change_to_the_panels_ended() {
+        let start = Saved::start();
+        let added = start.with_added(&Profile::browser()).expect("there is room");
+        assert_eq!(outcome(&start, &added).as_deref(), Some("\u{201c}Browser 2\u{201d} was added, and is the panel in use now."));
+        let deleted = added.without(added.active()).expect("it isn't the last one");
+        assert_eq!(
+            outcome(&added, &deleted).as_deref(),
+            Some(
+                format!("\u{201c}Browser 2\u{201d} was deleted. \u{201c}{}\u{201d} is the panel in use now.", deleted.panel().name())
+                    .as_str()
+            )
+        );
+        let renamed = start.renamed(start.active(), "Mine").expect("a name that is free");
+        assert_eq!(outcome(&start, &renamed).as_deref(), Some("This panel is called \u{201c}Mine\u{201d} now."));
+        // The list says which panel is in use, where the keyboard is.
+        let other = start.using(1).expect("there are two");
+        assert_eq!(outcome(&start, &other), None);
+        assert_eq!(outcome(&start, &start), None);
     }
 }

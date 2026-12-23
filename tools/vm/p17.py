@@ -61,7 +61,7 @@ def status(): return p10.read()["status"][0]
 def all_say(hint): return ([f"{name}, {hint}" for name in ("Previous track", "Next track", "Play / pause")])
 def chooser():
     """The window that asks for a player: its first line, its players and which of them is marked, and whether it can be confirmed. None if it isn't open."""
-    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] == "frame"] + [len(nodes)]
+    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] in WINDOWS] + [len(nodes)]
     for a, b in zip(at, at[1:]):
         if nodes[a][2] == "Media player":
             inside = nodes[a:b]; marked = sh("echo " + base64.b64encode(MARKED.encode()).decode() + " | base64 -d | python3 -").split("|")

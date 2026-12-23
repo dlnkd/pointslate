@@ -10,6 +10,7 @@ use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS};
 use pointslate_core::placement::Size;
 use pointslate_core::profile::{Action, COLUMNS, Chord, Color, Icon, Key, Letter, Profile, ROWS, Reason, Slot, Span};
 
+use crate::aloud;
 use crate::icon::{self, Picture};
 use crate::tile::{self, TileView};
 
@@ -102,6 +103,14 @@ pub struct TileEditor {
     bad_label: Cell<Option<&'static str>>,
     /// What the last thing the user did led to, if that needs saying: why a button couldn't go somewhere, or how to move.
     note: RefCell<Option<String>>,
+    /// Set when there is something to say that a screen reader should say even if the same words are still there from
+    /// the time before.
+    fresh: Cell<bool>,
+    /// The place that the keyboard goes to once the picture is drawn again, if it is on the picture: where a button
+    /// went that was moved.
+    focus_next: Cell<Option<Slot>>,
+    /// The place that it goes to if the control that had it is switched off by then: where a button was.
+    focus_if_lost: Cell<Option<Slot>>,
     /// Set while the controls are filled in, which isn't a change.
     showing: Cell<bool>,
     /// When Add last made a button. The same control is Remove a moment later, and the second half of a double-click
@@ -151,6 +160,33 @@ fn wide_problem(conflict: &Conflict) -> String {
     }
 }
 
+/// A place in words, or the two places of a wide button.
+fn place_words(start: Slot, cells: u8) -> String {
+    let (row, column) = (start.row() + 1, start.column() + 1);
+    if cells > 1 { format!("Row {row}, columns {column} and {}", column + 1) } else { format!("Row {row}, column {column}") }
+}
+
+/// What a screen reader says for the place that a button being moved would go to: where it is, and what is there now.
+/// `start` is where the button would begin.
+fn target_words(draft: &Draft, moving: usize, start: Slot) -> String {
+    let Some(button) = draft.buttons().get(moving) else { return String::new() };
+    let cells = button.span.cells();
+    let mut there: Vec<usize> = (start.number()..start.number() + cells)
+        .filter_map(Slot::new)
+        .filter_map(|cell| draft.at(cell))
+        .filter(|&other| other != moving)
+        .collect();
+    there.dedup();
+    let labels: Vec<_> = there.iter().filter_map(|&other| draft.buttons().get(other)).map(|other| other.label.as_str()).collect();
+    let what = match labels.as_slice() {
+        [] if start == button.slot => "This is where it is.".to_owned(),
+        [] => "Empty.".to_owned(),
+        [one] => format!("\u{201c}{one}\u{201d} is there."),
+        _ => format!("\u{201c}{}\u{201d} are there.", labels.join("\u{201d} and \u{201c}")),
+    };
+    format!("{}. {what}", place_words(start, cells))
+}
+
 /// Longer than any desktop's time between the two clicks of a double-click.
 const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(600);
 
@@ -172,7 +208,15 @@ impl TileEditor {
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         header.append(&name);
         header.append(&badge);
-        let picture = gtk::Grid::builder().row_spacing(6).column_spacing(6).column_homogeneous(true).row_homogeneous(true).build();
+        let picture = gtk::Grid::builder()
+            .row_spacing(6)
+            .column_spacing(6)
+            .column_homogeneous(true)
+            .row_homogeneous(true)
+            .accessible_role(gtk::AccessibleRole::Group)
+            .build();
+        // Said when the keyboard comes to it, before the button that it is on.
+        picture.update_property(&[gtk::accessible::Property::Label("Draft of the panel")]);
         let slate = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(6)
@@ -215,7 +259,10 @@ impl TileEditor {
         chord.append(&gtk::Label::new(Some("Ctrl +")));
         chord.append(&shift);
         chord.append(&key);
-        let does = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(40).build();
+        // Always as wide as its longest text and two lines high. The window is as large as what is in it, and would
+        // change its size with every button that is selected otherwise.
+        let does =
+            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).width_chars(40).max_width_chars(40).css_classes(["two-lines"]).build();
         let colors = choices(COLORS.iter().map(|&(_, name)| name), "swatch");
         let color_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         for (button, (color, _)) in colors.iter().zip(COLORS) {
@@ -230,7 +277,7 @@ impl TileEditor {
         }
         // Always two lines high, so that the window doesn't grow when there is something to say.
         let problem =
-            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(44).css_classes(["error", "problem"]).build();
+            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(44).css_classes(["error", "two-lines"]).build();
 
         let inspector = gtk::Grid::builder().row_spacing(8).column_spacing(12).build();
         let (color_name, icon_name) = (row_name("Color", None), row_name("Icon", None));
@@ -284,6 +331,9 @@ impl TileEditor {
             problem,
             bad_label: Cell::default(),
             note: RefCell::default(),
+            fresh: Cell::default(),
+            focus_next: Cell::default(),
+            focus_if_lost: Cell::default(),
             showing: Cell::default(),
             added: Cell::default(),
             changed: Box::new(changed),
@@ -358,8 +408,20 @@ impl TileEditor {
 
     /// Says something in the place for problems, until the next change.
     pub fn say(&self, text: &str) {
-        self.note.replace(Some(text.to_owned()));
+        self.tell(Some(text.to_owned()));
         self.show();
+    }
+
+    /// What is in the place for problems now.
+    pub fn says(&self) -> String {
+        self.problem.text().into()
+    }
+
+    /// Keeps what the last action led to, for the place for problems. A screen reader says it, also if the action
+    /// before led to the same.
+    fn tell(&self, text: Option<String>) {
+        self.fresh.set(text.is_some());
+        self.note.replace(text);
     }
 
     /// Whether the panel from before the last save is another one than the draft.
@@ -374,9 +436,7 @@ impl TileEditor {
         self.selected.set(None);
         self.moving.set(None);
         self.bad_label.set(None);
-        self.note.replace(Some(
-            "This is the panel from before the last save. Save panel keeps it, and Undo brings back the other one.".to_owned(),
-        ));
+        self.tell(Some("This is the panel from before the last save. Save panel keeps it, and Undo brings back the other one.".to_owned()));
         self.remember_label();
         self.refresh();
     }
@@ -422,6 +482,7 @@ impl TileEditor {
                 if let Ok(button) = draft.add(slot, preset) {
                     self.selected.set(Some(Selected::Button(button)));
                     self.label_before.replace(preset.name.to_owned());
+                    self.say_added(&draft, button);
                 }
             }
             (Selected::Empty(_), None) => {}
@@ -462,7 +523,14 @@ impl TileEditor {
         let Selected::Button(button) = selected else { return };
         let span = if self.wide.is_active() { Span::Two } else { Span::One };
         let result = self.draft.borrow_mut().set_span(button, span);
-        self.note.replace(result.err().map(|conflict| wide_problem(&conflict)));
+        if let (Ok(()), Some(place)) = (&result, self.draft.borrow().buttons().get(button).map(|button| button.slot)) {
+            let now = match span {
+                Span::Two => format!("It is wide now: {}.", place_words(place, 2).to_lowercase()),
+                Span::One => "It is one place wide again.".to_owned(),
+            };
+            aloud::say(&self.picture, &now);
+        }
+        self.tell(result.err().map(|conflict| wide_problem(&conflict)));
     }
 
     /// The same button takes a button away, or puts one into an empty place: a shortcut for the user to set.
@@ -471,18 +539,32 @@ impl TileEditor {
         match selected {
             Selected::Button(_) if self.added.get().is_some_and(|then| then.elapsed() < DOUBLE_CLICK) => {}
             Selected::Button(button) => {
+                let gone = draft.buttons().get(button).map(|button| (button.slot, button.label.as_str().to_owned()));
                 draft.remove(button);
                 self.selected.set(None);
                 // What its label field had doesn't matter any more.
                 self.bad_label.set(None);
+                if let Some((slot, label)) = gone {
+                    // The keyboard goes to the place that is empty now, if the control that had it is switched off.
+                    self.focus_if_lost.set(Some(slot));
+                    aloud::say(&self.picture, &format!("\u{201c}{label}\u{201d} was removed. Its place is empty now."));
+                }
             }
             Selected::Empty(slot) => {
                 if let Ok(button) = draft.add(slot, &BLANK) {
                     self.selected.set(Some(Selected::Button(button)));
                     self.label_before.replace(BLANK.name.to_owned());
                     self.added.set(Some(std::time::Instant::now()));
+                    self.say_added(&draft, button);
                 }
             }
+        }
+    }
+
+    /// Tells a screen reader about a button that was just put into an empty place.
+    fn say_added(&self, draft: &Draft, button: usize) {
+        if let Some(button) = draft.buttons().get(button) {
+            aloud::say(&self.picture, &format!("Button {} was added: {}.", button.slot.number() + 1, tile::spoken(button, None, None)));
         }
     }
 
@@ -502,6 +584,7 @@ impl TileEditor {
         self.bad_label.set(None);
         self.note.take();
         self.remember_label();
+        aloud::say(&self.picture, "The last change was taken back.");
         self.refresh();
     }
 
@@ -538,11 +621,29 @@ impl TileEditor {
         self.label_before.replace(label.unwrap_or_default());
     }
 
+    /// Ends a move without moving, if one is under way, and returns whether one was. Escape does this wherever the
+    /// keyboard is in the window, as the line about moving says. Except in a list that is open: that closes first.
+    pub fn give_up_move(self: &Rc<Self>) -> bool {
+        if self.moving.get().is_none() {
+            return false;
+        }
+        let window = self.root.root().and_downcast::<gtk::Window>();
+        let focus = window.and_then(|window| gtk::prelude::GtkWindowExt::focus(&window));
+        if focus.is_some_and(|focus| focus.ancestor(gtk::Popover::static_type()).is_some()) {
+            return false;
+        }
+        self.finish_move(None);
+        true
+    }
+
     /// While a button is being moved, the arrow keys choose its place, Enter confirms, and Escape gives up. Returns
     /// whether the key was one of these.
     fn move_key(self: &Rc<Self>, key: gdk::Key) -> bool {
         let Some(target) = self.moving.get() else { return false };
-        // Only while the keyboard is on the picture. Elsewhere these keys belong to the control that has it.
+        if key == gdk::Key::Escape {
+            return self.give_up_move();
+        }
+        // The other keys only while the keyboard is on the picture. Elsewhere they belong to the control that has it.
         if !self.picks.borrow().iter().any(|pick| pick.button.has_focus()) {
             return false;
         }
@@ -556,14 +657,19 @@ impl TileEditor {
                 self.finish_move(Some(target));
                 return true;
             }
-            gdk::Key::Escape => {
-                self.finish_move(None);
-                return true;
-            }
             _ => return false,
+        };
+        // Where the button would begin: a wide one stops a column before the last. So the next key the other way
+        // moves it at once.
+        let next = match self.selected.get() {
+            Some(Selected::Button(button)) => self.landing(button, next),
+            _ => next,
         };
         self.moving.set(Some(next));
         self.mark_target();
+        if let Some(Selected::Button(button)) = self.selected.get() {
+            aloud::say(&self.picture, &target_words(&self.draft.borrow(), button, next));
+        }
         true
     }
 
@@ -573,7 +679,11 @@ impl TileEditor {
         self.note.take();
         if let (Some(Selected::Button(button)), Some(to)) = (self.selected.get(), to) {
             self.move_to(button, to);
+            // The keyboard goes with the button, or stays with it.
+            let now = self.draft.borrow().buttons().get(button).map(|button| button.slot);
+            self.focus_next.set(now);
         } else {
+            aloud::say(&self.picture, "Not moved.");
             self.refresh_soon();
         }
     }
@@ -581,8 +691,28 @@ impl TileEditor {
     /// Moves a button, by any of the ways there are, and says why if it can't go there.
     fn move_to(self: &Rc<Self>, button: usize, to: Slot) {
         let to = self.landing(button, to);
+        // Where it is, how wide it is, and who is where it goes: that one takes its place, if they swap.
+        let (from, cells, other) = {
+            let draft = self.draft.borrow();
+            let moving = draft.buttons().get(button);
+            let other = draft.at(to).filter(|&other| other != button).and_then(|other| draft.buttons().get(other));
+            (
+                moving.map(|moving| moving.slot),
+                moving.map_or(1, |moving| moving.span.cells()),
+                other.map(|other| other.label.as_str().to_owned()),
+            )
+        };
         let result = self.draft.borrow_mut().move_to(button, to);
-        self.note.replace(result.err().map(|conflict| move_problem(&conflict)));
+        match (&result, from) {
+            (Ok(()), Some(from)) if from != to => {
+                let swapped = other.map(|label| format!(" \u{201c}{label}\u{201d} is in {} now.", place_words(from, cells).to_lowercase()));
+                aloud::say(&self.picture, &format!("Moved to {}.{}", place_words(to, cells).to_lowercase(), swapped.unwrap_or_default()));
+            }
+            // Put down where it was.
+            (Ok(()), _) => aloud::say(&self.picture, "Not moved."),
+            (Err(_), _) => {}
+        }
+        self.tell(result.err().map(|conflict| move_problem(&conflict)));
         self.refresh_soon();
     }
 
@@ -615,6 +745,34 @@ impl TileEditor {
         self.show();
         self.draw_picture();
         (self.changed)(self);
+        self.settle_focus();
+    }
+
+    /// Sees to it that the keyboard is somewhere, once the change is over: a control that had it may be switched off
+    /// now, by what it did. Then it goes to the place that the change was about, or to the selected one, or to the
+    /// first. After a move it goes with the button, if it was on the picture.
+    fn settle_focus(self: &Rc<Self>) {
+        let editor = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            let Some(editor) = editor.upgrade() else { return };
+            let (with_button, if_lost) = (editor.focus_next.take(), editor.focus_if_lost.take());
+            let Some(window) = editor.root.root().and_downcast::<gtk::Window>() else { return };
+            let focus = gtk::prelude::GtkWindowExt::focus(&window);
+            let picks = editor.picks.borrow();
+            let in_picture = focus.as_ref().is_some_and(|focus| picks.iter().any(|pick| pick.button.upcast_ref::<gtk::Widget>() == focus));
+            // Not what is only out of sight for a moment, like a field whose menu has just closed: GTK puts the
+            // keyboard back there by itself.
+            let lost = focus.is_none_or(|focus| !focus.is_sensitive() || focus.root().is_none());
+            let to = if lost { if_lost.or(with_button) } else { with_button.filter(|_| in_picture) };
+            if !lost && to.is_none() {
+                return;
+            }
+            let selected = picks.iter().find(|pick| pick.button.is_active()).map(|pick| pick.slot);
+            let at = |slot: Slot| picks.iter().find(|pick| (pick.slot.number()..pick.slot.number() + pick.cells).contains(&slot.number()));
+            if let Some(pick) = to.and_then(at).or_else(|| selected.and_then(at)).or(picks.first()) {
+                pick.button.grab_focus();
+            }
+        });
     }
 
     /// Fills in the controls from the draft.
@@ -694,7 +852,13 @@ impl TileEditor {
         let how = self.moving.get().map(|_| HOW_TO_MOVE);
         let note = self.note.borrow();
         // What the last action led to comes first.
-        self.problem.set_label(note.as_deref().or(self.bad_label.get()).or(how).or(nothing).unwrap_or_default());
+        let text = note.as_deref().or(self.bad_label.get()).or(how).or(nothing).unwrap_or_default();
+        // A screen reader says it when it is new, or when the last action led to it again.
+        let fresh = self.fresh.take();
+        if fresh || self.problem.text() != text {
+            aloud::say(&self.problem, text);
+        }
+        self.problem.set_label(text);
         self.showing.set(false);
     }
 
@@ -737,7 +901,8 @@ impl TileEditor {
                     tile.draw(button, false, false, None, None, Size::Compact);
                     let pick = gtk::ToggleButton::builder().child(&tile.root).css_classes(["pick"]).build();
                     pick.set_active(self.selected.get() == Some(Selected::Button(index)));
-                    let spoken = format!("Button {}, {}", place.number() + 1, tile::spoken(button, None, None));
+                    let wide = if button.span == Span::Two { ", wide" } else { "" };
+                    let spoken = format!("Button {}, {}{wide}", place.number() + 1, tile::spoken(button, None, None));
                     pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
                     // It can be dragged to another place.
                     let source = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
@@ -779,7 +944,9 @@ impl TileEditor {
             self.picture.attach(&pick.button, place.column().into(), place.row().into(), pick.cells.into(), 1);
             picks.push(pick);
         }
-        if let Some(pick) = focused.and_then(|slot| picks.iter().find(|pick| pick.slot == slot)) {
+        // Or it goes with a button that was moved with it: at once, so that a screen reader says that button only.
+        let stays = if focused.is_some() { self.focus_next.get().or(focused) } else { None };
+        if let Some(pick) = stays.and_then(|slot| picks.iter().find(|pick| pick.slot == slot)) {
             pick.button.grab_focus();
         }
         // The arrow keys choose a place while the keyboard is on the picture, so that is where it goes for a move.
@@ -812,6 +979,27 @@ mod tests {
     #[test]
     fn the_key_shown_for_a_button_without_a_shortcut_is_that_of_a_new_button() {
         assert_eq!(BLANK.action, Action::Chord(Chord { shift: false, key: key_at(BLANK_KEY) }));
+    }
+
+    #[test]
+    fn a_screen_reader_hears_where_a_button_would_go_and_what_is_there() {
+        // The Browser panel: New tab, Next tab, Reopen tab in the first row, and Find, Address, Play / pause below.
+        let mut draft = Draft::new(&Profile::browser());
+        let place = |n| Slot::new(n).expect("a place");
+        assert_eq!(target_words(&draft, 0, place(0)), "Row 1, column 1. This is where it is.");
+        assert_eq!(target_words(&draft, 0, place(4)), "Row 2, column 2. \u{201c}Address\u{201d} is there.");
+        draft.remove(1);
+        assert_eq!(target_words(&draft, 0, place(1)), "Row 1, column 2. Empty.");
+        // A wide button takes two places, and says so. Its own places don't count as taken.
+        draft.set_span(0, Span::Two).expect("the place to the right is empty");
+        assert_eq!(target_words(&draft, 0, place(0)), "Row 1, columns 1 and 2. This is where it is.");
+        assert_eq!(target_words(&draft, 0, place(1)), "Row 1, columns 2 and 3. \u{201c}Reopen tab\u{201d} is there.");
+        assert_eq!(
+            target_words(&draft, 0, place(3)),
+            "Row 2, columns 1 and 2. \u{201c}Find\u{201d} and \u{201c}Address\u{201d} are there."
+        );
+        assert_eq!(target_words(&draft, 9, place(0)), "");
+        assert_eq!(place_words(place(5), 1), "Row 2, column 3");
     }
 
     #[test]

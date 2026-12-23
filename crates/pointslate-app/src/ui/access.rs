@@ -150,23 +150,46 @@ impl Ui {
                 }
                 ui.send(Event::Enable);
                 ui.refresh_setup();
+            } else {
+                // Nothing is asked now, and the button can be pressed again.
+                ui.back_to_enable();
             }
         });
+    }
+
+    /// Puts the keyboard back on the button that asks, if it was there when that button was switched off and has been
+    /// on nothing since. A screen reader then says what the window says now: why the desktop didn't give access, for
+    /// one.
+    fn back_to_enable(&self) {
+        let setup = self.setup.borrow();
+        let Some(setup) = setup.as_ref() else { return };
+        if setup.asked.get() && setup.enable.is_sensitive() && gtk::prelude::GtkWindowExt::focus(&setup.window).is_none() {
+            setup.enable.grab_focus();
+        }
     }
 
     /// Opens the setup window, or raises it. `problem` says why the last request failed.
     pub(super) fn open_setup(self: &Rc<Self>, problem: Option<String>) {
         if self.setup.borrow().is_none() {
-            let text = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(52).build();
+            let text = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(48).build();
             let later = gtk::Button::new();
             let enable = gtk::Button::new();
             let window = dialog(&self.app, "Set up shortcuts", &[text.upcast_ref()], &[&later, &enable]);
+            // What this window says is what the user agrees to, and a screen reader doesn't read a window's text out by
+            // itself. So it goes with both buttons: the one that the keyboard starts on, and the one that agrees.
+            for button in [&later, &enable] {
+                button.update_relation(&[gtk::accessible::Relation::DescribedBy(&[text.upcast_ref()])]);
+            }
             let closing = window.clone();
             later.connect_clicked(move |_| closing.close());
             let ui = Rc::downgrade(self);
             enable.connect_clicked(move |button| {
                 if let Some(ui) = ui.upgrade() {
+                    // Off while the desktop is asked, and the keyboard is on nothing then: it had been here.
                     button.set_sensitive(false);
+                    if let Some(setup) = &*ui.setup.borrow() {
+                        setup.asked.set(true);
+                    }
                     ui.enable();
                 }
             });
@@ -178,7 +201,7 @@ impl Ui {
                 }
                 glib::Propagation::Proceed
             });
-            self.setup.replace(Some(Setup { window, text, later, enable, problem: RefCell::default() }));
+            self.setup.replace(Some(Setup { window, text, later, enable, problem: RefCell::default(), asked: Cell::default() }));
             self.draw();
         }
         // The user opened it. What the desktop can do may have changed since the last look.
@@ -195,6 +218,7 @@ impl Ui {
             setup.window.clone()
         };
         self.refresh_setup();
+        self.back_to_enable();
         window.present();
     }
 
@@ -208,6 +232,12 @@ impl Ui {
             (None, Some(problem)) => (problem.clone(), true),
             (None, None) => (RATIONALE.to_owned(), false),
         };
+        // A screen reader says the text with the button that the keyboard comes to. While the keyboard is on one,
+        // what changes has to be said. Not while the desktop is asked: its own question is what is read then.
+        let on_button = gtk::prelude::GtkWindowExt::focus(&setup.window).is_some();
+        if setup.window.is_active() && on_button && !asking && setup.text.text() != text {
+            aloud::say(&setup.text, &text);
+        }
         setup.text.set_label(&text);
         setup.enable.set_label(if again { "Try again" } else { "Enable shortcuts" });
         setup.enable.set_sensitive(!asking);

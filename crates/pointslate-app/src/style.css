@@ -2,10 +2,14 @@
    what a panel's sizes add up to is in pointslate_core::placement. */
 window.panel { background: none; }
 .slate { background: #18263b; color: #ffffff; border-radius: 16px; padding: 12px; }
-.slate button { min-width: 48px; min-height: 48px; padding: 0 4px; border: none; border-radius: 10px; box-shadow: none; background: #32445c; color: #ffffff; font-weight: bold; }
+/* Every text on the panel has its size in pixels: the panel's own size is fixed, so its text can't follow the desktop's
+   text size. The large panel is for that. */
+.slate button { min-width: 48px; min-height: 48px; padding: 0 4px; border: none; border-radius: 10px; box-shadow: none; background: #32445c; color: #ffffff; font-weight: bold; font-size: 14px; }
 /* Wide enough for its longest label, so that the panel keeps its size when the label changes. */
 .slate .status { min-width: 148px; }
 .slate .edit { padding: 0 10px; }
+/* Only where the panel is an ordinary window, for preview: there its own buttons take the keyboard, and show it. */
+.slate button:focus-visible { outline: 2px solid #b3d9fe; outline-offset: -4px; }
 .slate button:hover { background: #3e5370; }
 .slate button:active { background: #26364b; }
 .slate.handle { padding: 6px; }
@@ -60,7 +64,9 @@ window.panel { background: none; }
 .slate button.pick:checked .tile { outline: 3px solid #ffffff; outline-offset: 0; }
 .slate button.pick:focus-visible { outline: 2px solid #b3d9fe; outline-offset: 3px; }
 .slate .badge { font-size: 12px; font-weight: bold; padding: 4px 10px; border-radius: 10px; background: #32445c; }
-button.swatch { min-width: 30px; min-height: 30px; padding: 0; border: none; border-radius: 15px; box-shadow: none; background-image: none; outline: 3px solid transparent; outline-offset: 2px; }
+/* A color to choose. Its edge is in the color of the window's text, so that it stands out from the window whatever the
+   desktop's colors are: the light ones don't by themselves in a light window, and slate doesn't in a dark one. */
+button.swatch { min-width: 30px; min-height: 30px; padding: 0; border: 2px solid alpha(currentColor, 0.55); border-radius: 17px; box-shadow: none; background-image: none; outline: 3px solid transparent; outline-offset: 2px; }
 button.swatch.color-mint { background-color: #9ceacd; }
 button.swatch.color-sky { background-color: #b3d9fe; }
 button.swatch.color-lilac { background-color: #cdc3ff; }
@@ -70,7 +76,11 @@ button.swatch.color-slate { background-color: #32445c; }
 button.swatch:checked { outline-color: alpha(currentColor, 0.85); }
 button.glyph { min-width: 34px; min-height: 34px; padding: 0; }
 /* An empty place of the draft, and the place that a button being moved would go to. */
-.slate button.pick .free { border-radius: 10px; outline: 2px dashed #4a5d78; outline-offset: -2px; }
+/* Its dashes are all there is to see of it, so they stand out from the panel by more than 3 to 1. */
+.slate button.pick .free { border-radius: 10px; outline: 2px dashed #677b99; outline-offset: -2px; }
 .slate button.pick:checked .free { outline: 3px solid #ffffff; outline-offset: 0; }
 .slate button.pick.target .tile, .slate button.pick.target .free { outline: 3px dashed #ffd28d; outline-offset: 0; }
-.problem { min-height: 36px; }
+/* Room for two lines of a message, at the desktop's text size, so that the window keeps its size when one appears. */
+.two-lines { min-height: 2.8em; }
+/* A row of a list to choose from: as high as a button, which is easier to hit than a line of text. */
+checkbutton.choice { min-height: 32px; }

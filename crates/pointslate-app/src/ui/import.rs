@@ -9,8 +9,6 @@ use super::*;
 /// The kit's words for a name that is taken, and what to do about it.
 const TAKEN: &str = "A panel with this name already exists. Give this one another name to add it.";
 const UNCHANGED: &str = "Your panels are as they were.";
-/// Room for two lines of a message, in pixels.
-const MESSAGE_HEIGHT: i32 = 40;
 
 /// The window that shows a panel from a file.
 pub(super) struct Review {
@@ -201,23 +199,15 @@ impl Ui {
         let naming = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         naming.append(&label);
         naming.append(&name);
-        // Always there, with room for two lines: a window isn't made larger for a message that appears later.
-        let message = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).yalign(0.0).height_request(MESSAGE_HEIGHT).build();
+        // Always there, with room for two lines, so that the window keeps its size when there is something to say.
+        let message = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
         let cancel = gtk::Button::with_mnemonic("_Cancel");
         let add = gtk::Button::with_mnemonic("_Add panel");
         add.add_css_class("suggested-action");
         // The keyboard starts in the name. A screen reader gets what the buttons do with the button that adds them.
         add.update_property(&[gtk::accessible::Property::Description(&format!("Its buttons: {}.", spoken.join("; ")))]);
-        let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
-        for part in [intro.upcast_ref::<gtk::Widget>(), picture.upcast_ref(), does.upcast_ref(), naming.upcast_ref(), message.upcast_ref()]
-        {
-            content.append(part);
-        }
-        // What is in it decides how high the window is, but not how wide: without this, GTK makes the window wider
-        // than PointSlate's others to get a text onto one line. On a small screen it scrolls.
-        let scrolled =
-            gtk::ScrolledWindow::builder().child(&content).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).build();
-        let window = dialog(&self.app, "Import a panel", &[scrolled.upcast_ref()], &[&cancel, &add]);
+        let parts = [intro.upcast_ref::<gtk::Widget>(), picture.upcast_ref(), does.upcast_ref(), naming.upcast_ref(), message.upcast_ref()];
+        let window = dialog(&self.app, "Import a panel", &parts, &[&cancel, &add]);
         window.set_transient_for(Some(parent));
         window.set_modal(true);
         window.set_destroy_with_parent(true);
@@ -263,8 +253,13 @@ impl Ui {
         let problem = self.stored.borrow().with_imported(&review.panel, &review.name.text()).err();
         review.add.set_sensitive(problem.is_none());
         let text = problem.map(|denied| if denied == Denied::Taken { TAKEN } else { profiles::why(denied) });
+        // For a screen reader the reason is with the field that it is about, for when the keyboard comes to it. While
+        // the keyboard is in it, the reason is said when it changes: Orca doesn't always say that for a field by
+        // itself, where the desktop's clock changes its own description every second.
+        if review.message.text() != text.unwrap_or_default() {
+            aloud::say(&review.window, text.unwrap_or_default());
+        }
         review.message.set_label(text.unwrap_or_default());
-        // For a screen reader the reason is with the field that it is about.
         review.name.update_property(&[gtk::accessible::Property::Description(text.unwrap_or_default())]);
     }
 

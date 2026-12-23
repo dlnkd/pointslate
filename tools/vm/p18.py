@@ -46,7 +46,7 @@ def pick(name):
     act("Import…"); time.sleep(2.5); text(name if name.startswith("/") else f"{FILES}/{name}"); time.sleep(.5); key("ret"); time.sleep(2.2)
 def review():
     """The window with the panel from the file: what its buttons do, what it says about the name, and whether it can be added. None if it isn't open."""
-    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] == "frame"] + [len(nodes)]
+    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] in WINDOWS] + [len(nodes)]
     for a, b in zip(at, at[1:]):
         if nodes[a][2] == "Import a panel":
             inside = nodes[a:b]; labels_ = [n[2] for n in inside if n[0] == "label"]; start = labels_.index("What its buttons do"); end = labels_.index("Name"); rows = labels_[start + 1:end]

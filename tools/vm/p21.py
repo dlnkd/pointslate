@@ -25,11 +25,11 @@ def open_(name="Browser"): act(f"Panel {name}. Choose a panel"); time.sleep(1.2)
 def close(): act("Close"); time.sleep(.7)
 def window():
     """The window that lists the panels: its panels, the one that is marked, the line that counts them, what it says below, and which of its buttons can be used. None if it isn't open."""
-    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] == "frame"] + [len(nodes)]
+    nodes = tree(); at = [i for i, n in enumerate(nodes) if n[0] in WINDOWS] + [len(nodes)]
     for a, b in zip(at, at[1:]):
         if nodes[a][2] == "Panels":
             inside = nodes[a:b]; labels_ = [n[2] for n in inside if n[0] == "label"]; marked = [m for m in sh("echo " + base64.b64encode(MARKED.encode()).decode() + " | base64 -d | python3 -").split("|") if m]
-            buttons = {n[2]: n[1] for n in inside if n[0] == "button"}; said = [l for l in labels_ if l not in buttons and l != INTRO and l != "Name" and not l.endswith(" panels") and l not in [n[2] for n in inside if n[0] == "radio button"]]
+            buttons = {n[2]: n[1] for n in inside if n[0] == "button"}; said = [l for l in labels_ if l and l not in buttons and l != INTRO and l != "Name" and not l.endswith(" panels") and l not in [n[2] for n in inside if n[0] == "radio button"]]
             return {"panels": [n[2] for n in inside if n[0] == "radio button"], "marked": marked, "count": next(l for l in labels_ if l.endswith(" panels")), "said": said, "on": sorted(k for k, v in buttons.items() if v)}
 def mark(name, asks=False):
     """Puts a panel in use, with the keyboard: up to the first one, and down to this one. The arrow keys mark the panel they come to, so the ones on the way are in use for a moment, and saved. Where the keyboard is on the panel already and it isn't marked, as after a save that failed, Space marks it. With asks, a question is expected in place of the mark."""
@@ -144,7 +144,7 @@ def editor():
     """The editor works on the panel in use, and leaves the others alone."""
     # By name, and not by where it is: on a screen where the list could reach the panel, the panel is behind the other windows while the list is open.
     s = begin(access=False); open_(); mark("Listening"); act("Edit this panel"); time.sleep(1.2); all_ = names()
-    ok("Edit with the list open: the list makes room for the editor", (window(), "Save panel" in all_, "Button 1, Play / pause, Media" in all_), (None, True, True))
+    ok("Edit with the list open: the list makes room for the editor", (window(), "Save panel" in all_, "Button 1, Play / pause, Media, wide" in all_), (None, True, True))
     press("Button 3, Next, Media"); label("skip"); save(); data = file()
     ok("Save panel changes the panel in use only", ([b["label"] for b in data["panels"][1]["buttons"]], [b["label"] for b in data["panels"][0]["buttons"]], kept()), (["Play / pause", "skip", "Previous"], [b.split(",")[0] for b in BROWSER], (2, 1, ["Browser", "Listening"])))
     edit(s); ok("the save before is that of this panel", usable("Restore previous save"), [True]); key("alt", "p"); time.sleep(.4); ok("and brings its button back", "Button 3, Next, Media" in names(), True); act("Cancel"); time.sleep(.5); press("Discard"); time.sleep(.5)

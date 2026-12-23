@@ -83,7 +83,7 @@ def keyboard():
     press(the("Reopen tab")); key("alt", "r"); time.sleep(.5); ok("Reopen tab is removed", short(places())[2], "-")
     press(the("Play / pause")); key("alt", "m"); time.sleep(.3); key("up"); key("ret"); time.sleep(.7)
     ok("Move, up, Enter: Play / pause goes to the empty place", short(places()), ["Address", "Next tab", "Play / pause", "Find", "New tab", "-"])
-    press(the("New tab")); key("alt", "w"); time.sleep(.5); ok("and New tab is made wide, and is button 5 now", (short(places()), the("New tab")), (["Address", "Next tab", "Play / pause", "Find", "New tab"], "Button 5, New tab, Ctrl+T"))
+    press(the("New tab")); key("alt", "w"); time.sleep(.5); ok("and New tab is made wide, and is button 5 now", (short(places()), the("New tab")), (["Address", "Next tab", "Play / pause", "Find", "New tab"], "Button 5, New tab, Ctrl+T, wide"))
     # The keys stop at the panel's edges, and Escape gives up.
     press(the("Find")); key("alt", "m"); time.sleep(.3)
     for k in ("left", "left", "down", "down", "up", "up", "up", "right", "right", "right", "right"): key(k)

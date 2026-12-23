@@ -1,5 +1,6 @@
 //! PointSlate: a floating panel of shortcuts for KDE Plasma. It comes with a Browser panel and a Listening one, and keeps up to twelve.
 
+mod aloud;
 mod arrange;
 mod chord;
 mod editor;

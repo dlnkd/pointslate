@@ -112,8 +112,7 @@ impl Ui {
 
     pub(super) fn say_screen_changed(&self, was_ready: bool) {
         if was_ready && self.panel.borrow().mode() == Mode::Paused {
-            self.result.replace(Some("Paused, because the screen changed.".to_owned()));
-            self.draw();
+            self.answer("Paused, because the screen changed.".to_owned());
         }
     }
 
@@ -143,19 +142,24 @@ impl Ui {
         }
     }
 
-    /// Whether the panel would cover a window depends on that window's size.
+    /// Whether the panel would cover a window depends on that window's size, which follows what is in it.
     pub(super) fn follow_size(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
-        for notify in [gtk::ApplicationWindow::connect_default_width_notify, gtk::ApplicationWindow::connect_default_height_notify] {
-            let ui = Rc::downgrade(self);
-            notify(
-                window,
-                Box::new(move |_: &gtk::ApplicationWindow| {
-                    if let Some(ui) = ui.upgrade() {
-                        ui.draw();
-                    }
-                }),
-            );
-        }
+        let ui = Rc::downgrade(self);
+        window.connect_realize(move |window| {
+            let Some(surface) = window.surface() else { return };
+            for size in ["width", "height"] {
+                let ui = ui.clone();
+                surface.connect_notify_local(Some(size), move |_, _| {
+                    // Once whatever changed the size is over.
+                    let ui = ui.clone();
+                    glib::idle_add_local_once(move || {
+                        if let Some(ui) = ui.upgrade() {
+                            ui.draw();
+                        }
+                    });
+                });
+            }
+        });
     }
 
     /// Opens the window for the panel itself, or raises it: where it goes, collapsing it, and quitting. The panel is
@@ -190,7 +194,16 @@ impl Ui {
         // An ordinary window is where the desktop puts it.
         controls.root.set_visible(self.floating);
         reset.set_visible(self.floating);
-        let media = gtk::Label::builder().wrap(true).max_width_chars(36).xalign(0.0).hexpand(true).build();
+        // The panel never has the keyboard, so its own buttons for these two can't be reached with it. This window
+        // can: starting PointSlate again opens it.
+        let edit = gtk::Button::with_mnemonic("_Edit panel…");
+        edit.set_tooltip_text(Some("Change the buttons of this panel"));
+        let panels = gtk::Button::with_mnemonic("_Panels…");
+        panels.set_tooltip_text(Some("The list of your panels: choose another one, add, rename, delete, import and export"));
+        let more = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        more.append(&edit);
+        more.append(&panels);
+        let media = gtk::Label::builder().wrap(true).max_width_chars(36).xalign(0.0).hexpand(true).css_classes(["two-lines"]).build();
         let players = gtk::Button::with_mnemonic("_Media player…");
         let media_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         media_row.append(&media);
@@ -205,8 +218,19 @@ impl Ui {
         collapse.set_tooltip_text(Some("Leave only the grip of the panel. Pressing the grip brings the panel back."));
         let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
         let close = gtk::Button::with_mnemonic("_Close");
-        let parts = [note.upcast_ref::<gtk::Widget>(), controls.root.upcast_ref(), reset.upcast_ref(), media_row.upcast_ref()];
+        let parts =
+            [note.upcast_ref::<gtk::Widget>(), controls.root.upcast_ref(), reset.upcast_ref(), more.upcast_ref(), media_row.upcast_ref()];
         let window = dialog(&self.app, "Panel", &parts, &[&collapse, &quit, &close]);
+        // The other window first, so that the panel doesn't count as free in between. This one has done its part then.
+        for (button, open) in [(&edit, Self::open_editor as fn(&Rc<Self>)), (&panels, Self::open_profiles)] {
+            let (ui, closing) = (Rc::downgrade(self), window.clone());
+            button.connect_clicked(move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    open(&ui);
+                    closing.close();
+                }
+            });
+        }
         let (ui, closing) = (Rc::downgrade(self), window.clone());
         collapse.connect_clicked(move |_| {
             if let Some(ui) = ui.upgrade() {
@@ -238,6 +262,12 @@ impl Ui {
             glib::Propagation::Proceed
         });
         self.follow_size(&window);
+        // Why the panel isn't where or as large as chosen, if it isn't: that is there when the window opens.
+        let ui = Rc::downgrade(self);
+        say_when_active(&window, move || {
+            let ui = ui.upgrade();
+            ui.and_then(|ui| ui.editor.borrow().as_ref().map(|open| open.controls.says())).unwrap_or_default()
+        });
         self.editor.replace(Some(Editor { window: window.clone(), controls, media }));
         self.show_players();
         self.show_placement();

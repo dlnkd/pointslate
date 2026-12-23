@@ -42,18 +42,13 @@ impl Ui {
             };
             editor.say(&format!("{} This is {shown}. Save panel puts it in the file's place.", cant_read(why)));
         }
-        // On a small screen the window can be smaller than what is in it.
-        let scrolled =
-            gtk::ScrolledWindow::builder().child(&editor.root).propagate_natural_width(true).propagate_natural_height(true).build();
-        let window = dialog(&self.app, "Edit panel", &[scrolled.upcast_ref()], &[&export, &restore, &cancel, &save]);
+        let window = dialog(&self.app, "Edit panel", &[editor.root.upcast_ref()], &[&export, &restore, &cancel, &save]);
         let ui = Rc::downgrade(self);
         export.connect_clicked(move |_| {
             if let Some(ui) = ui.upgrade() {
                 ui.export_draft();
             }
         });
-        // As large as what is in it, where the screen has room for that.
-        window.set_default_size(-1, -1);
         let draft = Rc::downgrade(&editor);
         restore.connect_clicked(move |_| {
             if let Some(editor) = draft.upgrade() {
@@ -97,6 +92,19 @@ impl Ui {
             glib::Propagation::Proceed
         });
         self.follow_size(&window);
+        // What the editor has to say when it opens, such as why the saved panel isn't the one shown.
+        let draft = Rc::downgrade(&editor);
+        say_when_active(&window, move || draft.upgrade().map(|editor| editor.says()).unwrap_or_default());
+        // Escape ends a move wherever the keyboard is in the window, also on the window's own buttons, before it
+        // closes anything.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let draft = Rc::downgrade(&editor);
+        keys.connect_key_pressed(move |_, key, _, _| match draft.upgrade() {
+            Some(editor) if key == gdk::Key::Escape && editor.give_up_move() => glib::Propagation::Stop,
+            _ => glib::Propagation::Proceed,
+        });
+        window.add_controller(keys);
         self.tiles_window.replace(Some(TilesWindow { window: window.clone(), editor, export }));
         // The panel makes room now.
         self.draw();

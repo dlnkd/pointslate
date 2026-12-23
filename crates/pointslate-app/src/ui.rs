@@ -15,6 +15,7 @@ use pointslate_core::profile::{Action, Button, COLUMNS, Chord, Profile, ROWS};
 use pointslate_core::store::{self as saving, Expected, Loaded, Refused, Saved, Unreadable};
 use pointslate_core::tap::{Contact, Tile, Time};
 
+use crate::aloud;
 use crate::arrange::{Choice, Controls};
 use crate::editor::TileEditor;
 use crate::icon::{self, Picture};
@@ -35,8 +36,8 @@ mod profiles;
 /// How long the desktop may take to confirm a shortcut. It normally takes a few milliseconds.
 const ANSWER: Duration = Duration::from_secs(1);
 
-/// The width of the setup window and of the panel's own window, unless their text needs more, and the space around what
-/// is in them. The editor is as wide as what it shows.
+/// The least width of PointSlate's ordinary windows, and the space around what is in them. What is in them asks for
+/// more where the desktop's text is larger, and the editor is as wide as what it shows.
 const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
 /// The most that is left of a panel that isn't shown whole.
@@ -158,6 +159,9 @@ struct Setup {
     enable: gtk::Button,
     /// Why the last request failed.
     problem: RefCell<Option<String>>,
+    /// Whether the button that asks was pressed. It is switched off while the desktop is asked, and the keyboard,
+    /// which was on it, is on nothing then.
+    asked: Cell<bool>,
 }
 
 /// The panel that is shown while the saved file can't be read.
@@ -252,6 +256,13 @@ pub fn show(app: &gtk::Application) {
     }
     // Without layer shell the panel would take the focus from the app it is meant to control. Only Wayland can have it.
     let wayland = gdk::Display::default().is_some_and(|display| display.backend().is_wayland());
+    // Whether the desktop's choices for text size and motion arrive here: the windows follow them, and the panel has
+    // sizes of its own.
+    if let Some(settings) = gtk::Settings::default() {
+        let dpi = settings.gtk_xft_dpi();
+        let text = if dpi > 0 { (f64::from(dpi) / 1024.0 / 96.0 * 100.0).round() } else { 100.0 };
+        println!("settings: text at {text}%, animations {}", if settings.is_gtk_enable_animations() { "on" } else { "off" });
+    }
     let ui = Ui::new(app, wayland && gtk4_layer_shell::is_supported());
     UI.set(Some(ui.clone()));
     ui.window.present();
@@ -274,9 +285,11 @@ fn in_firefox(chord: Chord) -> Option<&'static str> {
     })
 }
 
-/// A button for the panel. A floating panel never has the keyboard focus, so nothing on it can be focused either.
-fn panel_button(content: &impl IsA<gtk::Widget>, name: &str) -> gtk::Button {
-    let button = gtk::Button::builder().child(content).focusable(false).build();
+/// A button for the panel. A floating panel never has the keyboard focus, so nothing on it can be focused either. Where
+/// the panel is an ordinary window, for preview only, that window has the keyboard like any other, and these buttons
+/// are the way to PointSlate's other windows with it.
+fn panel_button(content: &impl IsA<gtk::Widget>, name: &str, floating: bool) -> gtk::Button {
+    let button = gtk::Button::builder().child(content).focusable(!floating).build();
     button.update_property(&[gtk::accessible::Property::Label(name)]);
     button
 }
@@ -331,25 +344,100 @@ fn lay_out_as(profile: &Profile, grid: &gtk::Grid, role: gtk::AccessibleRole) ->
     tiles
 }
 
-/// An ordinary window, with its buttons at the bottom right.
+/// Says something to a screen reader the first time a window has the keyboard: what the window says when it opens.
+/// Before it is on the screen there is nothing to say it through, and a screen reader doesn't read a window's text
+/// out by itself.
+fn say_when_active(window: &gtk::ApplicationWindow, text: impl Fn() -> String + 'static) {
+    let told = Cell::new(false);
+    window.connect_is_active_notify(move |window| {
+        if window.is_active() && !told.replace(true) {
+            aloud::say(window, &text());
+        }
+    });
+}
+
+/// Whether the keyboard can go to something that is in this, and isn't hidden. The window itself may not be shown yet.
+fn has_stops(widget: &gtk::Widget) -> bool {
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if next.get_visible() && (next.is_focusable() && next.is_sensitive() || has_stops(&next)) {
+            return true;
+        }
+        child = next.next_sibling();
+    }
+    false
+}
+
+/// Says whether the part of a window that scrolls may have the keyboard. GTK puts the keyboard on that part itself
+/// when nothing in it takes it, so that the arrow keys can scroll what is there. That is right while there is
+/// something to scroll. Otherwise it would be the first stop in a window that only has a text above its buttons, with
+/// nothing to do there. So it is only let in while something in it takes the keyboard, or while it scrolls.
+fn keep_stops(pane: &gtk::ScrolledWindow) {
+    let more = |adjustment: gtk::Adjustment| adjustment.upper() - adjustment.page_size() > 1.0;
+    pane.set_can_focus(more(pane.vadjustment()) || more(pane.hadjustment()) || has_stops(pane.upcast_ref()));
+}
+
+/// The same, for whoever has changed what is in such a part and puts the keyboard there next: that needs the answer
+/// now, and not when the window is next laid out.
+fn stops_changed(inside: &impl IsA<gtk::Widget>) {
+    if let Some(pane) = inside.ancestor(gtk::ScrolledWindow::static_type()).and_downcast::<gtk::ScrolledWindow>() {
+        keep_stops(&pane);
+    }
+}
+
+/// An ordinary window, with its buttons at the bottom right. It is as large as what is in it, and stays so when that
+/// changes. Where the screen has no room for all of it, as with large text or at a high scale, the part above the
+/// buttons scrolls: a window that is higher than the screen has its buttons where nothing reaches them. Escape closes
+/// it, like its own button for that does.
 fn dialog(app: &gtk::Application, title: &str, parts: &[&gtk::Widget], buttons: &[&gtk::Button]) -> gtk::ApplicationWindow {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     row.set_halign(gtk::Align::End);
-    row.set_valign(gtk::Align::End);
-    row.set_vexpand(true);
     for button in buttons {
         row.append(*button);
+    }
+    let above = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    // At least as wide as PointSlate's windows are. A text that wraps asks for up to 48 characters in a line, which is
+    // about this much, and for more room when the desktop's text is larger. The window gets the width that its texts
+    // ask for: what scrolls is measured at that width, and would lose its last lines at a smaller one.
+    above.set_width_request(DIALOG - 2 * DIALOG_MARGIN);
+    for part in parts {
+        above.append(*part);
+    }
+    let scrolled =
+        gtk::ScrolledWindow::builder().child(&above).propagate_natural_width(true).propagate_natural_height(true).vexpand(true).build();
+    keep_stops(&scrolled);
+    for adjustment in [scrolled.vadjustment(), scrolled.hadjustment()] {
+        let pane = scrolled.downgrade();
+        adjustment.connect_changed(move |_| {
+            if let Some(pane) = pane.upgrade() {
+                keep_stops(&pane);
+            }
+        });
     }
     let content = gtk::Box::new(gtk::Orientation::Vertical, 16);
     content.set_margin_top(DIALOG_MARGIN);
     content.set_margin_bottom(DIALOG_MARGIN);
     content.set_margin_start(DIALOG_MARGIN);
     content.set_margin_end(DIALOG_MARGIN);
-    for part in parts {
-        content.append(*part);
-    }
+    content.append(&scrolled);
     content.append(&row);
-    gtk::ApplicationWindow::builder().application(app).title(title).default_width(DIALOG).child(&content).build()
+    // Not resizable: then GTK keeps it at the size of what is in it, or at the most that the desktop has room for.
+    let window = gtk::ApplicationWindow::builder().application(app).title(title).resizable(false).child(&content).build();
+    // After everything in the window had its turn: a list that is open closes with this key, and a move ends with it.
+    let keys = gtk::EventControllerKey::new();
+    let closing = window.downgrade();
+    keys.connect_key_pressed(move |_, key, _, held| {
+        let alone = (held & (gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK)).is_empty();
+        match closing.upgrade() {
+            Some(window) if key == gdk::Key::Escape && alone => {
+                window.close();
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    });
+    window.add_controller(keys);
+    window
 }
 
 impl Ui {
@@ -381,7 +469,7 @@ impl Ui {
             if unreadable.is_some() { ", in place of a file that can't be read" } else { "" }
         );
         let profile = stored.panel().clone();
-        let grip = panel_button(&dots(), "");
+        let grip = panel_button(&dots(), "", floating);
         // It gets the space that the buttons leave, and can't make the panel wider.
         let name = gtk::Label::builder()
             .label(profile.name())
@@ -392,14 +480,14 @@ impl Ui {
             .xalign(0.0)
             .build();
         // The name leads to the list of panels.
-        let choose = panel_button(&name, &profiles::spoken(profile.name()));
+        let choose = panel_button(&name, &profiles::spoken(profile.name()), floating);
         choose.add_css_class("name");
         choose.set_hexpand(true);
         let (status_icon, status_text) = (Picture::new(16, icon::EYE), gtk::Label::new(None));
-        let status = panel_button(&icon_and_text(&status_icon, &status_text), "");
+        let status = panel_button(&icon_and_text(&status_icon, &status_text), "", floating);
         status.add_css_class("status");
         let edit_text = gtk::Label::new(Some("Edit"));
-        let edit = panel_button(&icon_and_text(&Picture::new(16, icon::PENCIL), &edit_text), "Edit this panel");
+        let edit = panel_button(&icon_and_text(&Picture::new(16, icon::PENCIL), &edit_text), "Edit this panel", floating);
         edit.add_css_class("edit");
         let header = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header.append(&grip);
@@ -619,8 +707,7 @@ impl Ui {
             self.why_paused.set(Some("Paused, because the screen was locked."));
         }
         if !locked && let Some(why) = self.why_paused.take() {
-            self.result.replace(Some(why.to_owned()));
-            self.draw();
+            self.answer(why.to_owned());
         }
     }
 
@@ -635,8 +722,7 @@ impl Ui {
         if self.panel.borrow().mode() == Mode::Ready {
             self.send(Event::Suspend);
             self.send(Event::Resume);
-            self.result.replace(Some("Paused, because the computer was asleep.".to_owned()));
-            self.draw();
+            self.answer("Paused, because the computer was asleep.".to_owned());
         }
     }
 
@@ -764,7 +850,13 @@ impl Ui {
         self.taps.set(self.taps.get() + 1);
         let by = if self.contact.get() == Contact::Mouse { "Mouse" } else { "Touch" };
         println!("tap {} by={by}: {result}", self.taps.get());
-        self.result.replace(Some(result));
+        self.answer(result);
+    }
+
+    /// Puts a sentence where the answer to a tap goes, until the mode changes. A screen reader doesn't say it: Orca
+    /// only speaks for a window once that has had the keyboard, which the floating panel never has.
+    fn answer(&self, text: String) {
+        self.result.replace(Some(text));
         self.draw();
     }
 
@@ -801,13 +893,9 @@ impl Ui {
         let review = self.review.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
         // As wide as the widest one and as high as the highest one, if several are open.
         let open = [placement, tiles_window, chooser, profiles, review];
-        // A window that was just opened has no size yet, but knows the one it will ask for.
-        let sizes = open
-            .into_iter()
-            .flatten()
-            .map(|window| (window.width().max(window.default_width()), window.height().max(window.default_height())));
+        let sizes = open.into_iter().flatten().map(|window| (window.width(), window.height()));
         let editor = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
-        // Until a window has its size. For the editor this is too little, for the moment that takes.
+        // A window that was just opened has no size yet. For the editor this is too little, for the moment that takes.
         let (editor_width, editor_height) = editor.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
         let covers = spot.screen.as_ref().is_some_and(|&(_, width, height)| {
             // Of a panel that isn't shown whole, only the grip is there.
