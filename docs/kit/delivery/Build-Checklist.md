@@ -156,6 +156,7 @@ Added on 2026-12-22. Everything up to P15 was checked in virtual machines, with 
 - **Acceptance**  Record a denominator for each task, permission refusals and the highest-frequency issue. Decide whether to revise.
 - **Added 2026-12-22**  Before the first tester, from P24: a labeled test build with its quick start, a consent note, and a way to report a problem. Finding five people takes days, so P17, P21, P18 and P19 go on meanwhile. Only P20 waits for the results.
 - **Prepared 2026-12-23**  The test build `PointSlate-test-7f1891d.flatpak` and the pages for testers are in [docs/tester/](../../tester/README.md): a quick start, the tasks, a consent note with four things left for dlnkd to decide, and a report form. Nothing has been handed out.
+- **Changed 2026-12-23**  Testers aren't to be had soon. P16, and P16a before it, no longer come before the release work (P20a, P22 to P24). They have to be done before a candidate is frozen (P28), and P20 and P27 take up what they find.
 - **Evidence**  _Link the test result, build, image or decision here._
 
 ## 5. Add media and sharing
@@ -163,6 +164,8 @@ Added on 2026-12-22. Everything up to P15 was checked in virtual machines, with 
 Weeks 9 and 10 cover 20 hours. A second person can inspect and use an exported panel.
 
 Changed on 2026-12-22: the order is P17, P21, P18, P19. P20 moves to weeks 11 and 12, where P21 was, because it waits for the testers of P16.
+
+Changed on 2026-12-23: P20 is two tasks. P20a, the checks that need no testers, comes now. P20 itself waits for P16, which moved to before the candidate.
 
 ### P17 · Control a selected player
 
@@ -189,12 +192,23 @@ Changed on 2026-12-22: the order is P17, P21, P18, P19. P20 moves to weeks 11 an
 - **Acceptance**  Both examples round-trip without changed button intent, even on another machine.
 - **Evidence**  [docs/evidence/P19.md](../../evidence/P19.md), commit `7f1891d`. In a test VM. The other machine was the server that the VM runs on, for the kit's checker and PointSlate's reader. The replace step is the desktop's own question.
 
+### P20a · Check accessible editing
+
+Added on 2026-12-23, from P20: the part of it that needs no testers.
+
+- [ ] Check large text, contrast, motion, labels and pointer-free editing.
+- **Estimate**  4 hours, of P20's 6
+- **Dependencies**  P17, P19
+- **Acceptance**  T17 passes: all editing works without drag, status is readable without color, and the live surface remains non-focusing. Document confirmed accessibility limits, and what could not be tried without a touch device.
+- **Evidence**  _Link the test result, build, image or decision here._
+
 ### P20 · Fix the first-use failures
 
-- [ ] Resolve the top observed issue. Check large text, contrast, motion, labels and pointer-free editing. Seek one week of repeat-use feedback.
-- **Estimate**  6 hours
-- **Dependencies**  P16, P17, P19
-- **Acceptance**  T17 passes. Repeat the failed task with fresh testers and record results.
+- [ ] Resolve the top observed issue. Seek one week of repeat-use feedback.
+- **Estimate**  2 hours
+- **Dependencies**  P16, P20a
+- **Changed 2026-12-23**  The checks of T17 are P20a now. This is what needs testers, and it comes when P16 has been done: before P27.
+- **Acceptance**  Repeat the failed task with fresh testers and record results.
 - **Evidence**  _Link the test result, build, image or decision here._
 
 ## 6. Prepare one free release
@@ -214,7 +228,8 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 
 - [ ] Build a per-user Flatpak on a clean runner. Use a stable app ID. Document runtime needs, install size and permissions.
 - **Estimate**  5 hours
-- **Dependencies**  P20, P21
+- **Dependencies**  P20a, P21
+- **Changed 2026-12-23**  After P20a, and no longer after P20, which waits for the testers.
 - **Acceptance**  T18 passes. The same artifact contains all features and works offline after setup.
 - **Evidence**  _Link the test result, build, image or decision here._
 
@@ -258,7 +273,8 @@ Weeks 13 and 14 cover 20 hours. Test distribution, input integrity and recovery 
 
 - [ ] Repair blockers first. Add regression cases for each. Rerun affected flows and reproduce failures on the packaged build.
 - **Estimate**  6 hours
-- **Dependencies**  P25, P26
+- **Dependencies**  P16, P20, P25, P26
+- **Changed 2026-12-23**  Also after P16 and P20: what the five testers find is triaged here, and no candidate is frozen without them.
 - **Acceptance**  No unresolved launch blockers. Escalate misses to the reserved weeks.
 - **Evidence**  _Link the test result, build, image or decision here._
 

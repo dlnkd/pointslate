@@ -18,7 +18,7 @@ Pinrow is a working name for a standalone floating shortcut panel on KDE Plasma 
 |---|---|
 | Root | Plan in PDF and Markdown, plus this guide |
 | `design/` | Three PNG mockups and an interaction specification with states, dimensions and colors |
-| `delivery/` | 32 tasks totaling 160 estimated hours, 22 native and release tests, pilot and follow-up worksheet. Since 2026-12-22 there is one more task, P16a, and another order for P17 to P21: see `PLAN.md`. |
+| `delivery/` | 32 tasks totaling 160 estimated hours, 22 native and release tests, pilot and follow-up worksheet. Since 2026-12-22 there is one more task, P16a, and another order for P17 to P21. Since 2026-12-23 P20 is two tasks, P20a and P20, and the five testers of P16 come before the candidate and no longer before the release work: see `PLAN.md`. |
 | `spec/` | Engineering notes, JSON Schema 2020-12, reference checker, 12 examples and their expected results |
 
 ## Try the data checker

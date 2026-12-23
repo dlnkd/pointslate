@@ -55,4 +55,4 @@ Two things about the tasks:
 
 ## Afterwards
 
-Fill in [P16-Results.md](P16-Results.md), or tell Claude the results: under letters, without names, and only as far as your consent note allows. P20 fixes what the round finds, and everything after it in the plan waits for that.
+Fill in [P16-Results.md](P16-Results.md), or tell Claude the results: under letters, without names, and only as far as your consent note allows. P20 fixes what the round finds. Since 2026-12-23 the work on the release goes on meanwhile, and what waits for the round is freezing a candidate (P28).
