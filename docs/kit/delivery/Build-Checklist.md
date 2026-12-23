@@ -155,6 +155,7 @@ Added on 2026-12-22. Everything up to P15 was checked in virtual machines, with 
 - **Dependencies**  P15, P16a
 - **Acceptance**  Record a denominator for each task, permission refusals and the highest-frequency issue. Decide whether to revise.
 - **Added 2026-12-22**  Before the first tester, from P24: a labeled test build with its quick start, a consent note, and a way to report a problem. Finding five people takes days, so P17, P21, P18 and P19 go on meanwhile. Only P20 waits for the results.
+- **Prepared 2026-12-23**  The test build `PointSlate-test-7f1891d.flatpak` and the pages for testers are in [docs/tester/](../../tester/README.md): a quick start, the tasks, a consent note with four things left for dlnkd to decide, and a report form. Nothing has been handed out.
 - **Evidence**  _Link the test result, build, image or decision here._
 
 ## 5. Add media and sharing
