@@ -204,6 +204,16 @@ impl Profile {
         Self::new(name, buttons.collect::<Result<_, _>>()?)
     }
 
+    /// The panel as a file to pass on: [`Self::to_json`] with the buttons in the order of their places, so that a
+    /// panel is the same file however it was put together. It has what the format has and nothing else: not which
+    /// panel is in use, where the panel is on the screen, which media player was chosen, or anything about this
+    /// computer.
+    pub fn portable(&self) -> String {
+        let mut buttons = self.buttons.clone();
+        buttons.sort_by_key(|button| button.slot.number());
+        Self { name: self.name.clone(), buttons }.to_json()
+    }
+
     /// The panel as a file of version 1, which [`Self::from_json`] reads back as the same panel.
     pub fn to_json(&self) -> String {
         let text = |text: &str| serde_json::Value::from(text).to_string();

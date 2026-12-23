@@ -49,7 +49,9 @@ pub(super) fn spoken(name: &str) -> String {
 /// Why a change wasn't made, in a sentence.
 pub(super) const fn why(denied: Denied) -> &'static str {
     match denied {
-        Denied::Full => "PointSlate keeps up to 12 panels. To add one, delete one that you don't need first.",
+        Denied::Full => {
+            "PointSlate keeps up to 12 panels. To add another one, delete one first. If you want to keep it, export it to a file before that."
+        }
         Denied::Last => "This is the only panel, and there is always one.",
         Denied::NoName => NO_NAME,
         Denied::Taken => TAKEN,
@@ -99,7 +101,9 @@ impl Ui {
         let changes = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let import = gtk::Button::with_mnemonic("_Import…");
         import.set_tooltip_text(Some("A new panel from a file. You see what is in it before it is added."));
-        for pair in [vec![&copy, &delete], vec![&browser, &listening, &import]] {
+        let export = gtk::Button::with_mnemonic("E_xport…");
+        export.set_tooltip_text(Some("A copy of the panel in use as a file, to keep or to pass on"));
+        for pair in [vec![&copy, &delete, &export], vec![&browser, &listening, &import]] {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             for button in pair {
                 row.append(button);
@@ -141,6 +145,7 @@ impl Ui {
         on(&delete, Self::ask_to_delete);
         on(&rename, Self::rename);
         on(&import, Self::import);
+        on(&export, Self::export);
         let ui = Rc::downgrade(self);
         name.connect_activate(move |_| {
             if let Some(ui) = ui.upgrade() {

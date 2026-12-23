@@ -56,7 +56,7 @@ fn unread(error: &glib::Error) -> &'static str {
 
 /// Reads a file from its start, once, but never more of it than one byte over the limit for a panel, and nothing that
 /// isn't an ordinary file: something else of that name could keep the reader waiting for ever.
-async fn read(file: &gio::File) -> Result<Vec<u8>, glib::Error> {
+pub(super) async fn read(file: &gio::File) -> Result<Vec<u8>, glib::Error> {
     let reading = async {
         let info = file.query_info_future("standard::type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await?;
         if info.file_type() != gio::FileType::Regular {

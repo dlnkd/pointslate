@@ -26,6 +26,7 @@ use crate::tile::{TileView, Trouble};
 
 mod access;
 mod edit;
+mod export;
 mod import;
 mod media;
 mod place;
@@ -208,6 +209,8 @@ enum Wrote {
 struct TilesWindow {
     window: gtk::ApplicationWindow,
     editor: Rc<TileEditor>,
+    /// Only shown once saving has failed: then the draft can at least be kept as a file.
+    export: gtk::Button,
 }
 
 /// An ordinary window that has where the panel goes.

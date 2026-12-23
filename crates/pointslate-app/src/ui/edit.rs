@@ -19,7 +19,10 @@ impl Ui {
         let save = gtk::Button::with_mnemonic("_Save panel");
         save.add_css_class("suggested-action");
         save.set_sensitive(false);
-        let (saving, restoring) = (save.clone(), restore.clone());
+        // For a draft that can't be saved: it appears when saving has failed.
+        let export = gtk::Button::builder().label("E_xport draft…").use_underline(true).visible(false).build();
+        export.set_tooltip_text(Some("A copy of this draft as a file, which Import in the list of panels can add later"));
+        let (saving, restoring, exporting) = (save.clone(), restore.clone(), export.clone());
         // While the saved file can't be read, saving what is shown is the way out, also without a change.
         let unreadable = self.unreadable.get();
         // Of this panel, which is the one of this name. A panel that was renamed since then has none to go back to.
@@ -29,6 +32,7 @@ impl Ui {
         let editor = TileEditor::new(&self.profile.borrow(), backup, move |editor| {
             saving.set_sensitive((editor.is_changed() || unreadable.is_some()) && editor.result().is_some());
             restoring.set_sensitive(editor.can_restore());
+            exporting.set_sensitive(editor.result().is_some());
         });
         if let Some((why, shown)) = unreadable {
             let shown = match shown {
@@ -41,7 +45,13 @@ impl Ui {
         // On a small screen the window can be smaller than what is in it.
         let scrolled =
             gtk::ScrolledWindow::builder().child(&editor.root).propagate_natural_width(true).propagate_natural_height(true).build();
-        let window = dialog(&self.app, "Edit panel", &[scrolled.upcast_ref()], &[&restore, &cancel, &save]);
+        let window = dialog(&self.app, "Edit panel", &[scrolled.upcast_ref()], &[&export, &restore, &cancel, &save]);
+        let ui = Rc::downgrade(self);
+        export.connect_clicked(move |_| {
+            if let Some(ui) = ui.upgrade() {
+                ui.export_draft();
+            }
+        });
         // As large as what is in it, where the screen has room for that.
         window.set_default_size(-1, -1);
         let draft = Rc::downgrade(&editor);
@@ -87,7 +97,7 @@ impl Ui {
             glib::Propagation::Proceed
         });
         self.follow_size(&window);
-        self.tiles_window.replace(Some(TilesWindow { window: window.clone(), editor }));
+        self.tiles_window.replace(Some(TilesWindow { window: window.clone(), editor, export }));
         // The panel makes room now.
         self.draw();
         window.present();
@@ -111,7 +121,13 @@ impl Ui {
                     closing.close();
                 }
                 Wrote::Failed(why) => {
-                    editor.say(&format!("Saving didn't work: {why}. Your last saved panel is unchanged, and this draft is still open."));
+                    // The draft doesn't have to be lost with it: the button for that is named, because it is new here.
+                    editor.say(&format!(
+                        "Saving didn't work: {why}. With Export draft you can keep the draft as a file. Your last saved panel is unchanged, and this draft is still open."
+                    ));
+                    if let Some(open) = &*ui.tiles_window.borrow() {
+                        open.export.set_visible(true);
+                    }
                 }
                 Wrote::Dropped => {}
             }),

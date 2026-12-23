@@ -9,7 +9,7 @@ from p15 import *
 
 LIST = "Panel Browser. Choose a panel"
 INTRO = "The marked panel is the one in use. The panel is paused while this window is open, and changes are saved at once."
-FULL = "PointSlate keeps up to 12 panels. To add one, delete one that you don't need first."
+FULL = "PointSlate keeps up to 12 panels. To add another one, delete one first. If you want to keep it, export it to a file before that."
 LAST = "This is the only panel, and there is always one."
 NO_NAME, TAKEN = "A name needs something to read, and only characters that can be shown.", "Another panel has this name."
 LISTENING = ["Play / pause, No player", "Next, No player", "Previous, No player"]
@@ -60,7 +60,7 @@ def tiles():
     return [n for n in names() if (n.endswith((", No player", ", Media")) or ", Ctrl+" in n) and not n.startswith("Button ")]
 def status(): return [n for r, _, n in tree() if r == "button" and n.startswith(("Ready", "Paused", "Preview only", "Waiting", "Locked"))][0]
 def header(): return [n for n in names() if n.startswith("Panel ") and n.endswith(". Choose a panel")]
-ALL_ON = ["Add Browser", "Add Listening", "Close", "Delete", "Duplicate", "Import…"]
+ALL_ON = ["Add Browser", "Add Listening", "Close", "Delete", "Duplicate", "Export…", "Import…"]
 
 def first():
     """A first start has the two panels that PointSlate comes with, and saves nothing."""
@@ -119,7 +119,7 @@ def change():
     one("Delete it: it is gone, and the one before it is in use", (w["panels"], w["marked"], header(), kept()[1:]), (["Browser", "Listening", "Browser 2", "Listening 2"], ["Browser"], [LIST], (0, ["Browser", "Listening", "Browser 2", "Listening 2"])))
     for n in range(3): press("Delete"); time.sleep(.8); press("Delete it"); time.sleep(.8)
     w = window(); shot(f"{OUT}/p21-5-last.png")
-    ok("down to one: Delete is off, and the window says why", (w["panels"], w["marked"], w["count"], w["said"], w["on"]), (["Listening 2"], ["Listening 2"], "1 of 12 panels", [LAST], ["Add Browser", "Add Listening", "Close", "Duplicate", "Import…"]))
+    ok("down to one: Delete is off, and the window says why", (w["panels"], w["marked"], w["count"], w["said"], w["on"]), (["Listening 2"], ["Listening 2"], "1 of 12 panels", [LAST], ["Add Browser", "Add Listening", "Close", "Duplicate", "Export…", "Import…"]))
     ok("the last one is the panel", (header(), tiles(), kept()[1:]), (["Panel Listening 2. Choose a panel"], LISTENING, (0, ["Listening 2"])))
     close(); restart(); ok("after a new start too", (header(), tiles()), (["Panel Listening 2. Choose a panel"], LISTENING))
 
@@ -130,7 +130,7 @@ def limit():
     for n in range(5): press("Duplicate"); time.sleep(.7)
     for n in range(5): press("Add Listening"); time.sleep(.7)
     w = window(); shot(f"{OUT}/p21-6-full.png"); data = file()
-    ok("twelve panels: no more can be added, and the window says why and what to do", (len(w["panels"]), w["count"], w["said"], w["on"]), (12, "12 of 12 panels", [FULL], ["Close", "Delete"]))
+    ok("twelve panels: no more can be added, and the window says why and what to do", (len(w["panels"]), w["count"], w["said"], w["on"]), (12, "12 of 12 panels", [FULL], ["Close", "Delete", "Export…"]))
     name_(""); said = window()["said"]; name_("x"); ok("the reason is back after a word about the name", (said, window()["said"]), ([NO_NAME], [FULL])); name_(w["marked"][0])
     ok("each has a name of its own", len(set(w["panels"])), 12)
     edited = [p for p in data["panels"] if p["buttons"][2]["label"] == "Reload"]; others = [p for p in data["panels"] if p["buttons"][0]["label"] == "Play / pause"]
