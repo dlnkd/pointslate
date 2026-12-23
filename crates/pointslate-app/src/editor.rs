@@ -227,9 +227,16 @@ impl TileEditor {
         slate.append(&picture);
 
         // The heading, and what is done to a button as a whole.
-        // It gives way to the buttons next to it: in some themes they leave it little room.
-        let heading =
-            gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build();
+        // It gets the room that the buttons next to it leave, and asks for none itself: the window must not change its
+        // width between "No button" and "Button 3". The text below is wide enough to leave it that room, also in
+        // themes with wide buttons.
+        let heading = gtk::Label::builder()
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(1)
+            .css_classes(["heading"])
+            .build();
         let mover = gtk::ToggleButton::with_mnemonic("_Move");
         let wide = gtk::CheckButton::with_mnemonic("_Wide");
         let remove = gtk::Button::with_mnemonic("_Remove");
@@ -262,7 +269,7 @@ impl TileEditor {
         // Always as wide as its longest text and two lines high. The window is as large as what is in it, and would
         // change its size with every button that is selected otherwise.
         let does =
-            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).width_chars(40).max_width_chars(40).css_classes(["two-lines"]).build();
+            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).width_chars(42).max_width_chars(42).css_classes(["two-lines"]).build();
         let colors = choices(COLORS.iter().map(|&(_, name)| name), "swatch");
         let color_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         for (button, (color, _)) in colors.iter().zip(COLORS) {
