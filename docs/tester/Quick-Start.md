@@ -1,6 +1,6 @@
 # PointSlate · Quick start for testers
 
-This page goes with the test build `PointSlate-test-9ac2274.flatpak`. It is a test build: unfinished, and only for the people it was given to. Please read [Consent.md](Consent.md) before you install it.
+This page goes with the test build `PointSlate-test-9e50277.flatpak`. It is a test build: unfinished, and only for the people it was given to. Please read [Consent.md](Consent.md) before you install it.
 
 PointSlate is a small panel of buttons that floats above your windows. A button sends a keyboard shortcut, such as Reopen tab, to the window you are working in. Other buttons ask your media player to play, pause or change the track. You can change the buttons, keep several panels, and pass a panel on as a file.
 
@@ -18,13 +18,13 @@ Other desktops aren't supported and weren't tried. In a session without Wayland,
 
 Open a terminal in the folder where you saved the file that I sent you.
 
-    sha256sum PointSlate-test-9ac2274.flatpak
+    sha256sum PointSlate-test-9e50277.flatpak
 
-It has to print `481479069d4fef16a24730df9643a181772c24aa1c25dfffe465134227d76500`. If it prints something else, don't install the file, and tell me.
+It has to print `0b881c98b6a47e6768c5fac7185b6afb29b37260c99f8a2ed433553cb974778e`. If it prints something else, don't install the file, and tell me.
 
 ## Install and start
 
-    flatpak install --user PointSlate-test-9ac2274.flatpak
+    flatpak install --user PointSlate-test-9e50277.flatpak
 
 Flatpak asks up to three things. Enter says yes to each:
 

@@ -344,6 +344,9 @@ def contrast():
     ok("in grey, the tile that has no player has dashes around it and says why, and a tile that can act has neither", (dashes("play") >= 6, dashes("new"), p10.read()["tiles"][5], p10.read()["tiles"][0]), (True, 0, "Play / pause, No player", "New tab, Ctrl+T"))
     print("      the desktop's own setting for more contrast, as apps are told: " + sh("gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance contrast"))
 
+def told():
+    """What the desktop tells GTK programs about animations, through the portal that a sandboxed program asks."""
+    return sh("gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.ReadOne org.gnome.desktop.interface enable-animations")
 def motion():
     """T17, reduced motion: PointSlate moves nothing by itself, and what GTK animates in its windows follows the desktop's setting."""
     css = open(CSS).read(); code = "".join(open(os.path.join(root, name)).read() for root, _, names_ in os.walk(SRC) for name in names_ if name.endswith(".rs"))
@@ -355,8 +358,13 @@ def motion():
         ok("with the desktop's animations switched off, GTK's are off in PointSlate", log("^settings")[-1:], ["settings: text at 100%, animations off"])
         print("      what the desktop tells apps then: " + sh("gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance reduced-motion"))
     finally:
-        sh("kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify " + (was or "--delete")); time.sleep(3)
-    new(access=False); ok("and on again when the desktop's are", log("^settings")[-1:], ["settings: text at 100%, animations on"])
+        back = "kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify " + (was or "--delete"); sh(back); time.sleep(3)
+        # From the desktop's setting to what GTK programs are told is the desktop's own way, and it misses a change now and then: once in about ten runs here, it left
+        # them told "off" for good. Then the setting is written out once, as the desktop's own settings window writes it, and put back again.
+        for _ in range(3):
+            if "true" in told(): break
+            sh("kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 1"); time.sleep(3); sh(back); time.sleep(3)
+    new(access=False); ok("and on again when the desktop's are: the desktop tells programs so, and PointSlate has it from there", (told(), log("^settings")[-1:]), ("(<true>,)", ["settings: text at 100%, animations on"]))
 
 def touch():
     """T17, touch: a button of the draft is selected, moved, colored, made wide and removed with one finger, tap by tap. Nothing is dragged, and the pointer isn't used."""

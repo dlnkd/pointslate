@@ -247,7 +247,7 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 - **Estimate**  5 hours
 - **Dependencies**  P23
 - **Acceptance**  A new tester can find the build and complete every step without live help. Keep the test build clearly labeled.
-- **Evidence**  [docs/evidence/P24.md](../../evidence/P24.md), commits `b34981b` and `9ac2274`, with the pages in [docs/tester/](../../tester/README.md) and the draft in [docs/site/pointslate.md](../../site/pointslate.md). In a test VM: a new user there follows the quick start's own commands, and the checks do the first minute and two of the tasks. Nobody has followed the pages yet: that is P16. The folder for testers is not ready to hand out while four places in the consent note are open.
+- **Evidence**  [docs/evidence/P24.md](../../evidence/P24.md), commits `b34981b`, `9ac2274` and `9e50277`, with the pages in [docs/tester/](../../tester/README.md) and the draft in [docs/site/pointslate.md](../../site/pointslate.md). In a test VM: a new user there follows the quick start's own commands, and the checks do the first minute and two of the tasks. Nobody has followed the pages yet: that is P16. The folder for testers is not ready to hand out while four places in the consent note are open.
 
 ## 7. Run a release candidate
 

@@ -6,7 +6,7 @@ Everything a tester needs is in this folder, and the build that goes with it is 
 
 | File | What it is |
 |---|---|
-| `PointSlate-test-9ac2274.flatpak` | The test build. On the server in `~/claude/pointslate-builds/PointSlate-test-9ac2274/`, with its SHA-256 and copies of the five pages below. `tools/kit.py make` puts that folder together, and stops if a page names another build. While the consent note has places to fill in, the folder also has a file `NOT-READY.txt` that lists them. Fill them in here, in `docs/tester/`, and then make the folder anew: in a new folder, or after the old one is removed. |
+| `PointSlate-test-9e50277.flatpak` | The test build. On the server in `~/claude/pointslate-builds/PointSlate-test-9e50277/`, with its SHA-256 and copies of the five pages below. `tools/kit.py make` puts that folder together, and stops if a page names another build. While the consent note has places to fill in, the folder also has a file `NOT-READY.txt` that lists them. Fill them in here, in `docs/tester/`, and then make the folder anew: in a new folder, or after the old one is removed. |
 | [Consent.md](Consent.md) | What the test is, what installing and PointSlate do on their computer, what you ask for and what happens to it. **To read first.** |
 | [Quick-Start.md](Quick-Start.md) | The setup guide: what is needed, install, the first minute, what every part does, the known issues, a newer build, and how to remove it. |
 | [Tasks.md](Tasks.md) | The five tasks from the pilot worksheet, and the short text to send back. |
@@ -30,7 +30,7 @@ And one thing to do first, if you can: **P16a**, with a real touchscreen, a real
 
 ## The build
 
-- **File:** `PointSlate-test-9ac2274.flatpak`, SHA-256 `481479069d4fef16a24730df9643a181772c24aa1c25dfffe465134227d76500`.
+- **File:** `PointSlate-test-9e50277.flatpak`, SHA-256 `0b881c98b6a47e6768c5fac7185b6afb29b37260c99f8a2ed433553cb974778e`.
 - **It is labeled as a test build** where a tester meets it: in the file's name, in the desktop's menu ("PointSlate (test build)"), in the desktop's question about the keyboard, which names it so, and at the top of the four pages that a tester reads. The program in it is the same as in a build of that commit without the label. `flatpak run com.dlnkd.PointSlate --version` says which commit it is.
 - **How it was made:** `tools/build-flatpak.sh --test`, on a clean runner, with the program built without the network. The license texts of everything in the program are in the package.
 - **What was tried with this very file** is in [P24's record](../evidence/P24.md): a first install by a user that was made for it, with the commands taken from the quick start as they are written there, the first minute, the tasks, removing it, and every earlier check.
