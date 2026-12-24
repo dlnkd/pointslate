@@ -21,6 +21,13 @@ use gtk::{gio, glib};
 /// Also the name of the desktop file and the Flatpak, so it can't change after the first release.
 const APP_ID: &str = "com.dlnkd.PointSlate";
 
+/// Which build this is: the commit's id, as tools/build-flatpak.sh hands it over. Not the name of the file, which may
+/// be a tag: a commit is the same program whatever its file is called. A build that was made another way has none.
+pub const BUILD: Option<&str> = match option_env!("POINTSLATE_BUILD") {
+    Some(name) if !name.is_empty() => Some(name),
+    _ => None,
+};
+
 /// How long a start without a display waits for another program's answer: for a copy that is running, and then for the
 /// desktop's notifications.
 const WAIT: std::time::Duration = std::time::Duration::from_secs(3);
@@ -50,6 +57,10 @@ fn main() -> glib::ExitCode {
         return no_display();
     }
     let app = gtk::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::empty()).build();
+    // What --version says, with the program's name before it. A build that doesn't know its commit has no such option.
+    if let Some(build) = BUILD {
+        app.set_version(build);
+    }
     app.connect_startup(|_| ui::load_style());
     // Starting PointSlate again only reaches the copy that is running, which shows its panel.
     app.connect_activate(ui::show);

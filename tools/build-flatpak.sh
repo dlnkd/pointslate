@@ -6,7 +6,9 @@
 #
 # Usage: tools/build-flatpak.sh [folder for the result]     (default: target/flatpak-release)
 # The result is PointSlate-<name>.flatpak, a file to install with "flatpak install --user", and its SHA-256. The name
-# is the commit's tag if it has one, or else its short id. Outside a Git checkout, PS_COMMIT has to give it.
+# is the commit's tag if it has one, or else the first seven characters of its id. The program itself is told the
+# commit's id, twelve characters of it, and says it when asked with --version: a commit gives the same program
+# whatever its file is called. Outside a Git checkout, PS_COMMIT has to give that id.
 #
 # The container has to be privileged, because the builder makes sandboxes of its own inside it. With Podman and an
 # ordinary user that gives it nothing that this user doesn't have, and this only runs so. With Docker it would be root
@@ -26,23 +28,29 @@ trap 'rm -rf "$src"' EXIT
 # Only a checkout whose top is this folder: not one that this folder merely lies in. Git names it without the
 # links that may be on the way to it.
 if [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$(pwd -P)" ]]; then
-  name=$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD)
+  id=$(git rev-parse --short=12 HEAD)
+  name=$(git describe --tags --exact-match 2>/dev/null || echo "${id:0:7}")
   git archive HEAD | tar -x -C "$src"
 else
-  name=${PS_COMMIT:?not a Git checkout: say which commit this is with PS_COMMIT}
+  id=${PS_COMMIT:?not a Git checkout: say which commit this is with PS_COMMIT}
+  name=${id:0:7}
   tar --exclude=./target -c . | tar -x -C "$src"
 fi
 # The container is given folders as "here:there".
 [[ $out != *:* ]] || { echo "The folder for the result can't have a colon in its path: $out" >&2; exit 1; }
-# It becomes part of a file's name, and goes into the container as it is.
-[[ $name =~ ^[A-Za-z0-9._-]+$ ]] || { echo "\"$name\" can't be part of a file's name: letters, digits, dots, dashes and underscores only." >&2; exit 1; }
+# They become part of a file's name and of the program, and go into the container as they are.
+for word in "$id" "$name"; do
+  [[ $word =~ ^[A-Za-z0-9._-]+$ ]] || { echo "\"$word\" can't name a build: letters, digits, dots, dashes and underscores only." >&2; exit 1; }
+done
+# The program says which commit it is: the manifest reads that from here.
+printf '%s\n' "$id" > "$src/packaging/build-id"
 keep=(); [[ -z ${PS_KEEP_SDK:-} ]] || keep=(-v "$PS_KEEP_SDK:/var/lib/flatpak")
 mkdir -p "$out"
-"$engine" run --rm --init --privileged --security-opt label=disable "${keep[@]}" -e "name=$name" -v "$src:/src:ro" -v "$out:/out" registry.fedoraproject.org/fedora:45 sh -euc '
+"$engine" run --rm --init --privileged --security-opt label=disable "${keep[@]}" -e "name=$name" -e "id=$id" -v "$src:/src:ro" -v "$out:/out" registry.fedoraproject.org/fedora:45 sh -euc '
   dnf -y -q install flatpak flatpak-builder git-core >/out/setup.log 2>&1 || { tail -20 /out/setup.log; exit 1; }
   flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   cp -r /src /build && cd /build
-  echo "Building $name with $(flatpak-builder --version) on $(. /etc/os-release && echo "$PRETTY_NAME")"
+  echo "Building $name, commit $id, with $(flatpak-builder --version) on $(. /etc/os-release && echo "$PRETTY_NAME")"
   flatpak-builder --install-deps-from=flathub --disable-rofiles-fuse --force-clean --repo=/out/repo /build/app packaging/com.dlnkd.PointSlate.yml >/out/build.log 2>&1 || { tail -30 /out/build.log; exit 1; }
   # With where its runtime comes from, so that it can be installed by someone who has never set up Flathub.
   flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo /out/repo "/out/PointSlate-$name.flatpak" com.dlnkd.PointSlate stable

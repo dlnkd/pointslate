@@ -1,3 +1,5 @@
 target/
 .venv/
 __pycache__/
+# Written by tools/build-flatpak.sh into its own copy of the sources. Here it would name every build made by hand.
+packaging/build-id

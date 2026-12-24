@@ -50,7 +50,9 @@ modules:
       # the one in rust-toolchain.toml: its last number may differ here, the others may not.
       - rustc --version
       - want=$(sed -n 's/^channel = "\([0-9]*\.[0-9]*\).*/\1/p' rust-toolchain.toml); rustc --version | grep -q "^rustc $want\." || { echo "The SDK's Rust is not $want, which rust-toolchain.toml asks for. Test with the new one and change that file, or build with $want."; exit 1; }
-      - cargo build --offline --release --locked --package pointslate-app --target-dir /run/build/pointslate/out
+      # tools/build-flatpak.sh leaves the commit's id in packaging/build-id, and the program then knows which build it
+      # is. Built another way, it doesn't.
+      - POINTSLATE_BUILD=$(cat packaging/build-id 2>/dev/null) cargo build --offline --release --locked --package pointslate-app --target-dir /run/build/pointslate/out
       - install -Dm755 out/release/pointslate /app/bin/pointslate
       - install -Dm644 packaging/com.dlnkd.PointSlate.desktop -t /app/share/applications
     sources:

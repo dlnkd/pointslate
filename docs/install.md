@@ -90,6 +90,11 @@ Flatpak keeps PointSlate in a sandbox. These are all of its permissions:
   desktop does, PointSlate floats, and offers shortcuts if that desktop can be asked for the keyboard in the same way
   as Plasma. What happens then isn't known.
 
+## A newer build, or an older one
+
+PointSlate doesn't update itself: a newer build is a newer file, installed over this one. Your panels stay. See
+[Updating PointSlate, and going back](update.md).
+
 ## Remove
 
     flatpak uninstall --user com.dlnkd.PointSlate

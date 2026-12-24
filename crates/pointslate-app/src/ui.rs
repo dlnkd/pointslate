@@ -254,6 +254,8 @@ pub fn show(app: &gtk::Application) {
         }
         return;
     }
+    // After an update the copy that is running is still the build from before, until it is ended and started again.
+    println!("build: {}", crate::BUILD.unwrap_or("unknown"));
     // Without layer shell the panel would take the focus from the app it is meant to control. Only Wayland can have it.
     let wayland = gdk::Display::default().is_some_and(|display| display.backend().is_wayland());
     // Whether the desktop's choices for text size and motion arrive here: the windows follow them, and the panel has
