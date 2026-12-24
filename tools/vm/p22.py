@@ -18,6 +18,10 @@ RIGHTS = "[Context]\nsockets=wayland;\n\n[Session Bus Policy]\norg.mpris.MediaPl
 INSIDE = ["/app/bin/pointslate", "/app/lib/libgtk4-layer-shell.so.1.3.0", "/app/manifest.json", "/app/share/applications/com.dlnkd.PointSlate.desktop"]
 NOTICES = "/app/share/licenses/com.dlnkd.PointSlate"
 THIRD = os.path.join(os.path.dirname(__file__), "../../docs/third-party.md")
+# The tool that puts the license texts into the package, and the crates' sources on this server, to hold the package against.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import licenses  # noqa: E402
+CRATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../target/container/cargo/registry/src")
 NO_DISPLAY = "PointSlate can't start here. It needs a Wayland session with KDE Plasma 6. This session has no display that it can use."
 NO_BUS = "The desktop's notifications couldn't be reached to say so there."
 NO_RUNTIME = "error: runtime/org.gnome.Platform/x86_64/51 not installed"
@@ -77,6 +81,11 @@ def artifact():
     listed = [f"{row[1].strip()}-{row[2].strip()}" for row in (line.split("|") for line in open(THIRD)) if len(row) > 4 and row[4].strip() == "in the program"]
     ok("a license text for every part that is in the package or in the program, as docs/third-party.md lists them: each crate, the layer shell, and Rust's standard library",
        (sorted({path[len(NOTICES) + 1:].split("/")[0] for path in texts}), len(listed) > 60), (sorted(listed + ["gtk4-layer-shell", "rust-standard-library"]), True)); print(f"      {len(texts)} texts for {len(listed) + 2} parts", flush=True)
+    # Not only a folder for each: the very files that the tool takes from the crates here. Each crate's own text, what else it carries, and what its protocol files say.
+    got = {path[len(NOTICES) + 1:] for path in texts}; ours = {path for path in got if not path.startswith(("gtk4-layer-shell/", "rust-standard-library/"))}
+    wanted = set(licenses.files([os.path.join(CRATES, folder) for folder in os.listdir(CRATES)], licenses.crates()))
+    ok("for the crates, the texts are file for file the ones that tools/licenses.py takes from their sources: also those further down in a crate, and what its protocol files say about themselves. Rust's page of notices is there with the texts that it names",
+       (sorted(ours ^ wanted)[:6], len(wanted) > 100, "rust-standard-library/COPYRIGHT-library.html" in got, sum(path.startswith("rust-standard-library/licenses/") for path in got) >= 10), ([], True, True, True))
     ok("it is installed once, as the stable branch for x86-64, on the GNOME runtime 51", (sh("flatpak list --user --app --columns=application,branch"), dict(re.findall(r"^\s*(Arch|Branch|Runtime):\s*(\S+)", sh("flatpak info --user com.dlnkd.PointSlate"), re.M))),
        ("com.dlnkd.PointSlate\tstable", {"Arch": "x86_64", "Branch": "stable", "Runtime": "org.gnome.Platform/x86_64/51"}))
     ok("in its sandbox there is no network but the computer's own loopback", [line.split(":")[0].strip() for line in sh("flatpak run --command=cat com.dlnkd.PointSlate /proc/net/dev").splitlines()[2:]], ["lo"])

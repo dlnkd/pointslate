@@ -130,16 +130,17 @@ texts are not in the package.
 
 ## Crates in the program that carry more than their own license
 
-These crates make Rust code from files that describe Wayland protocols, and those files have licenses of their own.
-Their texts are in the package too, in the crate's folder.
+What a crate's code is made from can have a license of its own. For these crates the package has those texts too, in
+the crate's folder.
 
-| Crate | Also in it |
+| Crate | Also in the package for it |
 |---|---|
-| wayland-protocols 0.32.13 | `protocols/COPYING` |
-| wayland-protocols-plasma 0.3.12 | `plasma-wayland-protocols/COPYING.LIB`, `plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt`, `plasma-wayland-protocols/LICENSES/CC0-1.0.txt`, `plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt`, `plasma-wayland-protocols/LICENSES/MIT-CMU.txt`, `plasma-wayland-protocols/LICENSES/MIT.txt` |
+| wayland-client 0.31.15 | `PROTOCOL-NOTICES.txt`, with what 1 protocol file says about itself |
+| wayland-protocols 0.32.13 | `protocols/COPYING`, `PROTOCOL-NOTICES.txt`, with what 54 protocol files say about themselves |
+| wayland-protocols-plasma 0.3.12 | `plasma-wayland-protocols/COPYING.LIB`, `plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt`, `plasma-wayland-protocols/LICENSES/CC0-1.0.txt`, `plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt`, `plasma-wayland-protocols/LICENSES/MIT-CMU.txt`, `plasma-wayland-protocols/LICENSES/MIT.txt`, `PROTOCOL-NOTICES.txt`, with what 29 protocol files say about themselves |
 
-PointSlate uses one of them itself: `keystate` from wayland-protocols-plasma, which tells it whether Shift, Ctrl, Alt
-or Meta is held. The file that describes it, `keystate.xml`, states LGPL-2.1-or-later.
+PointSlate's own code uses `keystate` from wayland-protocols-plasma. The file that describes it,
+`keystate.xml`, states LGPL-2.1-or-later.
 
 ## How this page is made
 

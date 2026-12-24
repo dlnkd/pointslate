@@ -36,7 +36,7 @@ To press shortcuts for you, PointSlate needs the keyboard, and your desktop asks
 ## What you need
 
 - A 64-bit Intel or AMD computer with **KDE Plasma 6 in a Wayland session**. Tested on Fedora KDE 45 with Plasma 6.8, and an earlier build on Kubuntu 26.04 with Plasma 6.6.
-- **Flatpak.** PointSlate is one file of about 1.3 MB. The runtime that it runs on comes from Flathub, once: about 600 MB to download.
+- **Flatpak.** PointSlate is one file of about 1.4 MB. The runtime that it runs on comes from Flathub, once: about 600 MB to download.
 - **A mouse.** Touchscreens are not tested on real hardware yet.
 
 Other desktops aren't supported.

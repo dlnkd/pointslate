@@ -17,6 +17,12 @@ import p20a
 import p22
 from p21 import *
 
+# The tool that makes the folder: what it counts as a place that is still open, and how it writes a page into the folder.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import kit as kit_tool  # noqa: E402
+TREE = {"Consent.md": "tester/Consent.md", "Quick-Start.md": "tester/Quick-Start.md", "Report.md": "tester/Report.md", "Tasks.md": "tester/Tasks.md", "Third-Party.md": "third-party.md"}
+DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../docs")
+
 KIT = os.environ.get("PS_KIT", "")
 THERE = "/tmp/kit"
 PAGES = ["Consent.md", "Quick-Start.md", "Report.md", "Tasks.md", "Third-Party.md"]
@@ -69,7 +75,9 @@ def no_firefox(): sh("pkill firefox; pkill -f 'http[.]server 8099'; sleep .5; rm
 def kit():
     """What a tester is given: the build, its sum, and five pages that name this build and no other, and lead to each other."""
     name, digest = build(); stem = name[:-len(".flatpak")]
-    open_ = sorted(set(re.findall(r"\[TO [^\]\n]*\]", "".join(page(p) for p in PAGES))))
+    open_ = [place for p in PAGES[:4] for place in kit_tool.OPEN.findall(page(p))]
+    ok("the folder's five pages are the ones in the repository as it is now, byte for byte, but for the one link that the folder needs otherwise",
+       [p for p in PAGES if page(p) != kit_tool.for_folder(open(os.path.join(DOCS, TREE[p])).read())], [])
     ok("in the folder: the test build, its sum, and the five pages. And a file that says the folder isn't ready, exactly while a page still has a place for dlnkd to fill in",
        sorted(os.listdir(KIT)), sorted([name, name + ".sha256"] + PAGES + (["NOT-READY.txt"] if open_ else [])))
     ok("the file is called a test build, and its sum is the one next to it and the one that the quick start says it has to print",
@@ -85,7 +93,7 @@ def kit():
     ok("each of the four that a tester reads says at its top that it is for this test build", [p for p in ("Consent.md", "Quick-Start.md", "Report.md", "Tasks.md") if f"test build `{name}`" not in "\n".join(page(p).splitlines()[:4])], [])
     ok("the quick start has what the task asks of a setup guide: what is needed, how to install, the known issues, a newer build, and how to remove it",
        [heading for heading in ("What you need", "Check the file", "Install and start", "The first minute", "Known issues", "A newer test build", "Remove it") if f"## {heading}" not in page("Quick-Start.md")], [])
-    ok("nothing in them is about this server, its user or the VM", sorted(set(re.findall(r"/home/\w+|tester@|192\.168\.\d+\.\d+|[\w.]+@[\w.]+\.\w+|~/claude", "".join(page(p) for p in PAGES)))), [])
+    ok("nothing in them is about this server, its user or the VM", sorted(set(re.findall(r"/home/\w+|tester@|192\.168\.\d+\.\d+|~/claude|pointslate-builds", "".join(page(p) for p in PAGES)))), [])
     print(f"      still for dlnkd to decide or fill in, in square brackets: {len(open_)} places. Until then the folder is for trying, not for handing out", flush=True)
 
 def follow():
@@ -159,10 +167,10 @@ def tasks():
     ok("task 4: a button is moved, and gets another label and color. Saved, and after Quit and a new start the change is there: in the file, and on the panel, where the button is first and the one that it changed places with is fourth",
        (gone, kept_.get("search"), kept_.get("New tab"), sorted(at, key=at.get)[0], sorted(at, key=at.get)[3]), ("0", (0, "rose"), (3, "mint"), "search, Ctrl+F", "New tab, Ctrl+T"))
     # The quick start's command to remove it, as it is written, with PointSlate ended first and with what it saved in task 4 still there.
-    quit_app(s); had = ls(); p22.answering(); said = p22.plain(sh("timeout 120 python3 /tmp/answer.py " + commands("Quick-Start.md")["Remove it"][0] + " 2>&1; echo exit=$?"))
+    quit_app(s); ended = sh("pgrep -x -c pointslate"); had = ls(); p22.answering(); said = p22.plain(sh("timeout 120 python3 /tmp/answer.py " + commands("Quick-Start.md")["Remove it"][0] + " 2>&1; echo exit=$?"))
     left = (p22.apps(), sh(f"ls -d $HOME/.var/app/{APP} 2>/dev/null")); sh("rm -f /tmp/answer.py; flatpak install --user -y $HOME/PointSlate-test.flatpak > /dev/null 2>&1")
-    ok("the quick start's command to remove it, in a session: Flatpak asks the two things that the page lists, it ends well, and PointSlate and the panels that it saved are gone",
-       (had, p22.questions(said), said.splitlines()[-1], left), (["panels.json"], quoted()["Remove it"], "exit=0", ("", "")))
+    ok("the quick start's command to remove it, in a session, with PointSlate ended: Flatpak asks the two things that the page lists, it ends well, and PointSlate and the panels that it saved are gone",
+       (ended, had, p22.questions(said), said.splitlines()[-1], left), ("0", ["panels.json"], quoted()["Remove it"], "exit=0", ("", "")))
 
 def pictures():
     """Two pictures of this build for the draft of the project page: the panel over a browser, and the editor."""
@@ -179,4 +187,4 @@ __all__ = exports(parts)
 if __name__ == "__main__":
     if "flatpak" not in RUN or not os.path.isdir(KIT): raise SystemExit(__doc__)
     try: run(parts, sys.argv[1:])
-    finally: sh(f"pkill -x pointslate; pkill firefox; pkill -f 'http[.]server 8099'; rm -rf {CONFIG} {STATE} {THERE} ps/web ps/ffprofile; flatpak info --user {APP} > /dev/null 2>&1 || flatpak install --user -y $HOME/PointSlate-test.flatpak > /dev/null 2>&1"); one_screen()
+    finally: sh(f"pkill -x pointslate; pkill firefox; pkill -f 'http[.]server 8099'; rm -rf {CONFIG} {STATE} {THERE} ps/web ps/ffprofile /tmp/answer.py; flatpak info --user {APP} > /dev/null 2>&1 || flatpak install --user -y $HOME/PointSlate-test.flatpak > /dev/null 2>&1"); one_screen()

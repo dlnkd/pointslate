@@ -1,6 +1,6 @@
 # PointSlate · Tasks for testers
 
-For the test build `PointSlate-test-7f1891d.flatpak`.
+For the test build `PointSlate-test-b34981b.flatpak`.
 
 Thank you for trying this. It takes about 15 minutes. Please read [Consent.md](Consent.md) first. You can stop at any time, and you can leave out any task. A task that you didn't finish is as useful to me as one that you did, if you tell me where you stopped.
 
@@ -31,7 +31,7 @@ Please do the tasks from this page and from [Quick-Start.md](Quick-Start.md) alo
 
 A short text is enough. Please don't send screenshots or recordings of your desktop, and nothing about what you were browsing.
 
-    Build: PointSlate-test-7f1891d.flatpak
+    Build: PointSlate-test-b34981b.flatpak
     Desktop and version (for example "Fedora KDE 45, Plasma 6.8"; plasmashell --version tells):
     Mouse or touch:
 

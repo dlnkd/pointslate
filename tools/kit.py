@@ -24,16 +24,23 @@ FOR_TESTERS = {"Consent.md": "Consent.md", "Quick-Start.md": "Quick-Start.md", "
 # This one is for the person who runs the test, and names the build too.
 ALSO_STAMPED = ["README.md"]
 # Wherever a page names a test build: the name runs as far as its characters go, and what isn't part of it comes off.
-MENTION = re.compile(r"PointSlate-test-[0-9A-Za-z._-]+")
+# A build's name has a digit in it, from its commit: a word such as "PointSlate-test-builds" isn't one.
+MENTION = re.compile(r"PointSlate-test-(?=[A-Za-z._-]*[0-9])[0-9A-Za-z._-]+")
 SUM = re.compile(r"\b[0-9a-f]{64}\b")
 DATED = re.compile(r"(\.flatpak`, of )\d{4}-\d{2}-\d{2}")
-# What is still for dlnkd to decide, in a page for testers.
-OPEN = re.compile(r"\[TO [^\]\n]*\]")
+# What is still for dlnkd to decide, in a page for testers: words in square brackets that aren't a link. Also over
+# more than one line, and also when only the brackets are left of it.
+OPEN = re.compile(r"\[[^\]]{12,}\](?!\()")
 
 
 def stem_of(mention):
-    """The build's name in a mention of it: without the file's ending and what follows it, and without the full stop of a sentence."""
-    return mention[: mention.index(".flatpak")] if ".flatpak" in mention else mention.rstrip(".")
+    """The build's name in a mention of it: without the file's ending and what follows it, and without what ends a sentence or joins it to the next word."""
+    return mention[: mention.index(".flatpak")] if ".flatpak" in mention else mention.rstrip("._-")
+
+
+def for_folder(text):
+    """A page as the folder has it. There the list of what PointSlate is built from lies next to the pages, under another name."""
+    return text.replace("](../third-party.md)", "](Third-Party.md)")
 
 
 def build(path):
@@ -78,7 +85,7 @@ if __name__ == "__main__":
         wrong.append("Quick-Start.md doesn't name this build's file and sum")
     if wrong:
         raise SystemExit("The pages aren't for this build: " + "; ".join(wrong) + ". Run tools/kit.py stamp with it, read the pages, and commit them.")
-    if os.path.exists(folder) and os.listdir(folder):
+    if os.path.exists(folder) and (not os.path.isdir(folder) or os.listdir(folder)):
         raise SystemExit(f"{folder} is there already and has something in it. Give a folder that is new or empty: a folder for testers has one build.")
     os.makedirs(folder, exist_ok=True)
     shutil.copyfile(sys.argv[2], os.path.join(folder, stem + ".flatpak"))
@@ -86,10 +93,13 @@ if __name__ == "__main__":
         out.write(f"{digest}  {stem}.flatpak\n")
     still = []
     for page, called in FOR_TESTERS.items():
-        shutil.copyfile(os.path.join(PAGES, page), os.path.join(folder, called))
-        still += [f"{called}: {place}" for place in OPEN.findall(open(os.path.join(PAGES, page)).read())]
+        text = open(os.path.join(PAGES, page)).read()
+        with open(os.path.join(folder, called), "w") as out:
+            out.write(for_folder(text))
+        still += [f"{called}: {' '.join(place.split())}" for place in OPEN.findall(text)] if not page.startswith("..") else []
     print(f"{folder}: {stem}.flatpak, its sum, and {len(FOR_TESTERS)} pages.")
     if still:
         with open(os.path.join(folder, "NOT-READY.txt"), "w") as out:
-            out.write("This folder is not ready to be given to a tester. These places in its pages are still to be filled in:\n\n" + "\n".join(still) + "\n")
+            out.write("This folder is not ready to be given to a tester. These places in its pages are still to be filled in:\n\n" + "\n".join(still)
+                      + "\n\nFill them in in docs/tester/ of the repository, not here. Then make the folder anew with tools/kit.py make: in a new folder, or after this one is removed.\n")
         print(f"NOT READY TO HAND OUT: {len(still)} places are still to fill in. They are listed in NOT-READY.txt in the folder.")

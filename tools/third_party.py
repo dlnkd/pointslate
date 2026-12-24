@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 
-from licenses import texts_in
+from licenses import NOTICES, notices_in, texts_in
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LIST = os.path.join(ROOT, "docs", "third-party.md")
@@ -72,32 +72,46 @@ texts are not in the package.
 """]
     for name, version in sorted(inside | building):
         lines.append(f"| {name} | {version} | {license[(name, version)]} | {'in the program' if (name, version) in inside else 'to build it'} |\n")
-    # A crate states one license for itself. What it is made from can have others, with their texts further down in it.
-    more = {crate: [inner for inner, _ in texts_in(folder[crate]) if "/" in inner] for crate in sorted(inside)}
-    more = {crate: inner for crate, inner in more.items() if inner}
+    # A crate states one license for itself. What it is made from can have others: texts further down in it, and
+    # notices inside the files that describe protocols, which the package gets as one text for the crate.
+    more = {}
+    for crate in sorted(inside):
+        inner = [f"`{path}`" for path, _ in texts_in(folder[crate]) if "/" in path]
+        said = notices_in(folder[crate]).count("\n\n    ") and len(re.findall(r"^\S.*\.xml$", notices_in(folder[crate]), re.M))
+        if said:
+            inner.append(f"`{NOTICES}`, with what {said} protocol file{'s say' if said > 1 else ' says'} about {'themselves' if said > 1 else 'itself'}")
+        if inner:
+            more[crate] = inner
     if more:
         lines.append("""
 ## Crates in the program that carry more than their own license
 
-These crates make Rust code from files that describe Wayland protocols, and those files have licenses of their own.
-Their texts are in the package too, in the crate's folder.
+What a crate's code is made from can have a license of its own. For these crates the package has those texts too, in
+the crate's folder.
 
-| Crate | Also in it |
+| Crate | Also in the package for it |
 |---|---|
 """)
         for (name, version), inner in more.items():
-            lines.append(f"| {name} {version} | {', '.join(f'`{path}`' for path in inner)} |\n")
-    # The one of those files that PointSlate's own code uses. Its license is read from the file, so that this sentence
-    # can't go on saying what is no longer so.
+            lines.append(f"| {name} {version} | {', '.join(inner)} |\n")
+    # What PointSlate's own code uses of the protocols that KDE describes, read from its source, and what each of those
+    # files states, read from the file: so that this can't go on saying what is no longer so.
     plasma = next((crate for crate in inside if crate[0] == "wayland-protocols-plasma"), None)
     if plasma:
-        described = os.path.join(folder[plasma], "plasma-wayland-protocols", "src", "protocols", "keystate.xml")
-        stated = re.search(r"SPDX-License-Identifier: (\S+)", open(described).read()) if os.path.isfile(described) else None
-        if not stated:
-            raise SystemExit(f"{described} doesn't state its license any more. Look at what PointSlate uses of wayland-protocols-plasma, and change this.")
-        lines.append(f"""
-PointSlate uses one of them itself: `keystate` from wayland-protocols-plasma, which tells it whether Shift, Ctrl, Alt
-or Meta is held. The file that describes it, `keystate.xml`, states {stated[1]}.
+        used = set()
+        for top, _, names in os.walk(os.path.join(ROOT, "crates")):
+            for name in names:
+                if name.endswith(".rs"):
+                    used |= set(re.findall(r"wayland_protocols_plasma::(\w+)::", open(os.path.join(top, name)).read()))
+        described = dict(re.findall(r'pub mod (\w+) \{.*?"\./(plasma-wayland-protocols/[^"]+\.xml)"', open(os.path.join(folder[plasma], "src", "lib.rs")).read(), re.S))
+        for module in sorted(used):
+            path = os.path.join(folder[plasma], described.get(module, "?"))
+            stated = re.search(r"SPDX-License-Identifier:\s*(.+?)\s*$", open(path).read(), re.M) if os.path.isfile(path) else None
+            if not stated:
+                raise SystemExit(f"PointSlate uses wayland_protocols_plasma::{module}, and the file that describes it wasn't found or doesn't state its license. Look at it, and change this.")
+            lines.append(f"""
+PointSlate's own code uses `{module}` from wayland-protocols-plasma. The file that describes it,
+`{os.path.basename(path)}`, states {stated[1]}.
 """)
     lines.append("""
 ## How this page is made
