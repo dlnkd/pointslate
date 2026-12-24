@@ -81,9 +81,12 @@ def fresh():
     sh(f"pkill -x pointslate; pkill -x receiver; sleep .5; rm -rf {STATE} {CONFIG}"); start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5)
     panel(); click(400, 200); time.sleep(.3)
 def box():
-    """Finds the panel and its tile on screen by colour."""
-    im=Image.open(shot(f"{OUT}/box.png")).convert("RGB"); px=im.load()
-    pts=[(x,y) for x in range(600,1280,2) for y in range(300,752,2) if px[x,y]==(0x18,0x26,0x3b)]
+    """Finds the panel and its tile on screen by colour. The panel is there within a second of its start, but not while the desktop is busy with something else that starts, such as a browser: so this looks again for a while before it gives up."""
+    for _ in range(12):
+        im=Image.open(shot(f"{OUT}/box.png")).convert("RGB"); px=im.load()
+        pts=[(x,y) for x in range(600,1280,2) for y in range(300,752,2) if px[x,y]==(0x18,0x26,0x3b)]
+        if pts: break
+        time.sleep(1)
     return (min(p[0] for p in pts),min(p[1] for p in pts),max(p[0] for p in pts)+2,max(p[1] for p in pts)+2)
 
 def plug():

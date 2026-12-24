@@ -1,5 +1,7 @@
 # PointSlate · Before you test
 
+For the test build `PointSlate-test-7f1891d.flatpak`.
+
 Please read this before you install anything. If something here isn't fine with you, don't take part, and nothing more is needed. If you send me your results, I take it that you have read this and agree.
 
 ## What this is
@@ -10,7 +12,7 @@ Taking part is your choice. You can stop at any time, and you can leave out any 
 
 ## What installing does
 
-- **It fetches the runtime that PointSlate runs on,** from Flathub, if you don't have it: up to about 1.1 GB to download, and 2.5 GB on your disk.
+- **It fetches the runtime that PointSlate runs on,** from Flathub, if you don't have it: about 600 MB to download, and about 1.7 GB on your disk.
 - **It adds Flathub** to the places your computer installs from, for you as a user, if it isn't there yet.
 - The quick start has the commands that take all of it away again.
 

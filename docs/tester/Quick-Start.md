@@ -6,12 +6,13 @@ PointSlate is a small panel of buttons that floats above your windows. A button 
 
 ## What you need
 
+- **A 64-bit Intel or AMD processor** (x86-64). There is no build for ARM.
 - **KDE Plasma 6 in a Wayland session.** `echo $XDG_SESSION_TYPE` in a terminal has to say `wayland`. This build was tested on Fedora KDE 45 with Plasma 6.8. An earlier build was also tested on Kubuntu 26.04 with Plasma 6.6; this one was not.
-- **Flatpak.** Fedora has it. On Kubuntu, install it first with `sudo apt install flatpak`, then log out and in again.
+- **Flatpak.** Fedora has it. On Kubuntu, install it first with `sudo apt install flatpak`, then log out and in again, so that the app menu learns of what Flatpak installs.
 - **A mouse.** Touchscreens haven't been tested on real hardware yet.
-- **Room for the runtime,** if you don't have it: the GNOME 51 runtime that the build runs on is up to about 1.1 GB to download, once, and 2.5 GB on the disk.
+- **The internet, to install,** and room for the runtime if you don't have it: the GNOME 51 runtime that the build runs on is about 600 MB to download, once, and about 1.7 GB on the disk. PointSlate itself never uses a network.
 
-Other desktops aren't supported and weren't tried. In an X11 session this build doesn't start at all: nothing appears.
+Other desktops aren't supported and weren't tried. In a session without Wayland, PointSlate can't show anything: your desktop shows a notification that says so, "PointSlate can't start here."
 
 ## Check the file
 
@@ -29,11 +30,11 @@ Flatpak asks up to three things. Enter says yes to each:
 
 1. `Configure this as new remote 'flathub' [Y/n]:` only comes if you don't have Flathub yet. PointSlate runs on the GNOME 51 runtime, which comes from there.
 2. `Do you want to install it? [Y/n]:` is about that runtime, if you don't have it.
-3. `Proceed with these changes to the user installation? [Y/n]:` comes after a list of what will be fetched. If you have none of it yet, that is up to about 1.1 GB to download, and 2.5 GB on the disk. PointSlate itself takes 4.5 MB.
+3. `Proceed with these changes to the user installation? [Y/n]:` comes after a list of what will be fetched. The sizes in that list are upper limits, and add up to more than is fetched: if you have none of it yet, that is about 600 MB, and about 1.7 GB on the disk. PointSlate itself is about 1.3 MB to fetch and 7 MB on the disk.
 
 Before the list, Flatpak shows what PointSlate may do: `wayland`, which is showing windows, and `dbus access` to `org.mpris.MediaPlayer2.*`, which is talking to media players. That is all of it.
 
-Start PointSlate from the app menu, or with `flatpak run com.dlnkd.PointSlate`. If Flatpak itself was new on your computer, the app menu only has it after you have logged in again.
+Start PointSlate from the app menu, where it is called "PointSlate (test build)", or with `flatpak run com.dlnkd.PointSlate`. It has no icon of its own yet, so the menu shows a plain one. If Flatpak itself was new on your computer, the app menu should have PointSlate after you have logged in again. That wasn't tried on Kubuntu: the command starts it either way.
 
 ## The first minute
 
@@ -62,6 +63,8 @@ After you quit PointSlate and start it again, the panel is a preview again. That
 
 After saving, the panel is paused: click your window and arm it again.
 
+Everything in PointSlate's windows can also be done with the keyboard alone, and Escape closes a window. The panel itself never takes the keyboard, so that it stays with the window you work in: the panel is pressed with the pointer.
+
 ## Several panels
 
 The panel's name, such as **Browser**, is a button too. It opens the list of panels.
@@ -82,20 +85,41 @@ The button with the six dots, the grip, opens the window for the panel itself.
 - **Move it:** four corners, three sizes and, with more than one screen, a list of screens. "Reset placement" puts it back at the bottom right.
 - **Hide it:** "Collapse" leaves only the grip. Press the grip to get the panel back.
 - **Lost it?** Start PointSlate again. That brings back a hidden panel, or opens this window.
+- **Edit panel…** and **Panels…** open the editor and the list of panels from here, which is the keyboard's way to them.
 - **Quit:** "Quit PointSlate". While the Edit window is open, close that first.
 
-## What doesn't work yet
+## Known issues
 
 - **Touch** is untested on real hardware. Please say so if you try it.
-- **Only Plasma 6.8** was tested with this build.
-- **A shortcut whose letter isn't on your keyboard layout,** as on a Russian layout, isn't sent. Its button says so.
+- **Only Plasma 6.8** was tested with this build, on Fedora KDE 45.
+- **A shortcut whose letter isn't on your keyboard layout,** as on a Russian layout, isn't sent. Its button says so. On Plasma 6.6, with several layouts, a shortcut is only sent if its letter is on the same key in all of them, and its button says so too.
 - **Panels can't be put in another order,** and a deleted panel can't be brought back.
 - **Only one media player was tried,** Elisa. After a player was closed and opened again, you have to choose it again.
 - **The panel goes behind your other windows** while the permission is asked for and while a file is chosen, and on a small screen also while one of PointSlate's own windows is open. With a browser window that fills the screen, the panel is out of sight then. It comes back when those windows are closed.
+- **The panel can't be used with the keyboard,** and a screen reader says nothing for it. PointSlate's windows can be used with the keyboard, and a screen reader reads them.
+- **PointSlate's windows can't be made larger or smaller.** Where the screen is too small for one, the part above its buttons scrolls.
+- **The panel's text doesn't follow your desktop's text size.** The panel has three sizes of its own, and Large is the answer to larger text. PointSlate's windows do follow it.
+- **There is no icon yet,** in the menu or on the windows.
+- **It doesn't update itself.** See the next section.
+- **Waking from sleep** was not tried with this build.
+
+## A newer test build
+
+A newer build is a newer file. Install it the same way, over this one, then quit PointSlate and start it again:
+
+    flatpak install --user PointSlate-test-<newer>.flatpak
+
+Your panels and the panel's place stay. This tells you which build is installed:
+
+    flatpak run com.dlnkd.PointSlate --version
+
+It answers `pointslate` and twelve characters that name the build. The first seven of them are at the end of the file's name.
 
 ## Remove it
 
     flatpak uninstall --user --delete-data com.dlnkd.PointSlate
+
+Flatpak asks two things. `Proceed with these changes to the user installation? [Y/n]:` takes Enter for yes. `Delete data for com.dlnkd.PointSlate? [y/n]:` wants a `y`: after Enter alone it asks again.
 
 That takes PointSlate and what it saved. The runtime stays, in case other programs use it: `flatpak uninstall --user --unused` removes it if none does. If Flathub was added for this and you don't want it, `flatpak remote-delete --user flathub` removes it once nothing from it is installed any more.
 
@@ -104,6 +128,8 @@ That takes PointSlate and what it saved. The runtime stays, in case other progra
 PointSlate saves up to three small files: one with the panel's place and size, one with your panels, and a copy of that one from before the last save. It has no account, and it can't use the network. Of other programs it can only talk to media players. It can only open or write a file that you chose in your desktop's own window.
 
 It can't see which keys you type. Your desktop does tell it whether Shift, Ctrl, Alt or Meta is held down, so that it sends nothing then, and which keyboard layout is on.
+
+PointSlate is built from other people's free software. [Third-Party.md](Third-Party.md) lists it, and the license texts are in the package, in `~/.local/share/flatpak/app/com.dlnkd.PointSlate/current/active/files/share/licenses/`.
 
 It prints a line for what it does, such as which shortcut a tap sent. Your system keeps those lines in its journal on your computer, as it does for other programs. They don't have what you type, and nothing sends them anywhere. [Report.md](Report.md) says what is in them.
 

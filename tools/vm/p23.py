@@ -152,8 +152,9 @@ def twice():
        (result, f"This version of {APP} is already installed" in told, program(), version(), sh(f"flatpak list --user --app --columns=application,branch")), ("exit=1", True, new["program"], new["says"], f"{APP}\tstable"))
     told = p22.plain(sh(f"flatpak update --user -y {APP} 2>&1; echo exit=$?")); print("      flatpak update, Flatpak says: " + said_(told), flush=True)
     ok("Flatpak's own update has nothing for PointSlate, and leaves it as it is", (told.splitlines()[-1], "Nothing to update." in told, program()), ("exit=0", True, new["program"]))
-    place = sh("flatpak remotes --user --show-disabled --columns=name,url,options | grep '^pointslate'").split("\t")
-    ok("the place that Flatpak has for it is none: no address, and switched off", (len(place), place[1:2], "disabled" in place[-1]), (3, [""], True))
+    # The one that this install came from. Others of the name may be left from installs that were cut short.
+    origin = sh(f"flatpak info --user --show-origin {APP}"); place = next((row.split("\t") for row in sh("flatpak remotes --user --show-disabled --columns=name,url,options").splitlines() if row.split("\t")[0] == origin), [])
+    ok("the place that Flatpak has for it is none: no address, and switched off", (len(place), place[1:2], "disabled" in (place or [""])[-1]), (3, [""], True))
     ok("and Flatpak keeps one build of it, with none before it to go back to", sh(f"ostree --repo=$HOME/.local/share/flatpak/repo log deploy/app/{APP}/x86_64/stable | grep -c '^commit '"), "1")
 
 @part

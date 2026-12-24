@@ -12,6 +12,8 @@ import re
 import subprocess
 import sys
 
+from licenses import texts_in
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LIST = os.path.join(ROOT, "docs", "third-party.md")
 MANIFEST = os.path.join(ROOT, "packaging", "com.dlnkd.PointSlate.yml")
@@ -38,20 +40,21 @@ def page():
     packages = json.loads(cargo("metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET))
     own = {(p["name"], p["version"]) for p in packages["packages"] if p["id"] in packages["workspace_members"]}
     license = {(p["name"], p["version"]): p["license"] or "not stated" for p in packages["packages"]}
+    folder = {(p["name"], p["version"]): os.path.dirname(p["manifest_path"]) for p in packages["packages"]}
     # What ends up in the program: not what only builds something, and not macros, which only write code.
     inside = tree("normal,no-proc-macro") - own
     building = tree("normal,build") - own - inside
     lines = [f"""# What PointSlate is built from
 
-Written by `tools/third_party.py` from what Cargo builds with the versions in `Cargo.lock`, and held against that by
-`check.sh`. Licenses are as each crate states them. This is the list; the license texts themselves are not in this
-file.
+PointSlate is built from other people's free software. This is the list, with the license that each part states. The
+texts themselves are in the package, in `share/licenses/com.dlnkd.PointSlate/`, with a folder for each part that is in
+the package or in the program.
 
 ## In the package, next to the program
 
 | Part | Version | License |
 |---|---|---|
-| gtk4-layer-shell | {shell} | MIT. Its license text is in the package, under `share/licenses`. |
+| gtk4-layer-shell | {shell} | MIT |
 
 ## Needed, and not in the package
 
@@ -60,14 +63,48 @@ once for all programs that use it.
 
 ## In the program
 
-Rust's standard library, of the Rust that the runtime's SDK has (MIT OR Apache-2.0), and {len(inside)} crates.
-{len(building)} more crates are only used to build it.
+Rust's standard library, of the Rust that the runtime's SDK has (MIT OR Apache-2.0, with parts under other licenses
+that its own notices name), and {len(inside)} crates. {len(building)} more crates are only used to build it, and their
+texts are not in the package.
 
 | Crate | Version | License | |
 |---|---|---|---|
 """]
     for name, version in sorted(inside | building):
         lines.append(f"| {name} | {version} | {license[(name, version)]} | {'in the program' if (name, version) in inside else 'to build it'} |\n")
+    # A crate states one license for itself. What it is made from can have others, with their texts further down in it.
+    more = {crate: [inner for inner, _ in texts_in(folder[crate]) if "/" in inner] for crate in sorted(inside)}
+    more = {crate: inner for crate, inner in more.items() if inner}
+    if more:
+        lines.append("""
+## Crates in the program that carry more than their own license
+
+These crates make Rust code from files that describe Wayland protocols, and those files have licenses of their own.
+Their texts are in the package too, in the crate's folder.
+
+| Crate | Also in it |
+|---|---|
+""")
+        for (name, version), inner in more.items():
+            lines.append(f"| {name} {version} | {', '.join(f'`{path}`' for path in inner)} |\n")
+    # The one of those files that PointSlate's own code uses. Its license is read from the file, so that this sentence
+    # can't go on saying what is no longer so.
+    plasma = next((crate for crate in inside if crate[0] == "wayland-protocols-plasma"), None)
+    if plasma:
+        described = os.path.join(folder[plasma], "plasma-wayland-protocols", "src", "protocols", "keystate.xml")
+        stated = re.search(r"SPDX-License-Identifier: (\S+)", open(described).read()) if os.path.isfile(described) else None
+        if not stated:
+            raise SystemExit(f"{described} doesn't state its license any more. Look at what PointSlate uses of wayland-protocols-plasma, and change this.")
+        lines.append(f"""
+PointSlate uses one of them itself: `keystate` from wayland-protocols-plasma, which tells it whether Shift, Ctrl, Alt
+or Meta is held. The file that describes it, `keystate.xml`, states {stated[1]}.
+""")
+    lines.append("""
+## How this page is made
+
+`tools/third_party.py` writes it from what Cargo builds with the versions in `Cargo.lock`, and `check.sh` holds it
+against that. `tools/licenses.py` puts the texts into the package while it is built.
+""")
     return "".join(lines)
 
 

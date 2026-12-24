@@ -6,13 +6,14 @@ Everything a tester needs is in this folder, and the build that goes with it is 
 
 | File | What it is |
 |---|---|
-| `PointSlate-test-7f1891d.flatpak` | The test build. On the server in `~/claude/pointslate-builds/PointSlate-test-7f1891d/`, with copies of the four pages below. |
+| `PointSlate-test-7f1891d.flatpak` | The test build. On the server in `~/claude/pointslate-builds/PointSlate-test-7f1891d/`, with its SHA-256 and copies of the five pages below. `tools/kit.py make` puts that folder together, and stops if a page names another build. While the consent note has places to fill in, the folder also has a file `NOT-READY.txt` that lists them: make the folder again when they are filled in. |
 | [Consent.md](Consent.md) | What the test is, what installing and PointSlate do on their computer, what you ask for and what happens to it. **To read first.** |
-| [Quick-Start.md](Quick-Start.md) | Install, the first minute, and what every part does. |
+| [Quick-Start.md](Quick-Start.md) | The setup guide: what is needed, install, the first minute, what every part does, the known issues, a newer build, and how to remove it. |
 | [Tasks.md](Tasks.md) | The five tasks from the pilot worksheet, and the short text to send back. |
 | [Report.md](Report.md) | How to stop PointSlate, what to tell you at once, and a form for everything else. |
+| `Third-Party.md` | What PointSlate is built from, with each part's license: a copy of [docs/third-party.md](../third-party.md). The license texts themselves are in the package. |
 
-The four pages are plain text and read well as they are.
+The pages are plain text and read well as they are.
 
 ## Before you send it: four things only you can decide
 
@@ -25,17 +26,17 @@ They are marked in [Consent.md](Consent.md), in square brackets:
 
 One more thing is yours to weigh. The pages say that PointSlate is "by dlnkd". The project's commits name an AI assistant as co-author throughout. Whether the pages for testers should say so is your decision.
 
-And one thing to do first, if you can: **P16a**, with a real touchscreen, a real monitor that is unplugged, and the checks on Plasma 6.6. Until then the pages say that touch is untested on real hardware and that this build was only tested on Plasma 6.8. Those are two places in Quick-Start.md: "What you need" and "What doesn't work yet".
+And one thing to do first, if you can: **P16a**, with a real touchscreen, a real monitor that is unplugged, and the checks on Plasma 6.6. Until then the pages say that touch is untested on real hardware and that this build was only tested on Plasma 6.8. Those are two places in Quick-Start.md: "What you need" and "Known issues".
 
 ## The build
 
 - **File:** `PointSlate-test-7f1891d.flatpak`, SHA-256 `7fd7f07f2d0fefdd3511b28fcf254ab0608250579f2288c308b43d0ddeb68602`.
-- **What is in it:** commit `7f1891d`, the same program that passed all 981 checks ([P19's record](../evidence/P19.md)). Only how it is wrapped differs from the file those checks installed: this one knows where its runtime comes from.
-- **Why that matters:** a user who never set up Flathub for themselves can't install the file that the checks use, or the test build of P12. This one asks to add Flathub and goes on.
-- **What was tried with this very file** is in [the record](../evidence/Tester-kit.md): two first installs by a user that was made for it, and the way from "not installed" to the first shortcut.
+- **It is labeled as a test build** where a tester meets it: in the file's name, in the desktop's menu ("PointSlate (test build)"), and at the top of every page. The program in it is the same as in a build of that commit without the label. `flatpak run com.dlnkd.PointSlate --version` says which commit it is.
+- **How it was made:** `tools/build-flatpak.sh --test`, on a clean runner, with the program built without the network. The license texts of everything in the program are in the package.
+- **What was tried with this very file** is in [P24's record](../evidence/P24.md): a first install by a user that was made for it, with the commands taken from the quick start as they are written there, the first minute, the tasks, removing it, and every earlier check.
 - **Not tried:** Kubuntu or Plasma 6.6 with this build, real hardware, and anybody's own computer.
 
-The test build of P12, `PointSlate-f168e9d.flatpak`, is still next to it. Don't hand that one out: it doesn't install where Flathub isn't set up.
+Older test builds are next to it on the server. Don't hand those out: the one of commit `7f1891d` is from before the editor could be used with the keyboard, and `PointSlate-f168e9d.flatpak` doesn't install where Flathub isn't set up. A tester who has one of those should remove it first, as its own quick start says: it is on another branch, and both would be installed.
 
 ## Running the round
 

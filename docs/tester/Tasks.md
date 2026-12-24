@@ -1,5 +1,7 @@
 # PointSlate · Tasks for testers
 
+For the test build `PointSlate-test-7f1891d.flatpak`.
+
 Thank you for trying this. It takes about 15 minutes. Please read [Consent.md](Consent.md) first. You can stop at any time, and you can leave out any task. A task that you didn't finish is as useful to me as one that you did, if you tell me where you stopped.
 
 Please do the tasks from this page and from [Quick-Start.md](Quick-Start.md) alone. If you get stuck, write down at which step, and then ask me. That is a result too.

@@ -21,7 +21,7 @@ and nothing that it fetches later.
 
 | | Download | On disk |
 |---|---|---|
-| PointSlate | 1.3 MB | 4.7 MB |
+| PointSlate | 1.3 MB | 6.7 MB, of which 2 MB are the license texts of what it is built from |
 | The runtime, if no other program has brought it yet | about 600 MB | about 1.7 GB, with the graphics drivers and codecs that Flatpak adds to it |
 
 Measured on Fedora KDE 45 on 2026-12-24, for a user who had nothing of Flatpak. Before it starts, Flatpak lists larger
@@ -100,4 +100,5 @@ PointSlate doesn't update itself: a newer build is a newer file, installed over 
     flatpak uninstall --user com.dlnkd.PointSlate
 
 Your panels stay in `~/.var/app/com.dlnkd.PointSlate`. To remove them too, add `--delete-data`, or delete that folder.
+With `--delete-data` Flatpak asks whether to delete the data, and wants a `y` there: after Enter alone it asks again.
 The runtime stays for other programs. `flatpak uninstall --user --unused` removes it if nothing else needs it.

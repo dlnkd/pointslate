@@ -4,12 +4,14 @@
 # Everything the build uses is named in packaging/: the runtime and its SDK from Flathub, gtk4-layer-shell by its
 # commit, and the crates by their checksums. The program itself is built without the network.
 #
-# Usage: tools/build-flatpak.sh [folder for the result]     (default: target/flatpak-release)
+# Usage: tools/build-flatpak.sh [--test] [folder for the result]     (default: target/flatpak-release)
 # The result is PointSlate-<name>.flatpak, a file to install with "flatpak install --user", and its SHA-256. The name
 # is the first seven characters of the commit's id, after the commit's tag if it has one. The program itself is told
 # the commit's id, twelve characters of it, and says it when asked with --version: a commit gives the same program
 # whatever its file is called, and every file can be held against what the installed program says. Outside a Git
 # checkout, PS_COMMIT has to give that id.
+# With --test it is a test build, and says so where a person meets it: the file is PointSlate-test-<name>.flatpak, and
+# the desktop's menu has "PointSlate (test build)". The program in it is the same as without.
 #
 # The container has to be privileged, because the builder makes sandboxes of its own inside it. With Podman and an
 # ordinary user that gives it nothing that this user doesn't have, and this only runs so. With Docker it would be root
@@ -20,8 +22,16 @@ set -euo pipefail
 unset CDPATH
 # As root the container would be root on this computer too, whatever runs it.
 [[ $(id -u) != 0 ]] || { echo "Run this as an ordinary user, not as root." >&2; exit 1; }
+label=; folder=
+for word in "$@"; do
+  case $word in
+    --test) label=test ;;
+    -*) echo "Usage: tools/build-flatpak.sh [--test] [folder for the result]" >&2; exit 2 ;;
+    *) [[ -z $folder ]] || { echo "Usage: tools/build-flatpak.sh [--test] [folder for the result]" >&2; exit 2; }; folder=$word ;;
+  esac
+done
 # Where the result goes, from where this was started: made further down, once nothing stands in the way.
-out=$(realpath -m -- "${1:-$(dirname "$0")/../target/flatpak-release}")
+out=$(realpath -m -- "${folder:-$(dirname "$0")/../target/flatpak-release}")
 cd "$(dirname "$0")/.."
 engine=$(command -v podman) || { echo "This needs Podman, which runs the container without making it root on this computer." >&2; exit 1; }
 src=$(mktemp -d -p "${TMPDIR:-/var/tmp}")
@@ -37,6 +47,12 @@ else
   id=${PS_COMMIT:?not a Git checkout: say which commit this is with PS_COMMIT}
   name=${id:0:7}
   tar --exclude=./target -c . | tar -x -C "$src"
+fi
+if [[ -n $label ]]; then
+  name=$label-$name
+  entry=$src/packaging/com.dlnkd.PointSlate.desktop
+  sed -i 's/^Name=PointSlate$/Name=PointSlate (test build)/' "$entry"
+  grep -qx 'Name=PointSlate (test build)' "$entry" || { echo "The desktop entry has no line \"Name=PointSlate\" to put the label on." >&2; exit 1; }
 fi
 # The container is given folders as "here:there".
 [[ $out != *:* ]] || { echo "The folder for the result can't have a colon in its path: $out" >&2; exit 1; }

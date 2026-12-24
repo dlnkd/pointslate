@@ -15,14 +15,16 @@ from p21 import *
 FILE = "$HOME/PointSlate-test.flatpak"
 USER = "ps-clean"
 RIGHTS = "[Context]\nsockets=wayland;\n\n[Session Bus Policy]\norg.mpris.MediaPlayer2.*=talk"
-INSIDE = ["/app/bin/pointslate", "/app/lib/libgtk4-layer-shell.so.1.3.0", "/app/manifest.json", "/app/share/applications/com.dlnkd.PointSlate.desktop",
-          "/app/share/licenses/com.dlnkd.PointSlate/gtk4-layer-shell/LICENSE"]
+INSIDE = ["/app/bin/pointslate", "/app/lib/libgtk4-layer-shell.so.1.3.0", "/app/manifest.json", "/app/share/applications/com.dlnkd.PointSlate.desktop"]
+NOTICES = "/app/share/licenses/com.dlnkd.PointSlate"
+THIRD = os.path.join(os.path.dirname(__file__), "../../docs/third-party.md")
 NO_DISPLAY = "PointSlate can't start here. It needs a Wayland session with KDE Plasma 6. This session has no display that it can use."
 NO_BUS = "The desktop's notifications couldn't be reached to say so there."
 NO_RUNTIME = "error: runtime/org.gnome.Platform/x86_64/51 not installed"
 UNREACHED = "Can't load dependent file https://dl.flathub.org/repo/flathub.flatpakrepo"
 NOTHING = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-# Answers Enter to each of Flatpak's questions, as a person would who takes what it offers. Flatpak says no by itself when nobody is at a terminal.
+# Answers Enter to each of Flatpak's questions, as a person would who takes what it offers, and y where it offers nothing and asks again after Enter:
+# whether to delete a program's data. Flatpak says no by itself when nobody is at a terminal.
 ANSWER = """import os, pty, re, select, sys
 pid, fd = pty.fork()
 if pid == 0: os.execvp(sys.argv[1], sys.argv[1:])
@@ -33,7 +35,8 @@ while True:
     except OSError: break
     if not data: break
     seen += data; sys.stdout.buffer.write(data); sys.stdout.flush()
-    if re.search(rb'\\[[Yy]/[Nn]\\]:\\s*$', seen): os.write(fd, b'\\n'); seen = b''
+    if re.search(rb'\\[y/n\\]:\\s*$', seen): os.write(fd, b'y\\n'); seen = b''
+    elif re.search(rb'\\[[Yy]/[Nn]\\]:\\s*$', seen): os.write(fd, b'\\n'); seen = b''
 status = os.waitpid(pid, 0)[1]
 sys.exit(os.waitstatus_to_exitcode(status) if os.waitstatus_to_exitcode(status) >= 0 else 128 - os.waitstatus_to_exitcode(status))"""
 def plain(text): return re.sub(r"\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[A-Za-z]|\r", "", text)
@@ -69,7 +72,11 @@ def artifact():
     ok("asked which build it is, the program says its commit, and the file's name ends with the first seven characters of that",
        (says[-1], bool(re.fullmatch(r"pointslate [0-9A-Za-z._-]+", says[0])), named.endswith(says[0].split()[-1][:7])), ("exit=0", True, True)); print(f"      {says[0]}, in PointSlate-{named}.flatpak", flush=True)
     ok("its permissions: a window on the screen and a word with media players, and no others", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate"), RIGHTS)
-    ok("in it: the program, the layer shell with its license, and nothing for testing", sorted(sh("flatpak run --command=sh com.dlnkd.PointSlate -c 'find /app -type f -not -name .ref'").split()), sorted(INSIDE))
+    inside = sh("flatpak run --command=sh com.dlnkd.PointSlate -c 'find /app -type f -not -name .ref'").split(); texts = [path for path in inside if path.startswith(NOTICES + "/")]
+    ok("in it: the program, the layer shell, the entry for the desktop's menu, Flatpak's record of the build, and license texts. Nothing for testing", sorted(path for path in inside if path not in texts), sorted(INSIDE))
+    listed = [f"{row[1].strip()}-{row[2].strip()}" for row in (line.split("|") for line in open(THIRD)) if len(row) > 4 and row[4].strip() == "in the program"]
+    ok("a license text for every part that is in the package or in the program, as docs/third-party.md lists them: each crate, the layer shell, and Rust's standard library",
+       (sorted({path[len(NOTICES) + 1:].split("/")[0] for path in texts}), len(listed) > 60), (sorted(listed + ["gtk4-layer-shell", "rust-standard-library"]), True)); print(f"      {len(texts)} texts for {len(listed) + 2} parts", flush=True)
     ok("it is installed once, as the stable branch for x86-64, on the GNOME runtime 51", (sh("flatpak list --user --app --columns=application,branch"), dict(re.findall(r"^\s*(Arch|Branch|Runtime):\s*(\S+)", sh("flatpak info --user com.dlnkd.PointSlate"), re.M))),
        ("com.dlnkd.PointSlate\tstable", {"Arch": "x86_64", "Branch": "stable", "Runtime": "org.gnome.Platform/x86_64/51"}))
     ok("in its sandbox there is no network but the computer's own loopback", [line.split(":")[0].strip() for line in sh("flatpak run --command=cat com.dlnkd.PointSlate /proc/net/dev").splitlines()[2:]], ["lo"])

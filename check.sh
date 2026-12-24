@@ -38,6 +38,8 @@ cargo build --workspace --release --locked
 python3 tools/cargo_sources.py --check
 # And so is the list of those crates with their licenses.
 python3 tools/third_party.py --check
+# Each crate in the program comes with a license text, or has one in packaging/licenses: the package passes them on.
+python3 tools/licenses.py --check "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/
 # The kit's checker for panel files, by itself and against PointSlate's.
 if python3 -c 'import jsonschema' 2>/dev/null; then
   python3 -B docs/kit/spec/check_examples.py | tail -1

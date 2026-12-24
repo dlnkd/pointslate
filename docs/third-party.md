@@ -1,14 +1,14 @@
 # What PointSlate is built from
 
-Written by `tools/third_party.py` from what Cargo builds with the versions in `Cargo.lock`, and held against that by
-`check.sh`. Licenses are as each crate states them. This is the list; the license texts themselves are not in this
-file.
+PointSlate is built from other people's free software. This is the list, with the license that each part states. The
+texts themselves are in the package, in `share/licenses/com.dlnkd.PointSlate/`, with a folder for each part that is in
+the package or in the program.
 
 ## In the package, next to the program
 
 | Part | Version | License |
 |---|---|---|
-| gtk4-layer-shell | 1.3.0 | MIT. Its license text is in the package, under `share/licenses`. |
+| gtk4-layer-shell | 1.3.0 | MIT |
 
 ## Needed, and not in the package
 
@@ -17,8 +17,9 @@ once for all programs that use it.
 
 ## In the program
 
-Rust's standard library, of the Rust that the runtime's SDK has (MIT OR Apache-2.0), and 70 crates.
-34 more crates are only used to build it.
+Rust's standard library, of the Rust that the runtime's SDK has (MIT OR Apache-2.0, with parts under other licenses
+that its own notices name), and 70 crates. 34 more crates are only used to build it, and their
+texts are not in the package.
 
 | Crate | Version | License | |
 |---|---|---|---|
@@ -126,3 +127,21 @@ Rust's standard library, of the Rust that the runtime's SDK has (MIT OR Apache-2
 | zmij | 1.0.23 | MIT | in the program |
 | zocket | 0.2.1 | MIT | in the program |
 | zruntime | 0.2.5 | MIT | in the program |
+
+## Crates in the program that carry more than their own license
+
+These crates make Rust code from files that describe Wayland protocols, and those files have licenses of their own.
+Their texts are in the package too, in the crate's folder.
+
+| Crate | Also in it |
+|---|---|
+| wayland-protocols 0.32.13 | `protocols/COPYING` |
+| wayland-protocols-plasma 0.3.12 | `plasma-wayland-protocols/COPYING.LIB`, `plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt`, `plasma-wayland-protocols/LICENSES/CC0-1.0.txt`, `plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt`, `plasma-wayland-protocols/LICENSES/MIT-CMU.txt`, `plasma-wayland-protocols/LICENSES/MIT.txt` |
+
+PointSlate uses one of them itself: `keystate` from wayland-protocols-plasma, which tells it whether Shift, Ctrl, Alt
+or Meta is held. The file that describes it, `keystate.xml`, states LGPL-2.1-or-later.
+
+## How this page is made
+
+`tools/third_party.py` writes it from what Cargo builds with the versions in `Cargo.lock`, and `check.sh` holds it
+against that. `tools/licenses.py` puts the texts into the package while it is built.
