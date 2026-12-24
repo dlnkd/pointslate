@@ -12,12 +12,18 @@ If a panel matters to you, export it all the same: **Panels**, then **Export…*
 PointSlate, and every build so far can add it again with **Import…**. It has that one panel, and not which panel is in
 use or where the panel is on the screen.
 
-To keep everything, copy PointSlate's folder while PointSlate isn't running:
+To keep everything, end PointSlate and copy its folder, under a name that isn't there yet:
 
-    cp -a ~/.var/app/com.dlnkd.PointSlate ~/PointSlate-kept
+    cp -a ~/.var/app/com.dlnkd.PointSlate ~/PointSlate-kept-$(date +%F-%H%M)
 
-Put back in that place when nothing is there, it brings back every panel, the one in use, and the panel's place and
-size, in either build.
+That copy brings back every panel, the one in use, and the panel's place and size, in either build. To put it back, end
+PointSlate, give the folder that is there another name, and copy the kept one to its place:
+
+    mv ~/.var/app/com.dlnkd.PointSlate ~/PointSlate-aside-$(date +%F-%H%M)
+    cp -a ~/PointSlate-kept-<date and time> ~/.var/app/com.dlnkd.PointSlate
+
+Both names have to be new ones: where a folder of the name is there already, `cp` and `mv` put the folder inside it
+and say nothing.
 
 ## Update
 
@@ -38,9 +44,9 @@ installed:
 
     flatpak run com.dlnkd.PointSlate --version
 
-It answers `pointslate` and the first twelve characters of the commit that it was built from. A file that isn't named
-by a version has the first seven of them in its name. The first file, `PointSlate-1504c1b.flatpak`, doesn't know the
-question yet and answers with an error.
+It answers `pointslate` and the first twelve characters of the commit that it was built from. A file's name ends with
+the first seven of them. The first file, `PointSlate-1504c1b.flatpak`, doesn't know the question yet and answers with
+an error.
 
 The permission for the keyboard is not kept through this, as it is not kept through any end of PointSlate: the new
 start is a preview again until you press Enable.
@@ -80,7 +86,7 @@ In `~/.var/app/com.dlnkd.PointSlate/`:
 | File | What it is |
 |---|---|
 | `config/pointslate/panels.json` | Your panels, and which one is in use |
-| `config/pointslate/panels.backup.json` | The same from before the last save. In the editor, **Restore previous save** takes the panel that is being edited from it. The rest of it only comes back by hand. |
+| `config/pointslate/panels.backup.json` | The same from before the last change to the panels. Putting another panel in use isn't such a change. In the editor, **Restore previous save** takes the panel that is being edited from it. The rest of it only comes back by hand. |
 | `config/pointslate/panels.unreadable-1.json` | A file that PointSlate couldn't read and that you chose to replace |
 | `.local/state/pointslate/placement.json` | Where the panel is, and how large |
 

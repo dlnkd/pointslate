@@ -6,9 +6,10 @@
 #
 # Usage: tools/build-flatpak.sh [folder for the result]     (default: target/flatpak-release)
 # The result is PointSlate-<name>.flatpak, a file to install with "flatpak install --user", and its SHA-256. The name
-# is the commit's tag if it has one, or else the first seven characters of its id. The program itself is told the
-# commit's id, twelve characters of it, and says it when asked with --version: a commit gives the same program
-# whatever its file is called. Outside a Git checkout, PS_COMMIT has to give that id.
+# is the first seven characters of the commit's id, after the commit's tag if it has one. The program itself is told
+# the commit's id, twelve characters of it, and says it when asked with --version: a commit gives the same program
+# whatever its file is called, and every file can be held against what the installed program says. Outside a Git
+# checkout, PS_COMMIT has to give that id.
 #
 # The container has to be privileged, because the builder makes sandboxes of its own inside it. With Podman and an
 # ordinary user that gives it nothing that this user doesn't have, and this only runs so. With Docker it would be root
@@ -29,7 +30,8 @@ trap 'rm -rf "$src"' EXIT
 # links that may be on the way to it.
 if [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$(pwd -P)" ]]; then
   id=$(git rev-parse --short=12 HEAD)
-  name=$(git describe --tags --exact-match 2>/dev/null || echo "${id:0:7}")
+  tag=$(git describe --tags --exact-match 2>/dev/null || true)
+  name=${tag:+$tag-}${id:0:7}
   git archive HEAD | tar -x -C "$src"
 else
   id=${PS_COMMIT:?not a Git checkout: say which commit this is with PS_COMMIT}

@@ -18,7 +18,7 @@ from p19 import *
 APP = "com.dlnkd.PointSlate"
 OLD = os.environ.get("PS_OLD", "$HOME/ps-update/PointSlate-1504c1b.flatpak")
 NEW = "$HOME/PointSlate-test.flatpak"
-KEPT = "$HOME/ps/kept"
+KEPT, ASIDE = "$HOME/ps/kept", "$HOME/ps/aside"
 WORK = ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Reload, Ctrl+R", "Bookmark, Ctrl+D", "Address, Ctrl+L", "Play / pause, No player"]
 WORK_DOES = ["New tab: sends Ctrl+T", "Next tab: sends Ctrl+Tab", "Reload: sends Ctrl+R", "Bookmark: sends Ctrl+D", "Address: sends Ctrl+L", "Play / pause: asks a media player to play or pause"]
 NEWER_FILE = "That file isn't a panel that PointSlate can add. The file is for a newer version of PointSlate. Your panels are as they were."
@@ -60,15 +60,15 @@ def part(story):
         ok("the build under test is installed, and says which commit it is. The file of an earlier build is at hand", (bool(re.fullmatch(r"pointslate [0-9A-Za-z._-]+", new["says"][0])), new["says"][-1], sh(f"ls {OLD} > /dev/null 2>&1; echo $?")), (True, "exit=0", "0"))
         try: story()
         finally:
-            sh(f"sudo nft delete table inet psoff 2> /dev/null; pkill -x pointslate; sleep .5; rm -rf {KEPT} /tmp/answer.py")
+            sh(f"sudo nft delete table inet psoff 2> /dev/null; pkill -x pointslate; sleep .5; rm -rf {KEPT} {ASIDE}-* /tmp/answer.py")
             if program() != new["program"]: sh(f"flatpak install --user -y {NEW} > /dev/null 2>&1")
             ok("afterwards the build under test is installed again, once", (program(), version(), sh(f"flatpak list --user --app --columns=application,branch")), (new["program"], new["says"], f"{APP}\tstable"))
-    whole.__doc__ = story.__doc__; return whole
+    whole.__doc__, whole.__name__ = story.__doc__, story.__name__; return whole
 
 @part
 def update():
     """T19: a customized PointSlate is updated in place and then put back to the build before. Its panels, the one in use and the panel's place stay through both. The copy of a panel that was exported before is added where nothing was kept, and so is a copy of the whole folder."""
-    sh(f"flatpak uninstall --user -y --delete-data {APP} > /dev/null 2>&1; rm -rf $HOME/.var/app/{APP} {KEPT}"); result, told = put(OLD); old, old_says = program(), version(); s = begin19(access=False)
+    sh(f"flatpak uninstall --user -y --delete-data {APP} > /dev/null 2>&1; rm -rf $HOME/.var/app/{APP} {KEPT} {ASIDE}-*"); result, told = put(OLD); old, old_says = program(), version(); s = begin19(access=False)
     ok("the build from before, installed anew with nothing kept: another program, of another commit", (result, p22.apps(), old != new["program"], old_says != new["says"], running()), ("exit=0", APP, True, True, builds(old_says)))
     print("      the build from before answers: " + " / ".join(old_says), flush=True)
     # Made its own with that build: a button changed, a second panel from it with another change, that one in use and exported, and the panel large in another corner.
@@ -82,7 +82,7 @@ def update():
     ok("the new file is installed over the old one, with PointSlate running: the installed program is the new one, once", (result, sh(f"flatpak list --user --app --columns=application,branch"), program(), version()), ("exit=0", f"{APP}\tstable", new["program"], new["says"]))
     ok("the copy that runs is still the one from before, with everything as it was: nothing was written, and the question about the build opened no window of it",
        (running(), sh("pgrep -x -c pointslate"), held(), shown(), [n[2] for n in tree() if n[0] in WINDOWS]), (builds(old_says), "1", before, look, ["PointSlate"]))
-    # A copy of everything that PointSlate keeps, as the page says to make one: its folder, while it doesn't run.
+    # A copy of everything that PointSlate keeps, as the page says to make one: its folder, under a name that isn't there yet, while PointSlate doesn't run.
     end(); sh(f"cp -a $HOME/.var/app/{APP} {KEPT}"); panel(); shot(f"{OUT}/p23-2-updated.png")
     ok("ended and started again, it is the new build, and everything is as it was: nothing was written", (running(), held(), shown()), (builds(new["says"]), before, look))
     p11.there("and the panel is where it was put, as large as it was made", "bottom-left", "large", (1280, 800))
@@ -104,13 +104,13 @@ def update():
     end(); sh(f"rm -rf $HOME/.var/app/{APP}"); panel(); ok("where nothing is kept, the build from before starts with the two panels that it comes with", (header(), tiles(), ls()), ([LIST], BROWSER, []))
     open_(); choose("work.json"); first = review(); press("Add panel"); time.sleep(1); choose("desk.json"); second = review(); press("Add panel"); time.sleep(1); data = file(); close()
     ok("both copies are added there: its own, and the one that the newer build exported", (first["does"], second["does"], [p["name"] for p in data["panels"]], [p["buttons"] == work["buttons"] for p in data["panels"][2:]]), (WORK_DOES, WORK_DOES, ["Browser", "Listening", "Work", "Desk"], [True, True]))
-    # The copy of the whole folder, put where nothing is: everything is back, also what a panel's file doesn't have.
-    end(); sh(f"rm -rf $HOME/.var/app/{APP}; cp -a {KEPT} $HOME/.var/app/{APP}"); panel()
-    ok("the copy of the folder, put back where nothing was kept: the build from before has every panel, the one in use, and the panel's place and size", (running(), held(), shown()), (builds(old_says), before, look))
+    # The copy of the whole folder, put back as the page says: the folder that is there gets another name, and the copy takes its place. Everything is back, also what a panel's file doesn't have.
+    end(); sh(f"mv $HOME/.var/app/{APP} {ASIDE}-1 && cp -a {KEPT} $HOME/.var/app/{APP}"); panel()
+    ok("the copy of the folder, put back in the place of another one: the build from before has every panel, the one in use, and the panel's place and size", (running(), held(), shown()), (builds(old_says), before, look))
     # And the other way: the new build, where nothing is kept, with the copy that the build before exported, and then with the folder.
     end(); sh(f"rm -rf $HOME/.var/app/{APP}"); result = put(NEW)[0]; panel(); open_(); choose("work.json"); r = review(); press("Add panel"); time.sleep(1); data = file(); close()
     ok("the new build, where nothing is kept, adds the copy that the build before exported", (result, running(), r["does"], [p["name"] for p in data["panels"]], data["panels"][2]["buttons"] == work["buttons"]), ("exit=0", builds(new["says"]), WORK_DOES, ["Browser", "Listening", "Work"], True))
-    end(); sh(f"rm -rf $HOME/.var/app/{APP}; cp -a {KEPT} $HOME/.var/app/{APP}"); panel(); ok("and with the copy of the folder it has everything too", (running(), held(), shown()), (builds(new["says"]), before, look))
+    end(); sh(f"mv $HOME/.var/app/{APP} {ASIDE}-2 && cp -a {KEPT} $HOME/.var/app/{APP}"); panel(); ok("and with the copy of the folder in that one's place it has everything too", (running(), held(), shown()), (builds(new["says"]), before, look))
 
 @part
 def newer():
@@ -118,9 +118,9 @@ def newer():
     s = begin19(access=False); p15.once(s); p15.change(s, 4, "Bookmark"); p15.save(); open_(); export("mine.json"); close(); end()
     # No build writes another form yet. This is the smallest change that makes the file one: the number that says which form it is.
     sh(f"""sed -i '0,/"version": 1/s//"version": 2/' {CONFIG}/panels.json; sed -i '0,/"version": 1/s//"version": 2/' {PLACE}/mine.json"""); that, mine = p15.digest(), sum_("mine.json")
-    result = put(OLD)[0]; panel(); shot(f"{OUT}/p23-3-newer.png")
+    result = put(OLD)[0]; old_says = version(); panel(); shot(f"{OUT}/p23-3-newer.png")
     ok("the build from before finds a file of panels in a newer form: it shows the save before the last one, says so, and leaves the file as it is",
-       (result, "Reload, Ctrl+R" in names(), "Bookmark, Ctrl+D" in names(), p15.NOTICE in names(), p15.digest(), log("^panels")), ("exit=0", True, False, True, that, ["panels: revision 1, in place of a file that can't be read"]))
+       (result, running(), "Reload, Ctrl+R" in names(), "Bookmark, Ctrl+D" in names(), p15.NOTICE in names(), p15.digest(), log("^panels")), ("exit=0", builds(old_says), True, False, True, that, ["panels: revision 1, in place of a file that can't be read"]))
     edit(s); want = "The file with your saved panel was written by a newer version of PointSlate. This is the one from before the last save. Save panel puts it in the file's place."
     ok("Edit says that a newer version wrote it, and what can be done", said(want), True); key("alt", "c"); time.sleep(.6)
     open_(); choose("mine.json"); w = window()
@@ -128,18 +128,19 @@ def newer():
     # A change in the list of panels has to be saved too. It asks first, like Save panel in the editor.
     close(); open_(); mark("Listening", asks=True); ok("another panel is put in use: nothing is written, and a question", (CANT_READ in names(), p15.digest()), (True, that)); press("Cancel"); time.sleep(.6)
     ok("Cancel: all as before, with the file as it was", (window()["marked"], p15.digest(), ls()), (["Browser"], that, ["panels.backup.json", "panels.json"])); close(); end()
-    ok("after a start, a look, two questions and an end, the file of panels is still as it was, with nothing next to it but the save before", (p15.digest(), ls()), (that, ["panels.backup.json", "panels.json"]))
+    ok("after a start, a look, a question and an end, the file of panels is still as it was, with nothing next to it but the save before", (p15.digest(), ls()), (that, ["panels.backup.json", "panels.json"]))
     # The newer build again. This one doesn't know that form either, so it leaves the file too: a build that does would have it as it wrote it.
-    result = put(NEW)[0]; panel(); notice = p15.NOTICE in names(); end(); ok("after the update to the newer build, a start and an end, it is still as it was", (result, notice, p15.digest(), ls()), ("exit=0", True, that, ["panels.backup.json", "panels.json"]))
+    result = put(NEW)[0]; panel(); which, notice = running(), p15.NOTICE in names(); end()
+    ok("after the update to the newer build, a start and an end, it is still as it was", (result, which, notice, p15.digest(), ls()), ("exit=0", builds(new["says"]), True, that, ["panels.backup.json", "panels.json"]))
     # Back once more, and this time the user says Save anyway.
-    put(OLD); panel(); open_(); mark("Listening", asks=True); press("Save anyway"); time.sleep(.8); w = window(); close(); end()
-    ok("Save anyway: the change is saved, and the file in the newer form is kept next to it under another name, as it was",
-       (w["marked"], kept()[1:], ls(), p15.digest("panels.unreadable-1.json")), (["Listening"], (1, ["Browser", "Listening"]), ["panels.backup.json", "panels.json", "panels.unreadable-1.json"], that))
+    result = put(OLD)[0]; panel(); which = running(); open_(); mark("Listening", asks=True); press("Save anyway"); time.sleep(.8); w = window(); close(); end()
+    ok("the build from before again, and Save anyway: the change is saved, and the file in the newer form is kept next to it under another name, as it was",
+       (result, which, w["marked"], kept()[1:], ls(), p15.digest("panels.unreadable-1.json")), ("exit=0", builds(old_says), ["Listening"], (1, ["Browser", "Listening"]), ["panels.backup.json", "panels.json", "panels.unreadable-1.json"], that))
     # By hand, as the page says: the file in use gets another name first, and then a copy of the kept one takes its place.
-    put(NEW); sh(f"cd {CONFIG} && mv panels.json panels.older.json && cp panels.unreadable-1.json panels.json"); ok("put back by hand, it is that file again", p15.digest(), that)
+    result = put(NEW)[0]; sh(f"cd {CONFIG} && mv panels.json panels.older.json && cp panels.unreadable-1.json panels.json"); ok("the newer build is installed again. Put back by hand, the file is the one in the newer form again", (result, p15.digest()), ("exit=0", that))
     # Nothing else in it was touched: with the number put back, which stands for a build that knows the form, it is what was saved last.
     sh(f"""sed -i '0,/"version": 2/s//"version": 1/' {CONFIG}/panels.json"""); panel()
-    ok("and with that number put back, it is what was saved last", ("Reload, Ctrl+R" in names(), "Bookmark, Ctrl+D" in names(), p15.NOTICE in names(), header(), log("^panels")), (True, True, False, [LIST], ["panels: revision 2"]))
+    ok("and with that number put back, the newer build has what was saved last", (running(), "Reload, Ctrl+R" in names(), "Bookmark, Ctrl+D" in names(), p15.NOTICE in names(), header(), log("^panels")), (builds(new["says"]), True, True, False, [LIST], ["panels: revision 2"]))
 
 @part
 def twice():
@@ -170,4 +171,4 @@ __all__ = exports(parts)
 if __name__ == "__main__":
     if "flatpak" not in RUN: raise SystemExit(__doc__)
     try: run(parts, sys.argv[1:])
-    finally: sh(f"pkill -x pointslate; rm -rf {CONFIG} {PLACE}"); one_screen()
+    finally: sh(f"pkill -x pointslate; rm -rf {CONFIG} {STATE} {PLACE}"); one_screen()

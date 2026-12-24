@@ -65,9 +65,9 @@ def artifact():
     programs = [sh(f"ostree --repo=$HOME/{out}/repo cat app/com.dlnkd.PointSlate/x86_64/stable /files/bin/pointslate | sha256sum").split()[0] for out in ("ps-clean-out", "ps-clean-out2")]
     ok("a second build on another clean runner made the same program, byte for byte", programs[0] == programs[1] and len(programs[0]) == 64 and programs[0] != NOTHING, True); print(f"      the file {own}, the program in it {programs[0]}", flush=True)
     ok("the installed program is that one", sh("flatpak run --command=sha256sum com.dlnkd.PointSlate /app/bin/pointslate").split()[0], programs[0])
-    says = sh("flatpak run com.dlnkd.PointSlate --version 2>&1; echo exit=$?").splitlines(); named = re.search(r"PointSlate-(\S+)\.flatpak", next(line for line in sh("cat $HOME/ps-clean-out/*.sha256").splitlines() if line.startswith(own)))[1]
-    ok("asked which build it is, the program says its commit. The file's name begins like that, unless the file is named by a tag",
-       (says[-1], bool(re.fullmatch(r"pointslate [0-9A-Za-z._-]+", says[0])), says[0].split()[-1].startswith(named) or not re.fullmatch(r"[0-9a-f]{7}", named)), ("exit=0", True, True)); print(f"      {says[0]}, in PointSlate-{named}.flatpak", flush=True)
+    says = sh("flatpak run com.dlnkd.PointSlate --version 2>&1; echo exit=$?").splitlines(); named = (re.search(r"PointSlate-(\S+)\.flatpak", next((line for line in sh("cat $HOME/ps-clean-out/*.sha256").splitlines() if line.startswith(own)), "")) or [None, "?"])[1]
+    ok("asked which build it is, the program says its commit, and the file's name ends with the first seven characters of that",
+       (says[-1], bool(re.fullmatch(r"pointslate [0-9A-Za-z._-]+", says[0])), named.endswith(says[0].split()[-1][:7])), ("exit=0", True, True)); print(f"      {says[0]}, in PointSlate-{named}.flatpak", flush=True)
     ok("its permissions: a window on the screen and a word with media players, and no others", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate"), RIGHTS)
     ok("in it: the program, the layer shell with its license, and nothing for testing", sorted(sh("flatpak run --command=sh com.dlnkd.PointSlate -c 'find /app -type f -not -name .ref'").split()), sorted(INSIDE))
     ok("it is installed once, as the stable branch for x86-64, on the GNOME runtime 51", (sh("flatpak list --user --app --columns=application,branch"), dict(re.findall(r"^\s*(Arch|Branch|Runtime):\s*(\S+)", sh("flatpak info --user com.dlnkd.PointSlate"), re.M))),

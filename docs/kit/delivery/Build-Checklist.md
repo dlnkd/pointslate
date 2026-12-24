@@ -235,11 +235,11 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 
 ### P23 · Prove updates and rollback
 
-- [ ] Back up a customized profile, update the package in place, compare settings and restore on a fresh profile. Document rollback.
+- [x] Back up a customized profile, update the package in place, compare settings and restore on a fresh profile. Document rollback.
 - **Estimate**  5 hours
 - **Dependencies**  P22
 - **Acceptance**  T19 passes. Preserve customized panels, reject unsupported files and offer safe recovery.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P23.md](../../evidence/P23.md), commit `69d6103`, with [docs/update.md](../../update.md) for updating and going back. In a test VM, between the file of P22 and the new one. T19 passes as far as a VM can run it. No build writes a newer form yet, so the file in one was made by raising its number.
 
 ### P24 · Prepare a test build
 
