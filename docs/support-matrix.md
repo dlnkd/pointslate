@@ -2,6 +2,8 @@
 
 Internal. Last updated 2026-12-18 with P08, package of commit `972a14f`. Evidence: [P08](evidence/P08.md), and [P07](evidence/P07.md) for sleep.
 
+On 2026-12-24 the Fedora column was repeated with the package of P22, commit `1504c1b`, with the computer off the internet for everything but the install ([P22](evidence/P22.md)): every row but the one for faults and crashes, which is for the build without a package. Kubuntu was not.
+
 **What may be promised now:** KDE Plasma on Wayland, with a **mouse**, on the two systems of the first table. Nothing else has a complete record from installation to the first tap.
 
 | | Fedora KDE 45, Plasma 6.8.4 | Kubuntu 26.04 LTS, Plasma 6.6.6 |
@@ -31,7 +33,7 @@ Internal. Last updated 2026-12-18 with P08, package of commit `972a14f`. Evidenc
 
 ## Not supported
 
-- X11 sessions, and desktops other than KDE Plasma: untested. The panel needs the layer shell protocol, and KWin's key state protocol or reported modifiers.
+- X11 sessions, and desktops other than KDE Plasma: untested. The panel needs the layer shell protocol, and KWin's key state protocol or reported modifiers. Started in a session without Wayland, the package says so in a notification and ends ([P22](evidence/P22.md)).
 - Plasma older than 6.6: untested.
 - Layouts without Latin letters, unless the shortcut needs no letter: those tiles are off.
 

@@ -226,12 +226,12 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 
 ### P22 · Package a single free release
 
-- [ ] Build a per-user Flatpak on a clean runner. Use a stable app ID. Document runtime needs, install size and permissions.
+- [x] Build a per-user Flatpak on a clean runner. Use a stable app ID. Document runtime needs, install size and permissions.
 - **Estimate**  5 hours
 - **Dependencies**  P20a, P21
 - **Changed 2026-12-23**  After P20a, and no longer after P20, which waits for the testers.
 - **Acceptance**  T18 passes. The same artifact contains all features and works offline after setup.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P22.md](../../evidence/P22.md), commit `1504c1b`, with [docs/install.md](../../install.md) for runtime needs, sizes and permissions. In a test VM: the clean runner is a new container there, and the unsupported session is a start without Wayland. T18 passes as far as a VM can run it. The file has no icon, license or version number yet: those are the owner's to decide.
 
 ### P23 · Prove updates and rollback
 
