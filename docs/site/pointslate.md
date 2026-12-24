@@ -71,7 +71,7 @@ If a button ever presses something that you didn't press it for, quit PointSlate
 
 ## What it is built from
 
-PointSlate is written in Rust, with GTK 4. [Its own license: yours to decide.] It is built from other people's free software, which is listed in [its third-party page](../third-party.md), with the license texts in the package.
+PointSlate is free software under the MIT license. It is written in Rust, with GTK 4, and built from other people's free software, which is listed in [its third-party page](../third-party.md), with the license texts in the package. [Where its source is: with the download, when there is one.]
 
 ---
 
@@ -79,7 +79,8 @@ PointSlate is written in Rust, with GTK 4. [Its own license: yours to decide.] I
 
 - [ ] The five-user test (P16) has been done, and the page's "Where it stands" says what it found.
 - [ ] A real touchscreen has been tried (P25), or the page still says that it hasn't.
-- [ ] The license is decided and named.
+- [x] The license is decided and named: MIT, on 2026-12-24.
+- [ ] The source of the build that the page offers is at the same place as the file.
 - [ ] The way to get the build and the way to reach you are filled in, and both work without signing in.
 - [ ] Every sentence above still matches the newest record in `docs/evidence/`.
 - [ ] The pictures are of the build that the page offers.

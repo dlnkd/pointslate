@@ -129,7 +129,7 @@ PointSlate saves up to three small files: one with the panel's place and size, o
 
 It can't see which keys you type. Your desktop does tell it whether Shift, Ctrl, Alt or Meta is held down, so that it sends nothing then, and which keyboard layout is on.
 
-PointSlate is built from other people's free software. [This page](../third-party.md) lists it, and the license texts are in the package, in `~/.local/share/flatpak/app/com.dlnkd.PointSlate/current/active/files/share/licenses/`.
+PointSlate is free software under the MIT license. It is built from other people's free software: [this page](../third-party.md) lists it, and the license texts are in the package, in `~/.local/share/flatpak/app/com.dlnkd.PointSlate/current/active/files/share/licenses/`.
 
 It prints a line for what it does, such as which shortcut a tap sent. Your system keeps those lines in its journal on your computer, as it does for other programs. They don't have what you type, and nothing sends them anywhere. [Report.md](Report.md) says what is in them.
 

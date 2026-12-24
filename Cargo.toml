@@ -8,6 +8,7 @@ edition = "2024"
 # The only version this is built and tested with. Keep it equal to rust-toolchain.toml.
 rust-version = "1.100"
 authors = ["dlnkd"]
+license = "MIT"
 publish = false
 
 [workspace.dependencies]

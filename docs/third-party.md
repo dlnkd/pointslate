@@ -1,8 +1,10 @@
 # What PointSlate is built from
 
-PointSlate is built from other people's free software. This is the list, with the license that each part states. The
-texts themselves are in the package, in `share/licenses/com.dlnkd.PointSlate/`, with a folder for each part that is in
-the package or in the program.
+PointSlate itself is free software under the MIT license: the file `LICENSE` has its text.
+
+It is built from other people's free software. This is the list, with the license that each part states. The texts
+themselves are in the package, in `share/licenses/com.dlnkd.PointSlate/`, with a folder for each part that is in the
+package or in the program, and one for PointSlate's own.
 
 ## In the package, next to the program
 
@@ -140,7 +142,8 @@ the crate's folder.
 | wayland-protocols-plasma 0.3.12 | `plasma-wayland-protocols/COPYING.LIB`, `plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt`, `plasma-wayland-protocols/LICENSES/CC0-1.0.txt`, `plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt`, `plasma-wayland-protocols/LICENSES/MIT-CMU.txt`, `plasma-wayland-protocols/LICENSES/MIT.txt`, `PROTOCOL-NOTICES.txt`, with what 29 protocol files say about themselves |
 
 PointSlate's own code uses `keystate` from wayland-protocols-plasma. The file that describes it,
-`keystate.xml`, states LGPL-2.1-or-later.
+`keystate.xml`, states LGPL-2.1-or-later. For that part, every build that is passed on has its source at the
+same place, so that it can be changed and built again.
 
 ## How this page is made
 

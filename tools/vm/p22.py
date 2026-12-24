@@ -79,10 +79,11 @@ def artifact():
     inside = sh("flatpak run --command=sh com.dlnkd.PointSlate -c 'find /app -type f -not -name .ref'").split(); texts = [path for path in inside if path.startswith(NOTICES + "/")]
     ok("in it: the program, the layer shell, the entry for the desktop's menu, Flatpak's record of the build, and license texts. Nothing for testing", sorted(path for path in inside if path not in texts), sorted(INSIDE))
     listed = [f"{row[1].strip()}-{row[2].strip()}" for row in (line.split("|") for line in open(THIRD)) if len(row) > 4 and row[4].strip() == "in the program"]
-    ok("a license text for every part that is in the package or in the program, as docs/third-party.md lists them: each crate, the layer shell, and Rust's standard library",
-       (sorted({path[len(NOTICES) + 1:].split("/")[0] for path in texts}), len(listed) > 60), (sorted(listed + ["gtk4-layer-shell", "rust-standard-library"]), True)); print(f"      {len(texts)} texts for {len(listed) + 2} parts", flush=True)
+    ok("a license text for every part that is in the package or in the program, as docs/third-party.md lists them: each crate, the layer shell, Rust's standard library, and PointSlate itself",
+       (sorted({path[len(NOTICES) + 1:].split("/")[0] for path in texts}), len(listed) > 60), (sorted(listed + ["gtk4-layer-shell", "rust-standard-library", "pointslate"]), True)); print(f"      {len(texts)} texts for {len(listed) + 3} parts", flush=True)
+    ok("PointSlate's own license is among them: the MIT text of the repository, byte for byte", sh(f"flatpak run --command=cat com.dlnkd.PointSlate {NOTICES}/pointslate/LICENSE"), open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../LICENSE")).read().strip())
     # Not only a folder for each: the very files that the tool takes from the crates here. Each crate's own text, what else it carries, and what its protocol files say.
-    got = {path[len(NOTICES) + 1:] for path in texts}; ours = {path for path in got if not path.startswith(("gtk4-layer-shell/", "rust-standard-library/"))}
+    got = {path[len(NOTICES) + 1:] for path in texts}; ours = {path for path in got if not path.startswith(("gtk4-layer-shell/", "rust-standard-library/", "pointslate/"))}
     wanted = set(licenses.files([os.path.join(CRATES, folder) for folder in os.listdir(CRATES)], licenses.crates()))
     ok("for the crates, the texts are file for file the ones that tools/licenses.py takes from their sources: also those further down in a crate, and what its protocol files say about themselves. Rust's page of notices is there with the texts that it names",
        (sorted(ours ^ wanted)[:6], len(wanted) > 100, "rust-standard-library/COPYRIGHT-library.html" in got, sum(path.startswith("rust-standard-library/licenses/") for path in got) >= 10), ([], True, True, True))

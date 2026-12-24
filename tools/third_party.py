@@ -46,9 +46,11 @@ def page():
     building = tree("normal,build") - own - inside
     lines = [f"""# What PointSlate is built from
 
-PointSlate is built from other people's free software. This is the list, with the license that each part states. The
-texts themselves are in the package, in `share/licenses/com.dlnkd.PointSlate/`, with a folder for each part that is in
-the package or in the program.
+PointSlate itself is free software under the MIT license: the file `LICENSE` has its text.
+
+It is built from other people's free software. This is the list, with the license that each part states. The texts
+themselves are in the package, in `share/licenses/com.dlnkd.PointSlate/`, with a folder for each part that is in the
+package or in the program, and one for PointSlate's own.
 
 ## In the package, next to the program
 
@@ -111,7 +113,8 @@ the crate's folder.
                 raise SystemExit(f"PointSlate uses wayland_protocols_plasma::{module}, and the file that describes it wasn't found or doesn't state its license. Look at it, and change this.")
             lines.append(f"""
 PointSlate's own code uses `{module}` from wayland-protocols-plasma. The file that describes it,
-`{os.path.basename(path)}`, states {stated[1]}.
+`{os.path.basename(path)}`, states {stated[1]}. For that part, every build that is passed on has its source at the
+same place, so that it can be changed and built again.
 """)
     lines.append("""
 ## How this page is made
