@@ -1,6 +1,6 @@
 # PointSlate · If something goes wrong
 
-For the test build `PointSlate-test-b34981b.flatpak`.
+For the test build `PointSlate-test-9ac2274.flatpak`.
 
 ## Stop it first
 
@@ -24,7 +24,7 @@ These matter more than every task. A few words are enough to begin with.
 
 Copy this, fill in what you know, and send it to me the way we are in touch. Leave out what you don't know. Please don't send screenshots or recordings of your desktop.
 
-    Build: PointSlate-test-b34981b.flatpak
+    Build: PointSlate-test-9ac2274.flatpak
     What the installed build says (flatpak run com.dlnkd.PointSlate --version):
     Desktop and version (plasmashell --version):
     Wayland session? (echo $XDG_SESSION_TYPE says wayland or x11):

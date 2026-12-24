@@ -243,11 +243,11 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 
 ### P24 · Prepare a test build
 
-- [ ] Write a short setup guide with supported versions, known issues, a consent note, issue form and third-party notices. Draft the project page.
+- [x] Write a short setup guide with supported versions, known issues, a consent note, issue form and third-party notices. Draft the project page.
 - **Estimate**  5 hours
 - **Dependencies**  P23
 - **Acceptance**  A new tester can find the build and complete every step without live help. Keep the test build clearly labeled.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P24.md](../../evidence/P24.md), commits `b34981b` and `9ac2274`, with the pages in [docs/tester/](../../tester/README.md) and the draft in [docs/site/pointslate.md](../../site/pointslate.md). In a test VM: a new user there follows the quick start's own commands, and the checks do the first minute and two of the tasks. Nobody has followed the pages yet: that is P16. The folder for testers is not ready to hand out while four places in the consent note are open.
 
 ## 7. Run a release candidate
 
