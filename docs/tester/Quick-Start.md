@@ -34,7 +34,7 @@ Flatpak asks up to three things. Enter says yes to each:
 
 Before the list, Flatpak shows what PointSlate may do: `wayland`, which is showing windows, and `dbus access` to `org.mpris.MediaPlayer2.*`, which is talking to media players. That is all of it.
 
-Start PointSlate from the app menu, where it is called "PointSlate (test build)", or with `flatpak run com.dlnkd.PointSlate`. It has no icon yet, so its entry in the menu has none. If Flatpak itself was new on your computer, the app menu should have PointSlate after you have logged in again. That wasn't tried on Kubuntu: the command starts it either way.
+Start PointSlate from the app menu, where it is called "PointSlate (test build)", or with `flatpak run com.dlnkd.PointSlate`. If Flatpak itself was new on your computer, the app menu should have PointSlate after you have logged in again. That wasn't tried on Kubuntu: the command starts it either way.
 
 ## The first minute
 
@@ -99,7 +99,6 @@ The button with the six dots, the grip, opens the window for the panel itself.
 - **The panel can't be used with the keyboard,** and a screen reader says nothing for it. PointSlate's windows can be used with the keyboard, and a screen reader reads them.
 - **PointSlate's windows can't be made larger or smaller.** Where the screen is too small for one, the part above its buttons scrolls.
 - **The panel's text doesn't follow your desktop's text size.** The panel has three sizes of its own, and Large is the answer to larger text.
-- **There is no icon yet,** in the menu or on the windows.
 - **It doesn't update itself.** See the next section.
 - **Waking from sleep** was not tried with this build.
 
@@ -113,7 +112,7 @@ Your panels and the panel's place stay. This tells you which build is installed:
 
     flatpak run com.dlnkd.PointSlate --version
 
-It answers `pointslate` and twelve characters that name the build. The first seven of them are at the end of the file's name.
+It answers `pointslate`, the version, and in brackets twelve characters that name the build. The first seven of those are at the end of the file's name.
 
 ## Remove it
 

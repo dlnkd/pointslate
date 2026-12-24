@@ -15,7 +15,9 @@ from p21 import *
 FILE = "$HOME/PointSlate-test.flatpak"
 USER = "ps-clean"
 RIGHTS = "[Context]\nsockets=wayland;\n\n[Session Bus Policy]\norg.mpris.MediaPlayer2.*=talk"
-INSIDE = ["/app/bin/pointslate", "/app/lib/libgtk4-layer-shell.so.1.3.0", "/app/manifest.json", "/app/share/applications/com.dlnkd.PointSlate.desktop"]
+INSIDE = ["/app/bin/pointslate", "/app/lib/libgtk4-layer-shell.so.1.3.0", "/app/manifest.json", "/app/share/applications/com.dlnkd.PointSlate.desktop",
+          "/app/share/icons/hicolor/scalable/apps/com.dlnkd.PointSlate.svg"]
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../packaging/com.dlnkd.PointSlate.svg")
 NOTICES = "/app/share/licenses/com.dlnkd.PointSlate"
 THIRD = os.path.join(os.path.dirname(__file__), "../../docs/third-party.md")
 # The tool that puts the license texts into the package, and the crates' sources on this server, to hold the package against.
@@ -73,11 +75,15 @@ def artifact():
     ok("a second build on another clean runner made the same program, byte for byte", programs[0] == programs[1] and len(programs[0]) == 64 and programs[0] != NOTHING, True); print(f"      the file {own}, the program in it {programs[0]}", flush=True)
     ok("the installed program is that one", sh("flatpak run --command=sha256sum com.dlnkd.PointSlate /app/bin/pointslate").split()[0], programs[0])
     says = sh("flatpak run com.dlnkd.PointSlate --version 2>&1; echo exit=$?").splitlines(); named = (re.search(r"PointSlate-(\S+)\.flatpak", next((line for line in sh("cat $HOME/ps-clean-out/*.sha256").splitlines() if line.startswith(own)), "")) or [None, "?"])[1]
-    ok("asked which build it is, the program says its commit, and the file's name ends with the first seven characters of that",
-       (says[-1], bool(re.fullmatch(r"pointslate [0-9A-Za-z._-]+", says[0])), named.endswith(says[0].split()[-1][:7])), ("exit=0", True, True)); print(f"      {says[0]}, in PointSlate-{named}.flatpak", flush=True)
+    version = re.fullmatch(r"pointslate (\d+\.\d+\.\d+) \(([0-9A-Za-z._-]+)\)", says[0])
+    ok("asked which build it is, the program says its version and its commit, and the file's name ends with that version and the first seven characters of the commit",
+       (says[-1], bool(version), bool(version) and named.endswith(f"{version[1]}-{version[2][:7]}")), ("exit=0", True, True)); print(f"      {says[0]}, in PointSlate-{named}.flatpak", flush=True)
     ok("its permissions: a window on the screen and a word with media players, and no others", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate"), RIGHTS)
     inside = sh("flatpak run --command=sh com.dlnkd.PointSlate -c 'find /app -type f -not -name .ref'").split(); texts = [path for path in inside if path.startswith(NOTICES + "/")]
-    ok("in it: the program, the layer shell, the entry for the desktop's menu, Flatpak's record of the build, and license texts. Nothing for testing", sorted(path for path in inside if path not in texts), sorted(INSIDE))
+    ok("in it: the program, the layer shell, the entry for the desktop's menu with its icon, Flatpak's record of the build, and license texts. Nothing for testing", sorted(path for path in inside if path not in texts), sorted(INSIDE))
+    ok("the icon is the repository's drawing, byte for byte, the menu's entry names it, and the desktop finds it under that name",
+       (sh(f"flatpak run --command=cat com.dlnkd.PointSlate {INSIDE[-1]}"), sh("grep '^Icon=' $HOME/.local/share/flatpak/exports/share/applications/com.dlnkd.PointSlate.desktop"), sh("kiconfinder6 com.dlnkd.PointSlate 2>&1").endswith("/com.dlnkd.PointSlate.svg")),
+       (open(ICON).read().strip(), "Icon=com.dlnkd.PointSlate", True))
     listed = [f"{row[1].strip()}-{row[2].strip()}" for row in (line.split("|") for line in open(THIRD)) if len(row) > 4 and row[4].strip() == "in the program"]
     ok("a license text for every part that is in the package or in the program, as docs/third-party.md lists them: each crate, the layer shell, Rust's standard library, and PointSlate itself",
        (sorted({path[len(NOTICES) + 1:].split("/")[0] for path in texts}), len(listed) > 60), (sorted(listed + ["gtk4-layer-shell", "rust-standard-library", "pointslate"]), True)); print(f"      {len(texts)} texts for {len(listed) + 3} parts", flush=True)
@@ -91,8 +97,8 @@ def artifact():
        ("com.dlnkd.PointSlate\tstable", {"Arch": "x86_64", "Branch": "stable", "Runtime": "org.gnome.Platform/x86_64/51"}))
     ok("in its sandbox there is no network but the computer's own loopback", [line.split(":")[0].strip() for line in sh("flatpak run --command=cat com.dlnkd.PointSlate /proc/net/dev").splitlines()[2:]], ["lo"])
     shown = sh("find $HOME/.local/share/flatpak/exports -iname '*pointslate*' -not -path '*/appstream/*' | sed 's|.*/exports/||' | sort").split()
-    ok("the desktop gets its entry for the menu, and Flatpak's own command that starts it. Nothing else: nothing that starts with the session, and no service",
-       (shown, sh("ls $HOME/.config/autostart 2>/dev/null | grep -i -c pointslate")), (["bin/com.dlnkd.PointSlate", "share/applications/com.dlnkd.PointSlate.desktop"], "0"))
+    ok("the desktop gets its entry for the menu, the icon, and Flatpak's own command that starts it. Nothing else: nothing that starts with the session, and no service",
+       (shown, sh("ls $HOME/.config/autostart 2>/dev/null | grep -i -c pointslate")), (["bin/com.dlnkd.PointSlate", "share/applications/com.dlnkd.PointSlate.desktop", "share/icons/hicolor/scalable/apps/com.dlnkd.PointSlate.svg"], "0"))
     print("      " + sh("flatpak info --user com.dlnkd.PointSlate | grep -i 'installed'; ls -l " + FILE + " | awk '{print $5, \"bytes to download\"}'").replace("\n", "; "), flush=True)
 
 def clean_():

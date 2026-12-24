@@ -35,8 +35,8 @@ def version():
     """What the installed build answers when asked which one it is, and how that ends. The file of P22 doesn't know the question yet, and ends with an error."""
     return sh(f"flatpak run {APP} --version 2>&1; echo exit=$?").splitlines()
 def builds(says):
-    """What a copy of that build writes about itself when it starts: its commit. The file of P22 writes nothing."""
-    return [f"build: {says[0].split()[1]}"] if says[-1] == "exit=0" else []
+    """What a copy of that build writes about itself when it starts: what it answers to --version, without its own name. That is the version with the commit in brackets, or the commit alone for a build from before 0.1.0. The file of P22 writes nothing."""
+    return [f"build: {says[0].split(' ', 1)[1]}"] if says[-1] == "exit=0" else []
 def running(): return log("^build")
 def held():
     """Everything that PointSlate keeps: what is in its two folders, each file's sum, what the file of panels has, and where the panel is."""
@@ -57,7 +57,7 @@ def part(story):
     def whole():
         layouts("us"); sh("pkill -x pointslate; sleep .5")
         if not new: new.update(program=program(), says=version())
-        ok("the build under test is installed, and says which commit it is. The file of an earlier build is at hand", (bool(re.fullmatch(r"pointslate [0-9A-Za-z._-]+", new["says"][0])), new["says"][-1], sh(f"ls {OLD} > /dev/null 2>&1; echo $?")), (True, "exit=0", "0"))
+        ok("the build under test is installed, and says which version and commit it is. The file of an earlier build is at hand", (bool(re.fullmatch(r"pointslate \d+\.\d+\.\d+ \([0-9A-Za-z._-]+\)", new["says"][0])), new["says"][-1], sh(f"ls {OLD} > /dev/null 2>&1; echo $?")), (True, "exit=0", "0"))
         try: story()
         finally:
             sh(f"sudo nft delete table inet psoff 2> /dev/null; pkill -x pointslate; sleep .5; rm -rf {KEPT} {ASIDE}-* /tmp/answer.py")

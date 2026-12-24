@@ -21,12 +21,20 @@ use gtk::{gio, glib};
 /// Also the name of the desktop file and the Flatpak, so it can't change after the first release.
 const APP_ID: &str = "com.dlnkd.PointSlate";
 
-/// Which build this is: the commit's id, as tools/build-flatpak.sh hands it over. Not the name of the file, which may
-/// be a tag: a commit is the same program whatever its file is called. A build that was made another way has none.
-pub const BUILD: Option<&str> = match option_env!("POINTSLATE_BUILD") {
+/// Which commit this was built from, as tools/build-flatpak.sh hands it over. A commit is the same program whatever
+/// its file is called. A build that was made another way doesn't know.
+const BUILD: Option<&str> = match option_env!("POINTSLATE_BUILD") {
     Some(name) if !name.is_empty() => Some(name),
     _ => None,
 };
+
+/// What this build calls itself, for --version and for the log: the version, and the commit in brackets if it knows it.
+pub fn version() -> String {
+    match BUILD {
+        Some(commit) => format!("{} ({commit})", env!("CARGO_PKG_VERSION")),
+        None => env!("CARGO_PKG_VERSION").to_owned(),
+    }
+}
 
 /// How long a start without a display waits for another program's answer: for a copy that is running, and then for the
 /// desktop's notifications.
@@ -57,10 +65,8 @@ fn main() -> glib::ExitCode {
         return no_display();
     }
     let app = gtk::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::empty()).build();
-    // What --version says, with the program's name before it. A build that doesn't know its commit has no such option.
-    if let Some(build) = BUILD {
-        app.set_version(build);
-    }
+    // What --version says, with the program's name before it.
+    app.set_version(&version());
     app.connect_startup(|_| ui::load_style());
     // Starting PointSlate again only reaches the copy that is running, which shows its panel.
     app.connect_activate(ui::show);

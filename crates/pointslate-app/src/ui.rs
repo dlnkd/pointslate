@@ -67,6 +67,9 @@ pub fn load_style() {
     css.load_from_string(include_str!("style.css"));
     let display = gdk::Display::default().expect("GTK has started, so there is a display");
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    // The icon of PointSlate's windows, where the desktop doesn't take it from the entry in its menu. It has the name of
+    // that entry, and is there once PointSlate is installed.
+    gtk::Window::set_default_icon_name(crate::APP_ID);
 }
 
 struct Ui {
@@ -255,7 +258,7 @@ pub fn show(app: &gtk::Application) {
         return;
     }
     // After an update the copy that is running is still the build from before, until it is ended and started again.
-    println!("build: {}", crate::BUILD.unwrap_or("unknown"));
+    println!("build: {}", crate::version());
     // Without layer shell the panel would take the focus from the app it is meant to control. Only Wayland can have it.
     let wayland = gdk::Display::default().is_some_and(|display| display.backend().is_wayland());
     // Whether the desktop's choices for text size and motion arrive here: the windows follow them, and the panel has

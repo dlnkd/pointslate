@@ -31,11 +31,11 @@ numbers, such as "< 435.0 MB" for the runtime: those are upper limits, and they 
 
 The file's SHA-256 is next to it. Compare first:
 
-    sha256sum PointSlate-<version>.flatpak
+    sha256sum PointSlate-<version>-<commit>.flatpak
 
 Then:
 
-    flatpak install --user PointSlate-<version>.flatpak
+    flatpak install --user PointSlate-<version>-<commit>.flatpak
 
 That is for this user only, without a password. Flatpak asks three things: whether it may add Flathub as the place for
 the runtime, whether to install that runtime, and whether to go on with what it lists. Enter says yes to each. Someone
@@ -48,7 +48,7 @@ Start PointSlate from the desktop's menu, or with `flatpak run com.dlnkd.PointSl
 When the runtime is there already, the file installs without the internet if Flatpak is told not to look for the
 runtime:
 
-    flatpak install --user --no-deps PointSlate-<version>.flatpak
+    flatpak install --user --no-deps PointSlate-<version>-<commit>.flatpak
 
 That also installs PointSlate where the runtime is missing. Flatpak can't start it then, and says "runtime/org.gnome.Platform/x86_64/51
 not installed".

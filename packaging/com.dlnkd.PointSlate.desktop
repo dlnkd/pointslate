@@ -3,6 +3,7 @@ Type=Application
 Name=PointSlate
 Comment=A floating panel of shortcuts
 Exec=pointslate
+Icon=com.dlnkd.PointSlate
 Terminal=false
 Categories=Utility;
 Keywords=shortcut;panel;touch;mouse;

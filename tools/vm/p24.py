@@ -83,7 +83,7 @@ def kit():
     ok("the file is called a test build, and its sum is the one next to it and the one that the quick start says it has to print",
        (name.startswith("PointSlate-test-"), open(os.path.join(KIT, name + ".sha256")).read().split(), f"It has to print `{digest}`" in page("Quick-Start.md")), (True, [digest, name], True))
     ok("it is the file that the other checks install in the VM, and the program that is installed there is of the commit that the file's name ends with",
-       (sh("sha256sum < $HOME/PointSlate-test.flatpak").split()[0], stem.endswith(sh(f"flatpak run {APP} --version").split()[-1][:7])), (digest, True))
+       (sh("sha256sum < $HOME/PointSlate-test.flatpak").split()[0], stem.endswith(sh(f"flatpak run {APP} --version").split()[-1].strip("()")[:7])), (digest, True))
     # Every mention of a test build, with or without the file's ending, and whatever follows it.
     named = {p: sorted({m[:m.index(".flatpak")] if ".flatpak" in m else m.rstrip(".") for m in re.findall(r"PointSlate-test-[0-9A-Za-z._-]+", page(p))}) for p in PAGES}
     ok("every page for testers that names a test build names this one, and the four that a tester reads all do", (named, sorted(set(re.findall(r"\b[0-9a-f]{64}\b", "".join(page(p) for p in PAGES))))),
@@ -124,7 +124,7 @@ def minute():
     said = sh(f"cd {THERE} && " + told["Install and start"][0].replace("install --user", "install --user -y") + " 2>&1; echo exit=$?")
     ok("installed from the folder with the page's command, with nothing kept from before", (said.splitlines()[-1], p22.apps(), sh(f"ls $HOME/.var/app/{APP} 2>/dev/null")), ("exit=0", APP, ""))
     ok("it says that it is a test build where a person meets it: in the desktop's menu, and in its file's name. Asked, it names its commit, as the file's name ends",
-       (sh(f"grep '^Name=' {ENTRY}"), name.startswith("PointSlate-test-"), name[:-len(".flatpak")].endswith(sh(f"flatpak run {APP} --version").split()[-1][:7])), ("Name=PointSlate (test build)", True, True))
+       (sh(f"grep '^Name=' {ENTRY}"), name.startswith("PointSlate-test-"), name[:-len(".flatpak")].endswith(sh(f"flatpak run {APP} --version").split()[-1].strip("()")[:7])), ("Name=PointSlate (test build)", True, True))
     drive.start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); p13.count = 0
     for _ in range(2):
         # The key that opens the desktop's menu doesn't always open it at the first press here. A person presses it again.

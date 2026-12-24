@@ -58,6 +58,8 @@ modules:
       # of Rust's standard library, which come with the SDK's Rust. docs/third-party.md lists the parts.
       - python3 tools/licenses.py cargo/vendor /app/share/licenses/com.dlnkd.PointSlate /usr/lib/sdk/rust-stable/share/doc/rust
       - install -Dm644 packaging/com.dlnkd.PointSlate.desktop -t /app/share/applications
+      # The icon that the desktop's menu and the windows' title bars show: the panel in small, drawn to be any size.
+      - install -Dm644 packaging/com.dlnkd.PointSlate.svg -t /app/share/icons/hicolor/scalable/apps
     sources:
       - type: dir
         path: ..

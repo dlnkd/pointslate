@@ -44,9 +44,10 @@ installed:
 
     flatpak run com.dlnkd.PointSlate --version
 
-It answers `pointslate` and the first twelve characters of the commit that it was built from. A file's name ends with
-the first seven of them. The first file, `PointSlate-1504c1b.flatpak`, doesn't know the question yet and answers with
-an error.
+It answers `pointslate`, the version, and in brackets the first twelve characters of the commit that it was built
+from, such as `pointslate 0.1.0 (0123456789ab)`. A file's name has the same version, and ends with the first seven of
+those characters. Builds from before version 0.1.0 answer with the commit alone, and the first file,
+`PointSlate-1504c1b.flatpak`, doesn't know the question and answers with an error.
 
 The permission for the keyboard is not kept through this, as it is not kept through any end of PointSlate: the new
 start is a preview again until you press Enable.

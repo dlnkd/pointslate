@@ -3,7 +3,9 @@ resolver = "3"
 members = ["crates/*", "tools/receiver"]
 
 [workspace.package]
-version = "0.0.0"
+# One number for everything that is built here. dlnkd chose the first one on 2026-12-24: test builds are 0.1.x, and
+# 1.0.0 is for the release.
+version = "0.1.0"
 edition = "2024"
 # The only version this is built and tested with. Keep it equal to rust-toolchain.toml.
 rust-version = "1.100"

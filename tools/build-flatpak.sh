@@ -5,12 +5,11 @@
 # commit, and the crates by their checksums. The program itself is built without the network.
 #
 # Usage: tools/build-flatpak.sh [--test] [folder for the result]     (default: target/flatpak-release)
-# The result is PointSlate-<name>.flatpak, a file to install with "flatpak install --user", and its SHA-256. The name
-# is the first seven characters of the commit's id, after the commit's tag if it has one. The program itself is told
-# the commit's id, twelve characters of it, and says it when asked with --version: a commit gives the same program
-# whatever its file is called, and every file can be held against what the installed program says. Outside a Git
-# checkout, PS_COMMIT has to give that id.
-# With --test it is a test build, and says so where a person meets it: the file is PointSlate-test-<name>.flatpak, and
+# The result is PointSlate-<version>-<commit>.flatpak, a file to install with "flatpak install --user", and its
+# SHA-256. The version is the one in Cargo.toml, and the commit is the first seven characters of its id. The program
+# itself is told the commit's id, twelve characters of it, and says both when asked with --version: so every file can
+# be held against what the installed program says. Outside a Git checkout, PS_COMMIT has to give that id.
+# With --test it is a test build, and says so where a person meets it: the file is PointSlate-test-<version>-<commit>.flatpak, and
 # the desktop's menu has "PointSlate (test build)". The program in it is the same as without.
 #
 # The container has to be privileged, because the builder makes sandboxes of its own inside it. With Podman and an
@@ -40,14 +39,15 @@ trap 'rm -rf "$src"' EXIT
 # links that may be on the way to it.
 if [[ $(git rev-parse --show-toplevel 2>/dev/null) == "$(pwd -P)" ]]; then
   id=$(git rev-parse --short=12 HEAD)
-  tag=$(git describe --tags --exact-match 2>/dev/null || true)
-  name=${tag:+$tag-}${id:0:7}
   git archive HEAD | tar -x -C "$src"
 else
   id=${PS_COMMIT:?not a Git checkout: say which commit this is with PS_COMMIT}
-  name=${id:0:7}
   tar --exclude=./target -c . | tar -x -C "$src"
 fi
+# The version of what is built: of the copy, not of this folder as it may have been changed since.
+version=$(sed -n '/^\[workspace\.package\]/,/^\[workspace\.dependencies\]/s/^version = "\(.*\)"$/\1/p' "$src/Cargo.toml")
+[[ -n $version ]] || { echo "Cargo.toml has no version under [workspace.package]." >&2; exit 1; }
+name=$version-${id:0:7}
 if [[ -n $label ]]; then
   name=$label-$name
   entry=$src/packaging/com.dlnkd.PointSlate.desktop
@@ -64,11 +64,11 @@ done
 printf '%s\n' "$id" > "$src/packaging/build-id"
 keep=(); [[ -z ${PS_KEEP_SDK:-} ]] || keep=(-v "$PS_KEEP_SDK:/var/lib/flatpak")
 mkdir -p "$out"
-"$engine" run --rm --init --privileged --security-opt label=disable "${keep[@]}" -e "name=$name" -e "id=$id" -v "$src:/src:ro" -v "$out:/out" registry.fedoraproject.org/fedora:45 sh -euc '
+"$engine" run --rm --init --privileged --security-opt label=disable "${keep[@]}" -e "name=$name" -e "id=$id" -e "version=$version" -v "$src:/src:ro" -v "$out:/out" registry.fedoraproject.org/fedora:45 sh -euc '
   dnf -y -q install flatpak flatpak-builder git-core >/out/setup.log 2>&1 || { tail -20 /out/setup.log; exit 1; }
   flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   cp -r /src /build && cd /build
-  echo "Building $name, commit $id, with $(flatpak-builder --version) on $(. /etc/os-release && echo "$PRETTY_NAME")"
+  echo "Building $name, version $version of commit $id, with $(flatpak-builder --version) on $(. /etc/os-release && echo "$PRETTY_NAME")"
   flatpak-builder --install-deps-from=flathub --disable-rofiles-fuse --force-clean --repo=/out/repo /build/app packaging/com.dlnkd.PointSlate.yml >/out/build.log 2>&1 || { tail -30 /out/build.log; exit 1; }
   # With where its runtime comes from, so that it can be installed by someone who has never set up Flathub.
   flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo /out/repo "/out/PointSlate-$name.flatpak" com.dlnkd.PointSlate stable
