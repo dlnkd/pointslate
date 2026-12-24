@@ -1,6 +1,10 @@
-# A test build of PointSlate. From the top folder of a checkout:
+# PointSlate as a Flatpak. From the top folder of a checkout:
 #   flatpak-builder --user --install --force-clean target/flatpak packaging/com.dlnkd.PointSlate.yml
+# tools/build-flatpak.sh builds the last commit in a new container and makes the file to pass on.
 id: com.dlnkd.PointSlate
+# Part of what an installed copy is known by, like the id: a later file only takes the place of an earlier one if both
+# have the same.
+branch: stable
 runtime: org.gnome.Platform
 runtime-version: '51'
 sdk: org.gnome.Sdk
@@ -16,6 +20,8 @@ finish-args:
 cleanup:
   - /include
   - /lib/pkgconfig
+  # For programs that can't link the layer shell before GTK starts. PointSlate links it.
+  - /lib/liblayer-shell-preload.so
 modules:
   - name: gtk4-layer-shell
     buildsystem: meson
@@ -35,12 +41,16 @@ modules:
     buildsystem: simple
     build-options:
       append-path: /usr/lib/sdk/rust-stable/bin
-      # P22 replaces this with a list of checked sources. Cargo.lock already pins every version and checksum.
-      build-args:
-        - --share=network
+      env:
+        # Every crate is in cargo-sources.json, with its checksum, and Cargo takes them from where that list puts
+        # them. The build has no network. tools/cargo_sources.py writes the list from Cargo.lock.
+        CARGO_HOME: /run/build/pointslate/cargo
     build-commands:
+      # The SDK brings its own Rust, and that moves on with the SDK. PointSlate is built and tested with one version,
+      # the one in rust-toolchain.toml: its last number may differ here, the others may not.
       - rustc --version
-      - cargo build --release --locked --package pointslate-app --target-dir /run/build/pointslate/out
+      - want=$(sed -n 's/^channel = "\([0-9]*\.[0-9]*\).*/\1/p' rust-toolchain.toml); rustc --version | grep -q "^rustc $want\." || { echo "The SDK's Rust is not $want, which rust-toolchain.toml asks for. Test with the new one and change that file, or build with $want."; exit 1; }
+      - cargo build --offline --release --locked --package pointslate-app --target-dir /run/build/pointslate/out
       - install -Dm755 out/release/pointslate /app/bin/pointslate
       - install -Dm644 packaging/com.dlnkd.PointSlate.desktop -t /app/share/applications
     sources:
@@ -49,3 +59,4 @@ modules:
         skip:
           - target
           - .git
+      - cargo-sources.json

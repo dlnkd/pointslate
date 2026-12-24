@@ -27,9 +27,9 @@ def qmp(cmd, args=None):
     if "error" in out or r.returncode: raise RuntimeError(r.stdout + r.stderr)
     return out.get("return")
 def send(*events): qmp("input-send-event", {"events": list(events)})
-def sh(cmd, env=True, check=False):
-    # Nothing here takes minutes. If something does, it waits for what will never come, such as a PointSlate that is gone.
-    r = subprocess.run(SSH + [(ENV if env else "") + cmd], capture_output=True, text=True, timeout=300)
+def sh(cmd, env=True, check=False, wait=300):
+    # Nothing here takes minutes, unless it says so. If something does, it waits for what will never come, such as a PointSlate that is gone.
+    r = subprocess.run(SSH + [(ENV if env else "") + cmd], capture_output=True, text=True, timeout=wait)
     if check and r.returncode: raise RuntimeError(r.stdout + r.stderr)
     return (r.stdout + r.stderr).strip()
 def start(cmd, log): sh(f"setsid nohup {cmd} > {log} 2>&1 < /dev/null &")

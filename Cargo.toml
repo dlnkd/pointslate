@@ -16,7 +16,7 @@ gtk = { package = "gtk4", version = "0.11.5", features = ["v4_18"] }
 gtk4-layer-shell = "0.9.0"
 # Without its default runtime (tokio): everything runs on GTK's main loop.
 # "screencast" only adds types that "remote_desktop" 0.14.3 doesn't compile without. PointSlate never asks for the screen.
-ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "gtk4_wayland", "remote_desktop", "screencast"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "gtk4_wayland", "notification", "remote_desktop", "screencast"] }
 reis = "0.7.1"
 glib-unix = "0.22.8"
 rustix = { version = "1.1.6", features = ["time"] }

@@ -34,6 +34,10 @@ cargo fmt --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked --quiet --tests
 cargo build --workspace --release --locked
+# The list of crates that the Flatpak is built from is the one in Cargo.lock.
+python3 tools/cargo_sources.py --check
+# And so is the list of those crates with their licenses.
+python3 tools/third_party.py --check
 # The kit's checker for panel files, by itself and against PointSlate's.
 if python3 -c 'import jsonschema' 2>/dev/null; then
   python3 -B docs/kit/spec/check_examples.py | tail -1
