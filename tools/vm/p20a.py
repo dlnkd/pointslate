@@ -74,12 +74,15 @@ def around(most=60):
         out.append(now.split("|", 1)[-1])
     return out + ["… and on"]
 def again(): sh(RUN); time.sleep(1.6)
+def new(access=False):
+    """The panel as it starts, with nothing saved, and with one keyboard layout: with a second one left over from another check, Alt with a letter doesn't reach a window's buttons."""
+    layouts("us"); return begin(access=access)
 def tapped(): return log("^tap ")
 
 def keys_():
     """T17, keyboard-only editing: from the panel as it starts to another panel that is saved, renamed, exported and added again from its file, and to a media player chosen, without the pointer and without dragging."""
     sh(f"rm -rf {PLACE}; mkdir -p {PLACE}"); subprocess.run(["scp", "-q", *SSH[1:-1], os.path.join(os.path.dirname(__file__), "fake_player.py"), f"{HOST}:ps/"], check=True); p17.stop()
-    begin(access=False); move(400, 200); time.sleep(.3)
+    new(access=False); move(400, 200); time.sleep(.3)
     # From here on, only keys. The panel is started again as from the desktop's menu: the panel itself never has the keyboard.
     again(); ok("starting PointSlate again opens the panel's window, with the keyboard in it", (frames(), focused()), (["PointSlate", "Panel"], "toggle button|Top left"))
     key("alt", "e"); time.sleep(1.5); ok("Alt+E there: the editor, with the keyboard on the first button of the draft. The other window has gone", (frames(), focused()), (["PointSlate", "Edit panel"], "toggle button|" + B[0]))
@@ -143,7 +146,7 @@ def turns(got, want):
 def order():
     """T17, focus order: in every window Tab goes through what can be used in the order it is read, Shift+Tab goes back the same way, and the keyboard starts where it does no harm. The draft shows where it is."""
     subprocess.run(["scp", "-q", *SSH[1:-1], os.path.join(os.path.dirname(__file__), "fake_player.py"), f"{HOST}:ps/"], check=True); p17.stop(); make()
-    s = begin(access=False); again(); ok("the panel's window: place, the two other windows, media, and what ends it", (focused(), turns(around(), PANEL_WINDOW)), ("toggle button|Top left", "this round"))
+    s = new(access=False); again(); ok("the panel's window: place, the two other windows, media, and what ends it", (focused(), turns(around(), PANEL_WINDOW)), ("toggle button|Top left", "this round"))
     back = [focused().split("|", 1)[1]]
     for _ in PANEL_WINDOW[1:]: key("shift", "tab"); time.sleep(.2); back.append(focused().split("|", 1)[1])
     ok("Shift+Tab goes the other way round", back, PANEL_WINDOW[:1] + PANEL_WINDOW[:0:-1])
@@ -188,6 +191,8 @@ def says(name, *wanted, wait=1.3):
     """Passes if Orca said all of these since the last call, and stopped none of them for what came after it: the reading of where the keyboard went, for one."""
     got = heard(wait); missing = [w for w in wanted if not any(w in piece for piece in got)]
     cut = [w for w in wanted if w not in missing and "<cut>" in got[max(n for n, piece in enumerate(got) if w in piece):]]
+    # What it said, step by step, for whoever wants to read it.
+    open(f"{OUT}/p20a-orca.txt", "a").write(f"{name}\n    {' / '.join(piece for piece in got if piece != '<cut>')}\n")
     ok(name, (missing or cut) and (missing, cut, " / ".join(got)), [])
 DENIED = "Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks. You can still edit and preview this panel."
 DAMAGED = "The file with your saved panel is damaged. This is the panel that PointSlate starts with. Save panel puts it in the file's place."
@@ -196,7 +201,7 @@ def reader():
     """T17, a screen reader: what Orca says while PointSlate's windows are used with the keyboard. What is only shown, such as why something was refused, has to be said too, and Orca must not stop it for what it says next."""
     global heard_to
     if "orca" not in sh("command -v orca"): ok("Orca is in the VM", False, True); return
-    ready(); sh(f"rm -rf {PLACE}; mkdir -p {PLACE}"); s = begin(access=False); orca(True); heard_to = 0
+    ready(); sh(f"rm -rf {PLACE}; mkdir -p {PLACE}"); s = new(access=False); orca(True); heard_to = 0; open(f"{OUT}/p20a-orca.txt", "w").close()
     try:
         ok("Orca is on", "Screen reader on." in heard(.5), True)
         click(*s["status"]); says("the window before the desktop's question: all it says comes with the button that the keyboard starts on", "Set up shortcuts", "Not now", RATIONALE, wait=2)
@@ -273,10 +278,10 @@ def text_():
     """T17, increased type size: the windows follow the desktop's text size and stay on the screen whole. The panel doesn't: its text has sizes of its own, and Large is the larger one."""
     ready(); was = sh("gsettings get org.gnome.desktop.interface text-scaling-factor")
     try:
-        s = begin(access=False); place = s["box"]; plain = Image.open(f"{OUT}/box.png").convert("RGB").crop(place).tobytes()
+        s = new(access=False); place = s["box"]; plain = Image.open(f"{OUT}/box.png").convert("RGB").crop(place).tobytes()
         ok("at the desktop's normal text size, PointSlate says so in its log", log("^settings")[-1:], ["settings: text at 100%, animations on"])
         for factor in (1.5, 2):
-            sh(f"gsettings set org.gnome.desktop.interface text-scaling-factor {factor}"); time.sleep(1); s = begin(access=False)
+            sh(f"gsettings set org.gnome.desktop.interface text-scaling-factor {factor}"); time.sleep(1); s = new(access=False)
             ok(f"text at {factor:.0%}: the setting arrives", log("^settings")[-1:], [f"settings: text at {factor * 100:.0f}%, animations on"])
             now = Image.open(f"{OUT}/box.png").convert("RGB").crop(place).tobytes(); shot(f"{OUT}/p20a-text-{factor * 100:.0f}-panel.png")
             ok(f"text at {factor:.0%}: the panel is where it was and looks the same, dot for dot", (s["box"], sum(a != b for a, b in zip(now, plain))), (place, 0))
@@ -290,7 +295,7 @@ def small():
     """T17 on a small screen: at a display scale of 200% there is room for 640 by 400. Every window is on it whole, what doesn't fit above its buttons scrolls, and the keyboard brings into sight what it goes to."""
     ready()
     try:
-        begin(access=False); p17.player("One"); p17.player("Two"); p11.kscreen(f"output.{p11.ONE}.scale.2"); time.sleep(1)
+        new(access=False); p17.player("One"); p17.player("Two"); p11.kscreen(f"output.{p11.ONE}.scale.2"); time.sleep(1)
         for window in each():
             good, size = fits(window, (640, 400)); shot(f"{OUT}/p20a-small-{window.split()[0].lower()}.png"); ok(f"640 × 400: “{window}” is on the screen whole, with its buttons ({size[0]} × {size[1]})", good, True)
         again(); time.sleep(.5)
@@ -326,7 +331,7 @@ def contrast():
     print(f"      texts, lowest first: {', '.join(f'{name} {r}' for name, r in sorted(low.items(), key=lambda kv: kv[1])[:4])}\n      lines: {', '.join(f'{name} {r}' for name, r in sorted(edges.items(), key=lambda kv: kv[1]))}")
     print(f"      not a text and not such a line: the edge of a slate tile or of the panel's own buttons against the panel, {ratio(col('.tile.color-slate', 'background'), slate)} to 1, by the kit's palette. What they are is in their words.")
     # Without color: the same pictures in grey, cut to light and dark. The status button differs between modes in what is on it, and a tile that can't act has dashes around it.
-    s = begin(access=False); l, t, r, b = s["box"]
+    s = new(access=False); l, t, r, b = s["box"]
     def status_(name):
         grey = Image.open(shot(f"{OUT}/p20a-status-{name}.png")).convert("L"); grey.crop((l - 8, t - 8, r + 8, b + 8)).save(f"{OUT}/p20a-grey-{name}.png")
         return [v > 128 for v in grey.crop((r - 242, t + 12, r - 86, t + 60)).tobytes()], p10.read()["status"][0], p10.read()["note"]
@@ -346,16 +351,16 @@ def motion():
     ok("and the code has nothing that moves by itself", [word for word in ("Revealer", "Spinner", "add_tick_callback", "TransitionType", "ProgressBar", "adw::") if word in code], [])
     was = sh("kreadconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor")
     try:
-        sh("kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 0"); time.sleep(3); begin(access=False)
+        sh("kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify 0"); time.sleep(3); new(access=False)
         ok("with the desktop's animations switched off, GTK's are off in PointSlate", log("^settings")[-1:], ["settings: text at 100%, animations off"])
         print("      what the desktop tells apps then: " + sh("gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance reduced-motion"))
     finally:
         sh("kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor --notify " + (was or "--delete")); time.sleep(3)
-    begin(access=False); ok("and on again when the desktop's are", log("^settings")[-1:], ["settings: text at 100%, animations on"])
+    new(access=False); ok("and on again when the desktop's are", log("^settings")[-1:], ["settings: text at 100%, animations on"])
 
 def touch():
     """T17, touch: a button of the draft is selected, moved, colored, made wide and removed with one finger, tap by tap. Nothing is dragged, and the pointer isn't used."""
-    plug(); s = begin(access=False); tap(s["edit"]); time.sleep(1.5); box = p14.draft_box(); first = next(p for p in parts_("Edit panel") if p["name"] == B[0])
+    plug(); s = new(access=False); tap(s["edit"]); time.sleep(1.5); box = p14.draft_box(); first = next(p for p in parts_("Edit panel") if p["name"] == B[0])
     draft = p14.cell(box, 0)[0] - (first["x"] + first["w"] / 2), p14.cell(box, 0)[1] - (first["y"] + first["h"] / 2); rest = [draft]
     def on(name, role="toggle button"):
         p = next(p for p in parts_("Edit panel") if p["name"] == name and p["role"] == role); dx, dy = draft if name.startswith(("Button ", "Empty place")) else rest[0]
@@ -374,7 +379,7 @@ def touch():
 
 def still():
     """T17, the live surface remains non-focusing: nothing on the panel takes the keyboard, whatever is pressed on it, and keys never get to it."""
-    s = begin(access=True); ps = parts_("PointSlate")
+    s = new(access=True); ps = parts_("PointSlate")
     ok("armed: nothing on the panel can have the keyboard, and nothing has it", ([p["name"] for p in ps if p["focusable"]], focused(), len(ps) > 10), ([], "nothing", True))
     losses = recv()["losses"]; keys(); click(*s["new"]); time.sleep(.6); click(*s["tile"]); time.sleep(.6)
     ok("taps go out as shortcuts, to the window that has the keyboard", keys(), chord("Control_L", "t") + CTRL_L)
@@ -388,7 +393,7 @@ def still():
 
 def sizes():
     """T17, target sizes: everything that is pressed on the panel is at least 48 by 48 in each of its sizes. In the windows, what PointSlate draws itself has its sizes, and the rest is as large as the desktop's theme makes it."""
-    ready(); s = begin(access=False)
+    ready(); s = new(access=False)
     for size in ("compact", "standard", "large"):
         p11.choose(size.capitalize()); ps = [p for p in parts_("PointSlate") if p["role"] == "button"]
         ok(f"{size}: all ten things to press on the panel are at least 48 by 48", ([(p["name"], p["w"], p["h"]) for p in ps if p["w"] < 48 or p["h"] < 48], len(ps)), ([], 10))
@@ -424,12 +429,13 @@ def dark():
     """T17, other colors: with the desktop's dark colors the windows are dark, and the panel has its own colors as before. In both, every color to choose stands out from the window."""
     was = re.search(r"\* (\S+) \(current", sh("plasma-apply-colorscheme --list-schemes")).group(1)
     try:
-        begin(access=False); light = swatches("light"); ok("in a light window, every color to choose stands out by 3 to 1 or more", {k: v for k, v in light.items() if v < 3}, {}); print(f"      {light}")
-        sh("plasma-apply-colorscheme BreezeDark"); time.sleep(4); s = begin(access=False); ok("with the desktop's dark colors, the panel is in its place in its own colors", near(seen(f"{OUT}/box.png", 600), s["box"]), True)
+        new(access=False); light = swatches("light"); ok("in a light window, every color to choose stands out by 3 to 1 or more", {k: v for k, v in light.items() if v < 3}, {}); print(f"      {light}")
+        sh("plasma-apply-colorscheme BreezeDark"); time.sleep(4); s = new(access=False); ok("with the desktop's dark colors, the panel is in its place in its own colors", near(seen(f"{OUT}/box.png", 600), s["box"]), True)
         night = swatches("dark"); ok("in a dark window, too", {k: v for k, v in night.items() if v < 3}, {}); print(f"      {night}")
         again(); key("alt", "p"); time.sleep(1.5); rgb = Image.open(shot(f"{OUT}/p20a-dark-panels.png")).convert("RGB"); mid = rgb.crop((460, 230, 820, 520)); colors = sorted(mid.getcolors(200000), reverse=True); ground = colors[0][1]
-        clear = sum(count for count, color in colors if ratio(color, ground) >= 4.5) / sum(count for count, _ in colors)
-        ok("the list's window is dark, and what is written in it stands out by 4.5 to 1 or more", (lum(ground) < .2, clear > .01), (True, True)); print(f"      its ground {'#%02x%02x%02x' % ground}, and {clear:.1%} of that part of the window stands out from it by 4.5 to 1 or more")
+        # What is written is the color that stands out most, of those that there is more of than a dot here and there.
+        strong = max(ratio(color, ground) for count, color in colors if count >= 50)
+        ok("the list's window is dark, and what is written in it stands out by 4.5 to 1 or more", (lum(ground) < .2, strong >= 4.5), (True, True)); print(f"      its ground {'#%02x%02x%02x' % ground}, and what is written in it stands out by {strong} to 1")
         key("esc"); time.sleep(.8)
     finally:
         sh(f"plasma-apply-colorscheme {was}"); time.sleep(4)

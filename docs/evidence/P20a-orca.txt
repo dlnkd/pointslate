@@ -1,0 +1,101 @@
+What Orca 51.2 said while the checks of P20a used PointSlate's windows with the keyboard, from Orca's own log.
+Flatpak of commit 7a465e6 in the test VM. Each step has its name, and below it what was said, piece by piece.
+Keys that were pressed are said too ("left alt", "tab"), and so is the letter of a button's shortcut.
+Written by tools/vm/p20a.py, part "reader".
+
+the window before the desktop's question: all it says comes with the button that the keyboard starts on
+    Set up shortcuts / Not now button / To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next. It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. The permission ends when you quit. A shortcut goes to the window that has the keyboard, usually the one you clicked last.
+and with the button that agrees
+    tab / Enable shortcuts button / To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next. It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. The permission ends when you quit. A shortcut goes to the window that has the keyboard, usually the one you clicked last.
+the desktop's No: the keyboard is back on the button that asked, and why there is no access comes with it
+    left alt / Deny button / Set up shortcuts frame / Try again button / Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks. You can still edit and preview this panel.
+and after another No, the same again
+    left alt / Deny button / Set up shortcuts frame / Try again button / Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks. You can still edit and preview this panel.
+the panel's window: its name, and where the keyboard is
+    Panel / Corner panel / Top left toggle button not pressed
+the way to the editor has a name and says what it is for
+    tab / Top right toggle button not pressed / tab / Bottom left toggle button not pressed / tab / Bottom right toggle button pressed / tab / Size panel / Compact toggle button not pressed / tab / Standard toggle button pressed / tab / Large toggle button not pressed / tab / Reset placement button / R / Alt+R / tab / Edit panel… button / E / Alt+E Change the buttons of this panel
+the editor: its name, that this is a draft, and the first button with what it does
+    left alt / Edit panel / Draft of the panel grouping / Button 1, New tab, Ctrl+T toggle button not pressed
+Wide at the right edge, with the keyboard on the draft: why not, and it isn't stopped for the button that is read after it
+    left alt / This button is at the right edge, and a wide one needs the place to its right. Move it first. / Button 3, Reopen tab, Ctrl+Shift+T toggle button pressed
+a label that can't be one: why
+    left control / backspace / A label has 1 to 18 characters, without line breaks or direction marks.
+Wide again, from the label: why not
+    left alt / This button is at the right edge, and a wide one needs the place to its right. Move it first.
+Move: how, and the button that moves
+    left alt / Press the place it should go to. Or use the arrow keys and Enter. Escape leaves it where it is. / Draft of the panel grouping / Button 3, x, Ctrl+Shift+T toggle button pressed
+each place on the way, and what is there
+    Row 1, column 2. “Next tab” is there.
+the next one
+    Row 1, column 1. “New tab” is there.
+Enter: where it went, where the other one is now, and the button in its new place
+    return / Moved to row 1, column 1. “New tab” is in row 1, column 3 now. / Button 1, x, Ctrl+Shift+T toggle button pressed
+down
+    Row 2, column 1. “Find” is there.
+Escape: that it didn't move
+    escape / Not moved. / Button 1, x, Ctrl+Shift+T toggle button pressed
+Enter where it is: the same
+    return / Not moved. / Button 1, x, Ctrl+Shift+T toggle button pressed
+another button made wide where there is no room: who is in the way
+    left alt / “New tab” is in the place to the right. Move or remove it first. / Button 2, Next tab, Ctrl+Tab toggle button pressed
+Remove: what was removed
+    left alt / “Next tab” was removed. Its place is empty now. / Empty place, row 1, column 2 toggle button not pressed
+now the first one can be wide: so, and where
+    left alt / It is wide now: row 1, columns 1 and 2. / Button 1, x, Ctrl+Shift+T, wide toggle button pressed
+a wide button on its way: both of its places
+    Row 1, columns 2 and 3. “New tab” is there.
+where it can't go: why
+    return / “New tab” is in the way, and the two can't swap places there. Nothing was moved. / Button 1, x, Ctrl+Shift+T, wide toggle button pressed
+a wide button says that it is, when the keyboard passes it
+    tab / Button 3, New tab, Ctrl+T toggle button not pressed
+the wide one
+    left shift / Button 1, x, Ctrl+Shift+T, wide toggle button pressed
+and one place wide again
+    left alt / It is one place wide again. / Button 1, x, Ctrl+Shift+T toggle button pressed
+Add: the new button and what it does
+    left alt / Button 2 was added: Shortcut, Ctrl+B. / Button 2, Shortcut, Ctrl+B toggle button pressed
+Undo: that it was taken back
+    left alt / The last change was taken back. / Empty place, row 1, column 2 toggle button not pressed
+Escape with changes: the question is read out, and the answer that keeps them
+    escape / dialog Discard your changes? The panel stays as it was. / Keep editing button
+the list of panels: its name, and the panel in use
+    left alt / Panels / Panels grouping / Browser selected radio button
+another panel in use
+    Listening selected radio button
+a panel added: which, and that it is in use
+    left alt / “Browser 2” was added, and is the panel in use now. / Browser 2 selected radio button
+a name that is taken: so
+    left alt / Name text / Browser 2 / selected / N opens popup / left control / left shift / [typed, letter by letter: Listening] / Another panel has this name.
+Delete: the question is read out
+    left alt / dialog Delete the panel “Browser 2”? Its buttons go with it. The other panels stay as they are. / Keep it button
+deleted: which, and what is in use now
+    tab / Delete it button / return / Panels frame / “Browser 2” was deleted. “Listening” is the panel in use now. / Name text / Listening / N opens popup
+exported: so
+    left alt / Export a panel dialog / [the desktop's window for choosing a file] / Listening.json / left control / entire document selected / / / Text unselected. / [typed, letter by letter: home/tester/ps/export/said.json] / return / Panels / Name text / Listening / N opens popup / A copy of “Listening” is in the file you chose. PointSlate's own panels are as they were.
+no name: so
+    left alt / left control / backspace / A name needs something to read, and only characters that can be shown.
+a file that isn't a panel: so, and why
+    Import a panel dialog / [the desktop's window for choosing a file] / [typed, letter by letter: /home/tester/ps/import/text.json] / return / Panels / Name text / Listening / N opens popup / That file isn't a panel that PointSlate can add. The file isn't complete, valid JSON. Your panels are as they were.
+a panel from a file: its name, and that the name is taken
+    Import a panel dialog / [the desktop's window for choosing a file] / [typed, letter by letter: /home/tester/ps/import/valid-browser.json] / return / Import a panel / Name text / Browser / selected / N A panel with this name already exists. Give this one another name to add it. / opens popup
+in that window: no name, so
+    left control / backspace / A name needs something to read, and only characters that can be shown.
+the button that adds it says what each of its buttons really does
+    tab / Cancel button / C / Alt+C / tab / Add panel button / A / Alt+A Its buttons: “New tab” sends Ctrl+T; “Next tab” sends Ctrl+Tab; “Reopen tab” sends Ctrl+Shift+T; “Find” sends Ctrl+F; “Address” sends Ctrl+L; “Play / pause” asks a media player to play or pause.
+the last panel but one deleted: that, and why this one can't be
+    left alt / dialog Delete the panel “Listening”? Its buttons go with it. The other panels stay as they are. / Keep it button / tab / Delete it button / return / Panels frame / “Listening” was deleted. “Browser” is the panel in use now. / This is the only panel, and there is always one. / Name text / Browser / N opens popup
+the list opened with one panel: that sentence comes with it
+    left alt / Panels / Panels grouping / Browser selected radio button / This is the only panel, and there is always one.
+no media player: the keyboard starts on Cancel, and the window's line comes with it
+    left alt / Media player / Cancel button / C / Alt+C No media player is open. Open one, and it will be listed here.
+a player opens: what the window asks now
+    Media buttons are for One. / Which player are the media buttons for?
+Shift+Tab goes back to the list, which has them now
+    left shift / Media players grouping / Two not selected radio button
+taken: what the media buttons are for now
+    left alt / Media buttons are for Two. / Panel / Corner panel / Top left toggle button not pressed
+the panel's window, opened while the chosen screen isn't connected: so
+    Panel / Corner panel / Top left toggle button not pressed / Virtual-2 isn't connected. The panel goes back to it when it is.
+a saved file that can't be read: the editor says what it shows in its place
+    left alt / Edit panel / Draft of the panel grouping / Button 1, New tab, Ctrl+T toggle button not pressed / The file with your saved panel is damaged. This is the panel that PointSlate starts with. Save panel puts it in the file's place.

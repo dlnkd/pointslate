@@ -196,11 +196,11 @@ Changed on 2026-12-23: P20 is two tasks. P20a, the checks that need no testers, 
 
 Added on 2026-12-23, from P20: the part of it that needs no testers.
 
-- [ ] Check large text, contrast, motion, labels and pointer-free editing.
+- [x] Check large text, contrast, motion, labels and pointer-free editing.
 - **Estimate**  4 hours, of P20's 6
 - **Dependencies**  P17, P19
 - **Acceptance**  T17 passes: all editing works without drag, status is readable without color, and the live surface remains non-focusing. Document confirmed accessibility limits, and what could not be tried without a touch device.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Evidence**  [docs/evidence/P20a.md](../../evidence/P20a.md), commit `7a465e6`. In a test VM, with Orca read from its log and QEMU's touchscreen. T17 passes as far as a VM can run it: no real device, no real finger, and no setting for high contrast on that desktop to switch on. For the floating panel itself Orca says nothing.
 
 ### P20 · Fix the first-use failures
 
