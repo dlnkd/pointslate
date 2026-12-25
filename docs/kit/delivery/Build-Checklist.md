@@ -285,6 +285,7 @@ Weeks 13 and 14 cover 20 hours. Test distribution, input integrity and recovery 
 - **Estimate**  4 hours
 - **Dependencies**  P27
 - **Added 2026-12-24**  The license is MIT, by dlnkd's decision. The source of the tagged revision has to be offered at the same place as the file: one part of the program is made from a protocol file under the LGPL, which asks for that ([P24](../../evidence/P24.md)).
+- **Added 2026-12-25**  The source will be public on dlnkd's GitHub, by dlnkd's decision: the whole repository with its history. So that place is the repository, at the tagged commit, and the file belongs with it. Once it is there, the pages for testers, the project page and the README name its address.
 - **Acceptance**  Reinstall the exact artifact and compare its digest with release notes. Keep the previous build ready.
 - **Evidence**  _Link the test result, build, image or decision here._
 

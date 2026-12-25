@@ -71,7 +71,7 @@ If a button ever presses something that you didn't press it for, quit PointSlate
 
 ## What it is built from
 
-PointSlate is free software under the MIT license. It is written in Rust, with GTK 4, and built from other people's free software, which is listed in [its third-party page](../third-party.md), with the license texts in the package. [Where its source is: with the download, when there is one.]
+PointSlate is free software under the MIT license. It is written in Rust, with GTK 4, and built from other people's free software, which is listed in [its third-party page](../third-party.md), with the license texts in the package. [Its source is on dlnkd's GitHub. The address goes here once the repository is there.]
 
 ---
 

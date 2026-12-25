@@ -1,6 +1,6 @@
 # Support matrix
 
-Internal. Last updated 2026-12-18 with P08, package of commit `972a14f`. Evidence: [P08](evidence/P08.md), and [P07](evidence/P07.md) for sleep.
+A working record. Last updated 2026-12-18 with P08, package of commit `972a14f`. Evidence: [P08](evidence/P08.md), and [P07](evidence/P07.md) for sleep.
 
 On 2026-12-24 the Fedora column was repeated with the package of P22, commit `1504c1b`, with the computer off the internet for everything but the install ([P22](evidence/P22.md)): every row but the one for faults and crashes, which is for the build without a package. Kubuntu was not.
 
