@@ -1,6 +1,6 @@
 # PointSlate · Quick start for testers
 
-This page goes with the test build `PointSlate-test-9e50277.flatpak`. It is a test build: unfinished, and only for the people it was given to. Please read [Consent.md](Consent.md) before you install it.
+This page goes with the test build `PointSlate-test-0.1.0-e679289.flatpak`. It is a test build: unfinished, and only for the people it was given to. Please read [Consent.md](Consent.md) before you install it.
 
 PointSlate is a small panel of buttons that floats above your windows. A button sends a keyboard shortcut, such as Reopen tab, to the window you are working in. Other buttons ask your media player to play, pause or change the track. You can change the buttons, keep several panels, and pass a panel on as a file.
 
@@ -18,13 +18,13 @@ Other desktops aren't supported and weren't tried. In a session without Wayland,
 
 Open a terminal in the folder where you saved the file that I sent you.
 
-    sha256sum PointSlate-test-9e50277.flatpak
+    sha256sum PointSlate-test-0.1.0-e679289.flatpak
 
-It has to print `0b881c98b6a47e6768c5fac7185b6afb29b37260c99f8a2ed433553cb974778e`. If it prints something else, don't install the file, and tell me.
+It has to print `38d29231a50e944e154743cba8761763937818c9a5026aa807f107b9a66b1ab4`. If it prints something else, don't install the file, and tell me.
 
 ## Install and start
 
-    flatpak install --user PointSlate-test-9e50277.flatpak
+    flatpak install --user PointSlate-test-0.1.0-e679289.flatpak
 
 Flatpak asks up to three things. Enter says yes to each:
 
@@ -85,6 +85,7 @@ The button with the six dots, the grip, opens the window for the panel itself.
 - **Move it:** four corners, three sizes and, with more than one screen, a list of screens. "Reset placement" puts it back at the bottom right.
 - **Hide it:** "Collapse" leaves only the grip. Press the grip to get the panel back.
 - **Lost it?** Start PointSlate again. That brings back a hidden panel, or opens this window.
+- **Its icon in the tray:** Plasma lists programs that run without an ordinary window in its system tray, and the panel isn't one. So PointSlate's icon can be there while it runs. A click on it does what starting PointSlate again does. Its menu there has a Quit of Plasma's own, which ends PointSlate at once, as `flatpak kill` does: a draft in the Edit window that wasn't saved is lost.
 - **Edit panel…** and **Panels…** open the editor and the list of panels from here, which is the keyboard's way to them.
 - **Quit:** "Quit PointSlate". While the Edit window is open, close that first.
 

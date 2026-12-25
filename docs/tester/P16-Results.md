@@ -2,7 +2,7 @@
 
 A copy of the pilot worksheet's table for week 8 ([Research-Worksheet.md](../kit/delivery/Research-Worksheet.md)). Nothing is filled in yet. No names, addresses or payment details belong here: a tester is a letter.
 
-Build: `PointSlate-test-9e50277.flatpak`, SHA-256 `0b881c98b6a47e6768c5fac7185b6afb29b37260c99f8a2ed433553cb974778e`.
+Build: `PointSlate-test-0.1.0-e679289.flatpak`, SHA-256 `38d29231a50e944e154743cba8761763937818c9a5026aa807f107b9a66b1ab4`.
 
 ## The round
 

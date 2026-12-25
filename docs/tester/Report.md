@@ -1,6 +1,6 @@
 # PointSlate · If something goes wrong
 
-For the test build `PointSlate-test-9e50277.flatpak`.
+For the test build `PointSlate-test-0.1.0-e679289.flatpak`.
 
 ## Stop it first
 
@@ -8,7 +8,8 @@ Any of these stops PointSlate from sending anything:
 
 - Press **Ready** on the panel. It then says Paused.
 - Press the grip with the six dots, then **Quit PointSlate**.
-- End the permission in your desktop's tray: Plasma shows an icon there while a program has remote control, perhaps behind the tray's arrow. Open its menu and choose **End**.
+- End the permission in your desktop's tray: Plasma shows an icon of its own there while a program has remote control, perhaps behind the tray's arrow. Open its menu and choose **End**.
+- PointSlate's own icon can be in the tray too. Its menu there has **Quit PointSlate (test build)**, which ends PointSlate at once.
 - In a terminal: `flatpak kill com.dlnkd.PointSlate`.
 
 ## Tell me at once if
@@ -24,7 +25,7 @@ These matter more than every task. A few words are enough to begin with.
 
 Copy this, fill in what you know, and send it to me the way we are in touch. Leave out what you don't know. Please don't send screenshots or recordings of your desktop.
 
-    Build: PointSlate-test-9e50277.flatpak
+    Build: PointSlate-test-0.1.0-e679289.flatpak
     What the installed build says (flatpak run com.dlnkd.PointSlate --version):
     Desktop and version (plasmashell --version):
     Wayland session? (echo $XDG_SESSION_TYPE says wayland or x11):

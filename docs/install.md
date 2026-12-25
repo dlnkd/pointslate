@@ -71,7 +71,9 @@ Flatpak keeps PointSlate in a sandbox. These are all of its permissions:
   keystrokes: it says that whatever a program asks for. PointSlate asks for the keyboard only. That permission ends
   when you quit PointSlate or end it in the desktop's tray. PointSlate doesn't change the keyboard's layouts or
   settings.
-- **Nothing in the background.** It doesn't start with the session, and when you quit it, it is gone.
+- **Nothing in the background.** It doesn't start with the session, and when you quit it, it is gone. While it runs,
+  Plasma can show its icon in the system tray, where it lists programs that run without an ordinary window: the
+  panel isn't one. A click there does what starting PointSlate again does, and the menu there ends it.
 
 ## Where it keeps things
 

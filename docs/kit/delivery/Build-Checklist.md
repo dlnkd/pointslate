@@ -146,6 +146,7 @@ Added on 2026-12-22. Everything up to P15 was checked in virtual machines, with 
 - **Estimate**  3 hours, from the reserve
 - **Dependencies**  P15
 - **Acceptance**  Record the result of each, or that the hardware wasn't there. Touch is only promised to testers if T01 and T02 passed with it.
+- **Added 2026-12-25**  On Plasma 6.6, look at the tray too. Plasma 6.8 shows PointSlate's icon there while it runs, with a Quit of its own, and doesn't ask the user about a program without a window ([P24](../../evidence/P24.md)). Note what 6.6 does.
 - **Evidence**  _Link the test result, build, image or decision here._
 
 ### P16 · Observe the first five users
@@ -247,7 +248,7 @@ Weeks 11 and 12 cover 20 hours. A user can switch layouts, update and recover th
 - **Estimate**  5 hours
 - **Dependencies**  P23
 - **Acceptance**  A new tester can find the build and complete every step without live help. Keep the test build clearly labeled.
-- **Evidence**  [docs/evidence/P24.md](../../evidence/P24.md), commits `b34981b`, `9ac2274` and `9e50277`, with the pages in [docs/tester/](../../tester/README.md) and the draft in [docs/site/pointslate.md](../../site/pointslate.md). In a test VM: a new user there follows the quick start's own commands, and the checks do the first minute and two of the tasks. Nobody has followed the pages yet: that is P16. The folder for testers is not ready to hand out while four places in the consent note are open.
+- **Evidence**  [docs/evidence/P24.md](../../evidence/P24.md), commits `b34981b`, `9ac2274`, `9e50277`, `e679289` and `095744b`, with the pages in [docs/tester/](../../tester/README.md) and the draft in [docs/site/pointslate.md](../../site/pointslate.md). In a test VM: a new user there follows the quick start's own commands, and the checks do the first minute and two of the tasks. Nobody has followed the pages yet: that is P16. The folder for testers is not ready to hand out while four places in the consent note are open.
 
 ## 7. Run a release candidate
 
