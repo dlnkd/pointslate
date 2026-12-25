@@ -83,8 +83,7 @@ def fresh():
 def box():
     """Finds the panel and its tile on screen by colour. The panel is there within a second of its start, but not while the desktop is busy with something else that starts, such as a browser: so this looks again for a while before it gives up."""
     for _ in range(12):
-        im=Image.open(shot(f"{OUT}/box.png")).convert("RGB"); px=im.load()
-        pts=[(x,y) for x in range(600,1280,2) for y in range(300,752,2) if px[x,y]==(0x18,0x26,0x3b)]
+        pts=[(x+600,y+300) for x,y in slate(Image.open(shot(f"{OUT}/box.png")).convert("RGB").crop((600,300,1280,752)))]
         if pts: break
         time.sleep(1)
     return (min(p[0] for p in pts),min(p[1] for p in pts),max(p[0] for p in pts)+2,max(p[1] for p in pts)+2)
@@ -197,10 +196,23 @@ def act(name):
 # What a window of PointSlate is for a screen reader: the panel and the ordinary windows are frames, and the questions that they ask are dialogs.
 WINDOWS = ("frame", "dialog")
 def names(): return [name for _, _, name in tree()]
+def slate(im, least=200):
+    """Every second point of a picture that has the panel's color, without the spots that are too small to be the panel. PointSlate's icon has that
+    color too, and the desktop shows it in title bars, in the taskbar, and in its tray for as long as PointSlate runs without a window (see "tray" in
+    p22.py). The smallest piece of the panel is its handle: at 100% that is close to 300 points that touch each other. The icon in the taskbar is
+    about 30 at 100%, and 115 at 200%, where the handle has 1200."""
+    px = im.load(); left = {(x, y) for y in range(0, im.height, 2) for x in range(0, im.width, 2) if px[x, y] == SLATE}; kept = []
+    while left:
+        todo = [left.pop()]; spot = list(todo)
+        while todo:
+            x, y = todo.pop()
+            for next_ in ((x + 2, y), (x - 2, y), (x, y + 2), (x, y - 2)):
+                if next_ in left: left.discard(next_); todo.append(next_); spot.append(next_)
+        if len(spot) >= least: kept += spot
+    return kept
 def seen(png, left=0, right=None):
-    """The box around everything in the panel's color, in the part of a picture between two columns."""
-    im = Image.open(png).convert("RGB").crop((left, 0, right or Image.open(png).width, Image.open(png).height)); px = im.load()
-    at = [(x, y) for y in range(0, im.height, 2) for x in range(0, im.width, 2) if px[x, y] == SLATE]
+    """The box around everything in the panel's color, in the part of a picture between two columns. Its icon doesn't count: see slate()."""
+    im = Image.open(png).convert("RGB"); at = slate(im.crop((left, 0, right or im.width, im.height)))
     return at and (min(x for x, _ in at) + left, min(y for _, y in at), max(x for x, _ in at) + left + 2, max(y for _, y in at) + 2)
 def near(a, b, by=4): return bool(a) and all(abs(p - q) <= by for p, q in zip(a, b))
 def menu(s):

@@ -58,4 +58,4 @@ def t06():
     tap(T); time.sleep(.8); button(True); time.sleep(.05); button(False); time.sleep(.4); ok("a touch, and a click well after it: 2", keys(), CTRL_L * 2)
     ok("the last one was a click", log("^tap")[-1].split(": ")[0].split("by=")[1], "Mouse")
 
-run({"t05": t05, "t06": t06}, sys.argv[1:])
+if __name__ == "__main__": run({"t05": t05, "t06": t06}, sys.argv[1:])

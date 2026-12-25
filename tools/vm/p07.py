@@ -100,4 +100,4 @@ def switch():
     click(400, 200); time.sleep(.2); keys(); click(*T); time.sleep(.4); ok("the panel is paused: a tap does nothing", keys(), [])
     text("a"); time.sleep(.3); ok("typing is plain", keys(), chord("a")); click(*s["status"]); time.sleep(.3); click(*T); time.sleep(.4); ok("armed again: one shortcut", keys(), CTRL_L)
 
-run({"faults": faults, "killed": killed, "silent": silent, "lock": lock, "sleep": lambda: sleep(WAYS[:1]), "suspend": lambda: sleep(WAYS[1:]), "switch": switch}, sys.argv[1:])
+if __name__ == "__main__": run({"faults": faults, "killed": killed, "silent": silent, "lock": lock, "sleep": lambda: sleep(WAYS[:1]), "suspend": lambda: sleep(WAYS[1:]), "switch": switch}, sys.argv[1:])

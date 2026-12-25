@@ -82,4 +82,4 @@ def quick():
     for _ in range(40): button(True); button(False); time.sleep(.05)
     time.sleep(.8); ok("40 quick taps, about 12 a second: 40 exact shortcuts", events(), CTRL_L * 40)
 
-run({"first": first, "held": held, "one": one, "two": two, "sticky": sticky, "quick": quick}, sys.argv[1:])
+if __name__ == "__main__": run({"first": first, "held": held, "one": one, "two": two, "sticky": sticky, "quick": quick}, sys.argv[1:])
