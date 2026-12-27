@@ -210,7 +210,7 @@ def through():
 def icons():
     begin(allow=False); menu(); act(first()); start = now(); act("Speaker"); shot(f"{OUT}/p25-icons.png"); store(); ok("an icon from the new ones", (panels()["version"], panels()["buttons"][0]["icon"]), (5, "volume"))
     act("Rocket"); shot(f"{OUT}/p25-icon.png"); act(next(n for n in names() if n.startswith("Button 2,"))); act(first()); shot(f"{OUT}/p25-icon2.png"); ok("the window kept its size", now(), start)
-    click(1100, 587); time.sleep(.3); text("arrow left"); time.sleep(.8); shot(f"{OUT}/p25-search.png"); ok("the search leaves what has the words", {"Arrow left", "Arrow left right"} <= set(names()) and "Rocket" not in names(), True)
+    drag((1040, 513), (340, 513)); click(1100, 587); time.sleep(.3); text("arrow left"); time.sleep(.8); shot(f"{OUT}/p25-search.png"); ok("the search leaves what has the words", {"Arrow left", "Arrow left right"} <= set(names()) and "Rocket" not in names(), True)
     text("zz"); time.sleep(.8); ok("or says that there is none", "No icon has that name." in names(), True); quiet()
 
 def over():
