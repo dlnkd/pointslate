@@ -16,7 +16,7 @@ move:Move  minus  x:Cross  check:Check mark  equal:Equals  hash:Hash  percent:Pe
 arrow-up  arrow-down  arrow-left  arrow-right  chevron-up  chevron-down  chevron-left  chevron-right
 chevrons-up  chevrons-down  chevrons-left  chevrons-right  arrow-up-down  arrow-left-right  corner-down-left:Enter key  refresh-cw:Refresh
 rotate-cw:Turn right  rotate-ccw:Turn left  repeat  shuffle  maximize  minimize  expand  shrink
-house:Home  menu  ellipsis:More  grid-3x3:Grid  layout-grid:Tiles  layout-dashboard:Dashboard  panel-left:Side panel  columns-2:Two columns
+house:Home  menu  ellipsis:More  grid-3x3:Grid  layout-grid:Tiles  layout-dashboard:Dashboard  panel-left:Sidebar  columns-2:Two columns
 app-window:Window  picture-in-picture:Small window  square  circle  triangle  hexagon  diamond  heart
 file  file-plus:New file  file-text:Document  files  folder  folder-open:Open folder  folder-plus:New folder  archive
 save  download  upload  share-2:Share  external-link:Open outside  link  unlink  paperclip:Paper clip

@@ -70,7 +70,7 @@ pub const LUCIDE: &[(Icon, &str, &str)] = &[
         "Dashboard",
         "M4 3H9a1 1 0 0 1 1 1V11a1 1 0 0 1 -1 1H4a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1ZM15 3H20a1 1 0 0 1 1 1V7a1 1 0 0 1 -1 1H15a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1ZM15 12H20a1 1 0 0 1 1 1V20a1 1 0 0 1 -1 1H15a1 1 0 0 1 -1 -1V13a1 1 0 0 1 1 -1ZM4 16H9a1 1 0 0 1 1 1V20a1 1 0 0 1 -1 1H4a1 1 0 0 1 -1 -1V17a1 1 0 0 1 1 -1Z",
     ),
-    (Icon::PanelLeft, "Side panel", "M5 3H19a2 2 0 0 1 2 2V19a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2ZM9 3v18"),
+    (Icon::PanelLeft, "Sidebar", "M5 3H19a2 2 0 0 1 2 2V19a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2ZM9 3v18"),
     (Icon::Columns2, "Two columns", "M5 3H19a2 2 0 0 1 2 2V19a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V5a2 2 0 0 1 2 -2ZM12 3v18"),
     (Icon::AppWindow, "Window", "M4 4H20a2 2 0 0 1 2 2V18a2 2 0 0 1 -2 2H4a2 2 0 0 1 -2 -2V6a2 2 0 0 1 2 -2ZM14 4v4M18 4v4M2 8h20"),
     (
