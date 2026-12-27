@@ -6,7 +6,8 @@ window.panel, window.message-window { background: none; }
 .slate .blank { color: #c3ccd8; font-size: 14px; }
 .slate button { border: none; border-radius: 10px; box-shadow: none; color: #ffffff; }
 /* What the panel has to say, next to it, for a moment. */
-.message { background: #22344f; color: #ffffff; font-size: 14px; border: 1px solid #677b99; border-radius: 12px; padding: 10px 14px; }
+/* Not just "message": GTK has that on its own questions. */
+.beside { background: #22344f; color: #ffffff; font-size: 14px; border: 1px solid #677b99; border-radius: 12px; padding: 10px 14px; }
 /* The ring around a pressed tile is drawn in the gap between the tiles, where it stands out from every color. */
 .tile { min-width: 130px; min-height: 92px; border-radius: 10px; color: #142334; outline: 3px solid transparent; }
 .free { min-width: 130px; min-height: 92px; }

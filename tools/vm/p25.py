@@ -124,7 +124,9 @@ def blank():
     ok("a new slate has no buttons", (file()["panels"][2]["name"], file()["panels"][2]["buttons"], [n for n in names() if n.startswith("Button")]), ("New slate", [], []))
     key("alt", "c"); time.sleep(.8); got = box(); shot(f"{OUT}/p25-blankone.png"); ok("it is on the screen, one place large", size(got), (162, 124)); drag((got[0] + 80, got[1] + 60), (got[0] - 220, got[1] - 40)); ok("and can be dragged anywhere", near(box()[:2], (got[0] - 300, got[1] - 100), 1), True)
     sh("pkill -x pointslate; sleep .4"); globals()["panel"](); ok("it is there after a new start", size(box()), (162, 124))
-    menu(); act("Empty place, row 1, column 1"); act("Add"); act("Empty place, row 1, column 2"); act("Add"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); ok("two buttons: as large as those", size(box()), (298, 124))
+    menu(); act("Empty place, row 1, column 1"); act("Empty place, row 1, column 2"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); ok("two buttons: as large as those", size(box()), (298, 124))
+    menu(); act("Empty place, row 1, column 3"); time.sleep(.4); shot(f"{OUT}/p25-added.png"); ok("a click on an empty place adds a button, which is selected", ("Button 3, Shortcut, Ctrl+B" in names(), "Button 3" in names(), "Add" in names()), (True, True, False))
+    act("Undo"); ok("Undo takes it away again", ("Button 3, Shortcut, Ctrl+B" in names(), "No button" in names()), (False, True)); key("alt", "c"); time.sleep(.6)
     menu(); act("Add new slate"); time.sleep(.8); ok("the next one gets a number", file()["panels"][3]["name"], "New slate 2"); ok("nothing says panel", [n for n in names() if re.search("panel", n, re.I)], [])
     ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
 
@@ -151,7 +153,7 @@ def edit():
     mark("Browser"); act("Save them"); time.sleep(.8); ok("Save them: saved, and then the other panel", ("Button 1, New tab, Ctrl+T" in names(), usable("Save slate")), (True, [False]))
     mark("Listening"); ok("the change is there", first in names(), False)
     act("Restore previous save"); time.sleep(.4); mark("Browser"); act("Discard them"); time.sleep(.6); mark("Listening"); ok("Discard them: gone", first in names(), False)
-    act("Add new slate"); time.sleep(.6); ok("added", rows(), ["Browser", "Listening", "New slate"]); act("Delete"); time.sleep(.6); act("Delete it"); time.sleep(.6); ok("deleted", rows(), ["Browser", "Listening"])
+    act("Add new slate"); time.sleep(.6); ok("added", rows(), ["Browser", "Listening", "New slate"]); act("Delete"); time.sleep(.6); pic = Image.open(shot(f"{OUT}/p25-delete.png")).convert("RGB"); ok("a question looks like the desktop's own", any(c == (0x22, 0x34, 0x4f) for _, c in pic.getcolors(1 << 24)), False); act("Delete it"); time.sleep(.6); ok("deleted", rows(), ["Browser", "Listening"])
     key("esc"); time.sleep(.8); ok("Escape closes the window", "Save slate" in names(), False)
     # GTK says one thing itself about every window like the panel, once a program reads the windows out. It means nothing.
     ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL") if "set_a11y_properties" not in line], [])
@@ -159,7 +161,7 @@ def edit():
 def many():
     def free(row, column): return f"Empty place, row {row}, column {column}"
     def grid(): panel = json.loads(sh(f"cat {CONFIG}/panels.json"))["panels"][0]; return panel["version"], panel["grid"]["columns"], panel["grid"]["rows"], len(panel["buttons"])
-    s = begin(); menu(); act(free(3, 1)); act("Add"); act(free(3, 2)); act("Add"); act(free(4, 3)); act("Add"); shot(f"{OUT}/p25-more.png"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8)
+    s = begin(); menu(); act(free(3, 1)); act(free(3, 2)); act(free(4, 3)); shot(f"{OUT}/p25-more.png"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8)
     got = box(); shot(f"{OUT}/p25-nine.png"); ok("three more buttons in two more rows: the panel grew by those", (size(got), grid()), ((434, 418), (3, 3, 4, 9)))
     n = keys(); w = where(); click(round(w["box"][0] + 81), round(w["box"][1] + 258)); time.sleep(.4); ok("a new button works", (keys() - n, log("^tap")[-1].split(": ")[1]), (2, "Sent Ctrl+B."))
 def columns():

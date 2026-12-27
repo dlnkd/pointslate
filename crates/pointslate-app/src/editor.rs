@@ -72,15 +72,6 @@ enum Recording {
 /// How many colors are next to each other.
 const SWATCHES: usize = 6;
 
-/// What the controls are about.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Selected {
-    /// A button, by its place in the draft's list.
-    Button(usize),
-    /// A place without a button.
-    Empty(Slot),
-}
-
 /// One place of the picture, or two for a wide button.
 struct Pick {
     button: gtk::ToggleButton,
@@ -96,7 +87,8 @@ pub struct TileEditor {
     draft: RefCell<Draft>,
     /// The panel from before the last save, if there is one.
     backup: Option<Profile>,
-    selected: Cell<Option<Selected>>,
+    /// The button that the controls are about, by its place in the draft's list.
+    selected: Cell<Option<usize>>,
     /// While a button is being moved: the place it would go to if the user confirmed now.
     moving: Cell<Option<Slot>>,
     /// The draft, drawn like the panel. Its tiles and empty places are buttons that select.
@@ -153,9 +145,6 @@ pub struct TileEditor {
     focus_if_lost: Cell<Option<Slot>>,
     /// Set while the controls are filled in, which isn't a change.
     showing: Cell<bool>,
-    /// When Add last made a button. The same control is Remove a moment later, and the second half of a double-click
-    /// must not take the new button away again.
-    added: Cell<Option<std::time::Instant>>,
     changed: Box<dyn Fn(&Self)>,
 }
 
@@ -230,9 +219,6 @@ fn target_words(draft: &Draft, moving: usize, start: Slot) -> String {
     };
     format!("{}. {what}", place_words(start, cells))
 }
-
-/// Longer than any desktop's time between the two clicks of a double-click.
-const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(600);
 
 const HOW_TO_MOVE: &str = "Press the place it should go to. Or use the arrow keys and Enter. Escape leaves it where it is.";
 
@@ -448,12 +434,11 @@ impl TileEditor {
             focus_next: Cell::default(),
             focus_if_lost: Cell::default(),
             showing: Cell::default(),
-            added: Cell::default(),
             changed: Box::new(changed),
         });
 
         // Each control acts on what is selected, unless it is only being filled in.
-        let on = |act: fn(&Self, Selected)| {
+        let on = |act: fn(&Self, usize)| {
             let editor = Rc::downgrade(&editor);
             move || {
                 let Some(editor) = editor.upgrade() else { return };
@@ -590,8 +575,7 @@ impl TileEditor {
         if self.bad_label.get().is_some() { None } else { self.draft.borrow().finish().ok() }
     }
 
-    fn read_label(&self, selected: Selected) {
-        let Selected::Button(button) = selected else { return };
+    fn read_label(&self, button: usize) {
         let mut draft = self.draft.borrow_mut();
         let result = draft.set_label(button, &self.label.text());
         if result.is_err() {
@@ -605,51 +589,34 @@ impl TileEditor {
         });
     }
 
-    fn read_preset(&self, selected: Selected) {
+    fn read_preset(&self, button: usize) {
         let mut draft = self.draft.borrow_mut();
         let preset = (self.preset.selected() as usize).checked_sub(1).and_then(|place| PRESETS.get(place));
-        match (selected, preset) {
-            (Selected::Button(button), Some(preset)) => {
-                draft.apply(button, preset);
-                // The label field gets the preset's name.
-                self.bad_label.set(None);
-                self.label_before.replace(preset.name.to_owned());
-            }
+        if let Some(preset) = preset {
+            draft.apply(button, preset);
+            // The label field gets the preset's name.
+            self.bad_label.set(None);
+            self.label_before.replace(preset.name.to_owned());
+        } else if draft.buttons().get(button).is_some_and(|button| matches!(button.action, Action::Media(_))) {
             // "Custom shortcut" keeps a shortcut as it is, and gives a media button the one in the controls.
-            (Selected::Button(button), None) => {
-                if draft.buttons().get(button).is_some_and(|button| matches!(button.action, Action::Media(_))) {
-                    draft.set_action(button, self.chord());
-                }
-            }
-            // An action is what makes a button, so choosing one puts a button into the empty place.
-            (Selected::Empty(slot), Some(preset)) => match draft.add(slot, preset) {
-                Ok(button) => {
-                    self.selected.set(Some(Selected::Button(button)));
-                    self.label_before.replace(preset.name.to_owned());
-                    self.say_added(&draft, button);
-                }
-                Err(conflict) => self.tell(Some(move_problem(&conflict))),
-            },
-            (Selected::Empty(_), None) => {}
+            draft.set_action(button, self.chord());
         }
     }
 
-    fn read_chord(&self, selected: Selected) {
-        if let Selected::Button(button) = selected {
-            self.draft.borrow_mut().set_action(button, self.chord());
-        }
+    fn read_chord(&self, button: usize) {
+        self.draft.borrow_mut().set_action(button, self.chord());
     }
 
-    fn read_color(&self, selected: Selected) {
+    fn read_color(&self, button: usize) {
         let chosen = self.colors.iter().zip(COLORS).find(|(choice, _)| choice.is_active()).map(|(_, (color, _))| color);
-        if let (Selected::Button(button), Some(color)) = (selected, chosen) {
+        if let Some(color) = chosen {
             self.draft.borrow_mut().set_color(button, color);
         }
     }
 
     /// The color of the selected button, if it is one that the user made.
     fn own_color(&self) -> Option<Rgb> {
-        let Some(Selected::Button(button)) = self.selected.get() else { return None };
+        let button = self.selected.get()?;
         match self.draft.borrow().buttons().get(button)?.color {
             Paint::Own(color) => Some(color),
             Paint::Named(_) => None,
@@ -658,7 +625,7 @@ impl TileEditor {
 
     /// Gives the selected button a color that the user made.
     fn choose_own(self: &Rc<Self>, color: Rgb) {
-        let Some(Selected::Button(button)) = self.selected.get() else { return };
+        let Some(button) = self.selected.get() else { return };
         self.note.take();
         self.moving.set(None);
         self.stop_recording();
@@ -668,7 +635,7 @@ impl TileEditor {
 
     /// Lets the user make a color, starting from the one that the button has.
     fn ask_color(self: &Rc<Self>) {
-        let Some(Selected::Button(button)) = self.selected.get() else { return };
+        let Some(button) = self.selected.get() else { return };
         self.stop_recording();
         let now = match self.draft.borrow().buttons().get(button).map(|button| button.color) {
             Some(Paint::Own(color)) => color.to_string(),
@@ -769,7 +736,7 @@ impl TileEditor {
     /// The next key that is pressed becomes the button's shortcut, with the modifiers that are held then. Until it comes
     /// up, the desktop leaves its own shortcuts alone, so that those can be recorded too.
     fn start_recording(self: &Rc<Self>) {
-        if !matches!(self.selected.get(), Some(Selected::Button(_))) {
+        if self.selected.get().is_none() {
             self.show();
             return;
         }
@@ -837,7 +804,7 @@ impl TileEditor {
             self.say("A shortcut can't have that key. Press another one.");
             return true;
         };
-        let Some(Selected::Button(button)) = self.selected.get() else { return true };
+        let Some(button) = self.selected.get() else { return true };
         self.recording.set(Recording::Ending);
         self.note.take();
         let chord = Chord { meta, ctrl, alt, shift, key };
@@ -856,9 +823,9 @@ impl TileEditor {
         }
     }
 
-    fn read_icon(&self, selected: Selected) {
+    fn read_icon(&self, button: usize) {
         let chosen = self.icons.iter().zip(ICONS).find(|(choice, _)| choice.is_active()).map(|(_, (icon, _))| icon);
-        if let (Selected::Button(button), Some(icon)) = (selected, chosen) {
+        if let Some(icon) = chosen {
             self.draft.borrow_mut().set_icon(button, icon);
         }
     }
@@ -867,9 +834,6 @@ impl TileEditor {
     fn read_columns(self: &Rc<Self>) {
         self.moving.set(None);
         self.note.take();
-        if let Some(Selected::Empty(_)) = self.selected.get() {
-            self.selected.set(None);
-        }
         let columns = self.columns.value_as_int().try_into().unwrap_or(1);
         if self.draft.borrow_mut().set_columns(columns) {
             let draft = self.draft.borrow();
@@ -881,17 +845,13 @@ impl TileEditor {
     }
 
     /// Move was switched on or off. On, the next place that is pressed is where the button goes.
-    fn read_mover(&self, selected: Selected) {
-        let from = match selected {
-            Selected::Button(button) => self.draft.borrow().buttons().get(button).map(|button| button.slot),
-            Selected::Empty(_) => None,
-        };
+    fn read_mover(&self, button: usize) {
+        let from = self.draft.borrow().buttons().get(button).map(|button| button.slot);
         let moving = from.filter(|_| self.mover.is_active());
         self.moving.set(moving);
     }
 
-    fn read_wide(&self, selected: Selected) {
-        let Selected::Button(button) = selected else { return };
+    fn read_wide(&self, button: usize) {
         let span = if self.wide.is_active() { Span::Two } else { Span::One };
         let result = self.draft.borrow_mut().set_span(button, span);
         if let (Ok(()), Some(place)) = (&result, self.draft.borrow().buttons().get(button).map(|button| button.slot)) {
@@ -904,33 +864,35 @@ impl TileEditor {
         self.tell(result.err().map(|conflict| wide_problem(&conflict)));
     }
 
-    /// The same button takes a button away, or puts one into an empty place: a shortcut for the user to set.
-    fn read_remove(&self, selected: Selected) {
+    fn read_remove(&self, button: usize) {
         let mut draft = self.draft.borrow_mut();
-        match selected {
-            Selected::Button(_) if self.added.get().is_some_and(|then| then.elapsed() < DOUBLE_CLICK) => {}
-            Selected::Button(button) => {
-                let gone = draft.buttons().get(button).map(|button| (button.slot, button.label.as_str().to_owned()));
-                draft.remove(button);
-                self.selected.set(None);
-                // What its label field had doesn't matter any more.
-                self.bad_label.set(None);
-                if let Some((slot, label)) = gone {
-                    // The keyboard goes to the place that is empty now, if the control that had it is switched off.
-                    self.focus_if_lost.set(Some(slot));
-                    aloud::say(&self.picture, &format!("\u{201c}{label}\u{201d} was removed. Its place is empty now."));
-                }
-            }
-            Selected::Empty(slot) => match draft.add(slot, &BLANK) {
-                Ok(button) => {
-                    self.selected.set(Some(Selected::Button(button)));
-                    self.label_before.replace(BLANK.name.to_owned());
-                    self.added.set(Some(std::time::Instant::now()));
-                    self.say_added(&draft, button);
-                }
-                Err(conflict) => self.tell(Some(move_problem(&conflict))),
-            },
+        let gone = draft.buttons().get(button).map(|button| (button.slot, button.label.as_str().to_owned()));
+        draft.remove(button);
+        self.selected.set(None);
+        // What its label field had doesn't matter any more.
+        self.bad_label.set(None);
+        if let Some((slot, label)) = gone {
+            // The keyboard goes to the place that is empty now, if the control that had it is switched off.
+            self.focus_if_lost.set(Some(slot));
+            aloud::say(&self.picture, &format!("\u{201c}{label}\u{201d} was removed. Its place is empty now."));
         }
+    }
+
+    /// Puts a new button into an empty place, for the user to say what it does.
+    fn add(self: &Rc<Self>, place: Slot) {
+        self.stop_recording();
+        self.bad_label.set(None);
+        self.note.take();
+        let added = self.draft.borrow_mut().add(place, &BLANK);
+        match added {
+            Ok(button) => {
+                self.selected.set(Some(button));
+                self.say_added(&self.draft.borrow(), button);
+            }
+            Err(conflict) => self.tell(Some(move_problem(&conflict))),
+        }
+        self.remember_label();
+        self.refresh_soon();
     }
 
     /// Tells a screen reader about a button that was just put into an empty place.
@@ -948,11 +910,11 @@ impl TileEditor {
         let selected = {
             let mut draft = self.draft.borrow_mut();
             let id = match self.selected.get() {
-                Some(Selected::Button(button)) => draft.buttons().get(button).map(|button| button.id.clone()),
+                Some(button) => draft.buttons().get(button).map(|button| button.id.clone()),
                 _ => None,
             };
             draft.undo();
-            id.and_then(|id| draft.buttons().iter().position(|button| button.id == id)).map(Selected::Button)
+            id.and_then(|id| draft.buttons().iter().position(|button| button.id == id))
         };
         self.selected.set(selected);
         self.moving.set(None);
@@ -995,9 +957,10 @@ impl TileEditor {
             self.finish_move(Some(place));
             return;
         }
-        let selected = match self.draft.borrow().at(place) {
-            Some(button) => Selected::Button(button),
-            None => Selected::Empty(place),
+        let there = self.draft.borrow().at(place);
+        let Some(selected) = there else {
+            self.add(place);
+            return;
         };
         if self.selected.replace(Some(selected)) != Some(selected) {
             self.stop_recording();
@@ -1012,7 +975,7 @@ impl TileEditor {
     fn remember_label(&self) {
         let draft = self.draft.borrow();
         let label = match self.selected.get() {
-            Some(Selected::Button(button)) => draft.buttons().get(button).map(|button| button.label.as_str().to_owned()),
+            Some(button) => draft.buttons().get(button).map(|button| button.label.as_str().to_owned()),
             _ => None,
         };
         self.label_before.replace(label.unwrap_or_default());
@@ -1060,12 +1023,12 @@ impl TileEditor {
         // Where the button would begin: a wide one stops a column before the last. So the next key the other way
         // moves it at once.
         let next = match self.selected.get() {
-            Some(Selected::Button(button)) => self.landing(button, next),
+            Some(button) => self.landing(button, next),
             _ => next,
         };
         self.moving.set(Some(next));
         self.mark_target();
-        if let Some(Selected::Button(button)) = self.selected.get() {
+        if let Some(button) = self.selected.get() {
             aloud::say(&self.picture, &target_words(&self.draft.borrow(), button, next));
         }
         true
@@ -1075,7 +1038,7 @@ impl TileEditor {
     fn finish_move(self: &Rc<Self>, to: Option<Slot>) {
         self.moving.set(None);
         self.note.take();
-        if let (Some(Selected::Button(button)), Some(to)) = (self.selected.get(), to) {
+        if let (Some(button), Some(to)) = (self.selected.get(), to) {
             self.move_to(button, to);
             // The keyboard goes with the button, or stays with it.
             let now = self.draft.borrow().buttons().get(button).map(|button| button.slot);
@@ -1133,7 +1096,7 @@ impl TileEditor {
         let Some(button) = self.draft.borrow().buttons().iter().position(|button| button.id.as_str() == id) else { return };
         self.moving.set(None);
         self.bad_label.set(None);
-        self.selected.set(Some(Selected::Button(button)));
+        self.selected.set(Some(button));
         self.remember_label();
         self.move_to(button, to);
     }
@@ -1189,19 +1152,15 @@ impl TileEditor {
         self.showing.set(true);
         let draft = self.draft.borrow();
         let button = match self.selected.get() {
-            Some(Selected::Button(place)) => draft.buttons().get(place).map(|button| (place, button)),
+            Some(place) => draft.buttons().get(place).map(|button| (place, button)),
             _ => None,
         };
-        let empty = matches!(self.selected.get(), Some(Selected::Empty(_)));
-        self.inspector.set_sensitive(button.is_some() || empty);
+        self.inspector.set_sensitive(button.is_some());
         self.undo.set_sensitive(draft.can_undo());
         self.columns.set_value(draft.columns().into());
-        // In an empty place there is nothing to change yet: an action from the list makes a button, and so does Add.
-        for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref()] {
+        for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref(), self.remove.upcast_ref()] {
             control.set_sensitive(button.is_some());
         }
-        self.remove.set_sensitive(button.is_some() || empty);
-        self.remove.set_label(if empty { "A_dd" } else { "_Remove" });
         for choice in self.colors.iter().chain(&self.icons) {
             choice.set_sensitive(button.is_some());
         }
@@ -1226,17 +1185,12 @@ impl TileEditor {
                 }
                 self.preset.set_selected(0);
                 self.wide.set_active(false);
-                if empty {
-                    self.heading.set_label("Empty");
-                    self.does.set_label("Choose an action to put a button here, or press Add for a shortcut of your own.");
+                self.heading.set_label("No button");
+                self.does.set_label(if draft.buttons().is_empty() {
+                    "This slate is blank. Click an empty place in the draft to add a button."
                 } else {
-                    self.heading.set_label("No button");
-                    self.does.set_label(if draft.buttons().is_empty() {
-                        "This slate is blank. Click an empty place in the draft to put a button there."
-                    } else {
-                        "Select a button in the draft to change it. Nothing here is sent to other apps."
-                    });
-                }
+                    "Click a button in the draft to change it, or an empty place to add one."
+                });
             }
             Some((place, button)) => {
                 // Numbered by where it is, like the picture's buttons.
@@ -1286,7 +1240,7 @@ impl TileEditor {
     fn mark_target(&self) {
         // Every place that the button would take.
         let target = match (self.moving.get(), self.selected.get()) {
-            (Some(to), Some(Selected::Button(button))) => {
+            (Some(to), Some(button)) => {
                 let cells = self.draft.borrow().buttons().get(button).map_or(1, |button| button.span.cells());
                 Some((self.landing(button, to), cells))
             }
@@ -1324,7 +1278,7 @@ impl TileEditor {
                     // A draft asks no player, so it names none.
                     tile.draw(button, false, false, None, None);
                     let pick = gtk::ToggleButton::builder().child(&tile.root).css_classes(["pick"]).build();
-                    pick.set_active(self.selected.get() == Some(Selected::Button(index)));
+                    pick.set_active(self.selected.get() == Some(index));
                     let wide = if button.span == Span::Two { ", wide" } else { "" };
                     let spoken = format!("Button {}, {}{wide}", place.number(columns) + 1, tile::spoken(button, None, None));
                     pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
@@ -1340,7 +1294,6 @@ impl TileEditor {
                         .child(&gtk::Box::builder().css_classes(["free"]).build())
                         .css_classes(["pick"])
                         .build();
-                    pick.set_active(self.selected.get() == Some(Selected::Empty(place)));
                     let spoken = format!("Empty place, row {}, column {}", place.row() + 1, place.column() + 1);
                     pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
                     Pick { button: pick, slot: place, cells: 1 }

@@ -17,7 +17,7 @@ pub(super) struct Message {
 
 impl Message {
     pub(super) fn new(app: &gtk::Application, slate: &gtk::Box, floating: bool) -> Self {
-        let label = gtk::Label::builder().css_classes(["message"]).wrap(true).max_width_chars(44).visible(floating).build();
+        let label = gtk::Label::builder().css_classes(["beside"]).wrap(true).max_width_chars(44).visible(floating).build();
         let window = floating.then(|| {
             let window = gtk::ApplicationWindow::builder().application(app).title("PointSlate").resizable(false).build();
             window.add_css_class("message-window");
