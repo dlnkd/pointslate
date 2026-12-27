@@ -201,6 +201,22 @@ impl Ui {
         window.present();
     }
 
+    /// The panel was clicked with the right button: that edits it, and the button that is there, if one is.
+    pub(super) fn edit_at(self: &Rc<Self>, (x, y): (f64, f64)) {
+        let (width, height) = self.spot.borrow().panel;
+        let inside = (0.0..f64::from(width)).contains(&x) && (0.0..f64::from(height)).contains(&y);
+        // Not in the middle of a drag, and not if it was let go somewhere else.
+        if self.drag.get().is_some() || !inside {
+            return;
+        }
+        let button = self.tile_at(x, y).map(|tile| self.button(tile));
+        println!("edit: asked for on the panel");
+        self.open_editor();
+        if let (Some(button), Some((_, editor))) = (button, self.draft()) {
+            editor.select(button.id.as_str());
+        }
+    }
+
     /// The draft that is open, and the window that it is in.
     pub(super) fn draft(&self) -> Option<(gtk::ApplicationWindow, Rc<TileEditor>)> {
         let editing = self.editing.borrow();

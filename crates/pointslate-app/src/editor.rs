@@ -984,6 +984,20 @@ impl TileEditor {
         }
     }
 
+    /// Selects the button with this id, if the draft still has it and isn't waiting for a place to move one to.
+    pub fn select(self: &Rc<Self>, id: &str) {
+        let button = self.draft.borrow().buttons().iter().position(|button| button.id.as_str() == id);
+        if button.is_none() || self.moving.get().is_some() || self.selected.get() == button {
+            return;
+        }
+        self.stop_recording();
+        self.selected.set(button);
+        self.bad_label.set(None);
+        self.note.take();
+        self.remember_label();
+        self.refresh();
+    }
+
     fn remember_label(&self) {
         let draft = self.draft.borrow();
         let label = match self.selected.get() {

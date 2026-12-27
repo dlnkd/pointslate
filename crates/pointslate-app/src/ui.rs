@@ -474,6 +474,9 @@ impl Ui {
                 ui.send(Event::Tap(tap, now));
                 ui.follow_drag(tap, event);
             }
+            if let Some(at) = input::right_click(event) {
+                ui.edit_at(at);
+            }
             glib::Propagation::Proceed
         });
         ui.window.add_controller(contacts);

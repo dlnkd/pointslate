@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -126,6 +126,15 @@ def steady12():
         key("alt", "c"); time.sleep(.6)
     ok("the same size all the time", {name: size for name, size in sizes.items() if size != start}, {})
 
+def right():
+    s = begin(); n = keys(); click(*s["tile"], which="right"); time.sleep(1.5); shot(f"{OUT}/p25-right.png"); ok("a right click on a button edits it", ("Save slate" in names(), "Button 5" in names(), keys() - n, taps()), (True, True, 0, 0))
+    move(*s["find"]); time.sleep(.2); click(*s["find"], which="right"); time.sleep(.6); ok("on another one: that is selected", "Button 4" in names(), True)
+    click(*s["gap"], which="right"); time.sleep(.6); ok("between buttons: it stays", "Button 4" in names(), True)
+    key("alt", "c"); time.sleep(.8); ok("the window has the keyboard: Alt+C closes it", "Save slate" in names(), False)
+    click(*s["edge"], which="right"); time.sleep(1.5); ok("on the edge: no button is selected", ("Save slate" in names(), "No button" in names()), (True, True)); key("alt", "c"); time.sleep(.8)
+    click(400, 200); click(*s["tile"]); time.sleep(.5); ok("then a tap works again", (keys() - n, box()), (2, s["box"]))
+    move(*s["gap"]); time.sleep(.1); button(True); move(s["gap"][0] - 100, s["gap"][1] - 60); time.sleep(.2); button(True, "right"); time.sleep(.1); button(False, "right"); time.sleep(.5); button(False); time.sleep(.4); ok("not while it is dragged", ("Save slate" in names(), near(box()[:2], (s["box"][0] - 100, s["box"][1] - 60), 1)), (False, True))
+
 def over():
     """With the editing window open: the slate is above every window, wherever it is dragged, and its padding can be set."""
     s = begin(allow=False); menu(); time.sleep(.5); l, t, r, b = s["box"]
@@ -218,5 +227,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() == 'spin button' and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])
