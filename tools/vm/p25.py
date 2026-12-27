@@ -136,7 +136,7 @@ def says_():
     click(*s["play"]); time.sleep(.5); ok("no player: a message", (says() or "")[:24], "No media player is open. "[:24]); shot(f"{OUT}/p25-says.png"); ok("the app kept the keyboard", keys() - n, 2)
     time.sleep(7); ok("it goes away", says(), None); click(*s["play"]); time.sleep(.5); click(*s["tile"]); time.sleep(.5); ok("or with the next tap that works", (says(), keys() - n), (None, 4))
     f = focus(); click(*s["play"]); time.sleep(.5); m = s["box"][1] - 25; click((s["box"][0] + s["box"][2]) // 2, m); time.sleep(.4); ok("or when it is pressed", (says(), focus() - f), (None, 0))
-    end_access(); time.sleep(.5); ok("access ended: a message", says(), "Keyboard access has ended. The next press on the panel asks for it again.")
+    end_access(); time.sleep(.5); ok("access ended: a message", says(), "Keyboard access has ended. The next press on the slate asks for it again.")
     click(400, 200); click(*s["tile"]); time.sleep(1.2); ok("and the next press asks", "Enable shortcuts" in names(), True)
 
 def edit():
