@@ -25,7 +25,7 @@ impl Ui {
     /// under the pointer now, and the desktop may have moved the windows. Where the panel goes is decided afterwards.
     pub(super) fn screens_changed(self: &Rc<Self>) {
         let was_ready = self.panel.borrow().mode() == Mode::Ready;
-        self.drag.set(None);
+        self.stop_drag();
         self.update_pointer(Pointer::resized);
         self.send(Event::Replaced);
         self.say_screen_changed(was_ready);
@@ -184,10 +184,18 @@ impl Ui {
         }
     }
 
+    /// Ends a drag, whatever ended it. Where the panel goes then is for the caller.
+    pub(super) fn stop_drag(&self) -> Option<Drag> {
+        let drag = self.drag.take();
+        if drag.is_some() {
+            self.window.set_cursor(None);
+        }
+        drag
+    }
+
     /// The panel was let go: it stays there, whole, and on the screen that has its middle.
     fn drop_panel(self: &Rc<Self>) {
-        self.window.set_cursor(None);
-        let Some(drag) = self.drag.take().filter(|drag| drag.moved) else { return };
+        let Some(drag) = self.stop_drag().filter(|drag| drag.moved) else { return };
         let (Some(here), (at, panel)) = (self.screen_now(), (self.spot.borrow().at, self.spot.borrow().size.panel())) else { return };
         let area = here.geometry();
         let screens = self.screens();

@@ -591,7 +591,7 @@ impl Ui {
         ui.window.connect_unmap(move |_| {
             if let Some(ui) = weak.upgrade() {
                 let was_ready = ui.panel.borrow().mode() == Mode::Ready;
-                ui.drag.set(None);
+                ui.stop_drag();
                 ui.send(Event::Unmapped);
                 ui.say_screen_changed(was_ready);
             }
@@ -675,7 +675,7 @@ impl Ui {
         if shown != self.panel.borrow().hidden() {
             return;
         }
-        self.drag.set(None);
+        self.stop_drag();
         self.send(if shown { Event::Show } else { Event::Hide });
         if let Some(tray) = &*self.tray.borrow() {
             tray.set_hidden(!shown);
