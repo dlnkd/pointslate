@@ -74,17 +74,12 @@ fn picture(size: i32) -> Result<Vec<u8>, cairo::Error> {
         };
         color((0x18, 0x26, 0x3b));
         block(8.0, 8.0, 112.0, 112.0, 26.0)?;
-        color((0x32, 0x44, 0x5c));
-        block(19.0, 19.0, 90.0, 24.0, 9.0)?;
-        color((0xff, 0xff, 0xff));
-        for x in [31.0, 41.0, 51.0] {
-            context.arc(x, 31.0, 3.2, 0.0, std::f64::consts::TAU);
-            context.fill()?;
-        }
         color((0x9c, 0xea, 0xcd));
-        block(19.0, 50.0, 42.0, 59.0, 10.0)?;
+        block(20.0, 20.0, 88.0, 41.0, 12.0)?;
         color((0xb3, 0xd9, 0xfe));
-        block(67.0, 50.0, 42.0, 59.0, 10.0)?;
+        block(20.0, 67.0, 41.0, 41.0, 12.0)?;
+        color((0xcd, 0xc3, 0xff));
+        block(67.0, 67.0, 41.0, 41.0, 12.0)?;
     }
     surface.flush();
     let points = surface.data().map_err(|_| cairo::Error::SurfaceFinished)?;
@@ -449,8 +444,9 @@ mod tests {
                 [bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]
             };
             assert_eq!(point(0, 0), [0, 0, 0, 0], "nothing in the corner");
-            assert_eq!(point(40, 80), [0xff, 0x9c, 0xea, 0xcd], "mint, at {size}");
-            assert_eq!(point(88, 80), [0xff, 0xb3, 0xd9, 0xfe], "sky, at {size}");
+            assert_eq!(point(64, 42), [0xff, 0x9c, 0xea, 0xcd], "mint, at {size}");
+            assert_eq!(point(42, 90), [0xff, 0xb3, 0xd9, 0xfe], "sky, at {size}");
+            assert_eq!(point(90, 90), [0xff, 0xcd, 0xc3, 0xff], "lilac, at {size}");
         }
     }
 
