@@ -5,8 +5,8 @@
 //! the bus for that: the tray calls the connection that told it.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ashpd::zbus;
 use futures_util::StreamExt;
@@ -19,29 +19,24 @@ const MENU_PATH: &str = "/MenuBar";
 const MENU: &str = "com.canonical.dbusmenu";
 
 /// What the user wants, by clicking the icon or from its menu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Wish {
     /// To show the panel if it is hidden, and to hide it otherwise.
     Toggle,
+    /// To have the panel of this name on the screen. By its name, because the list can change while the menu is open.
+    Use(String),
     Edit,
     Quit,
 }
 
-/// The menu's entries, by the numbers that the desktop knows them by. Its root is 0, and the line has none to do.
+/// The menu's entries, by the numbers that the desktop knows them by. Its root is 0, and the lines have none to do.
 const TOGGLE: i32 = 1;
 const EDIT: i32 = 2;
 const LINE: i32 = 3;
 const QUIT: i32 = 4;
-const ENTRIES: [i32; 4] = [TOGGLE, EDIT, LINE, QUIT];
-
-const fn wish(entry: i32) -> Option<Wish> {
-    match entry {
-        TOGGLE => Some(Wish::Toggle),
-        EDIT => Some(Wish::Edit),
-        QUIT => Some(Wish::Quit),
-        _ => None,
-    }
-}
+const SECOND_LINE: i32 = 5;
+/// The first panel. The others follow, and there are up to twelve.
+const PANELS: i32 = 10;
 
 type Properties = HashMap<String, OwnedVariant>;
 /// An entry's number, its properties, and the entries below it.
@@ -107,24 +102,67 @@ fn text(value: &str) -> OwnedVariant {
     OwnedVariant::try_from(Variant::from(value)).expect("a text holds no file descriptor")
 }
 
-fn properties(entry: i32, hidden: bool) -> Properties {
-    let label = |label: &str| HashMap::from([("label".to_owned(), text(label))]);
-    match entry {
-        0 => HashMap::from([("children-display".to_owned(), text("submenu"))]),
-        TOGGLE => label(if hidden { "_Show panel" } else { "_Hide panel" }),
-        EDIT => label("_Edit panels…"),
-        LINE => HashMap::from([("type".to_owned(), text("separator"))]),
-        QUIT => label("_Quit PointSlate"),
-        _ => HashMap::new(),
+/// What the menu shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub hidden: bool,
+    /// The names of the panels, and which one is in use.
+    pub panels: Vec<String>,
+    pub active: usize,
+}
+
+impl Shown {
+    fn entries(&self) -> Vec<i32> {
+        let panels = (PANELS..).zip(&self.panels).map(|(entry, _)| entry);
+        [TOGGLE, LINE].into_iter().chain(panels).chain([SECOND_LINE, EDIT, QUIT]).collect()
+    }
+
+    fn panel(&self, entry: i32) -> Option<(usize, &String)> {
+        let index = usize::try_from(entry.checked_sub(PANELS)?).ok()?;
+        Some((index, self.panels.get(index)?))
+    }
+
+    fn wish(&self, entry: i32) -> Option<Wish> {
+        match entry {
+            TOGGLE => Some(Wish::Toggle),
+            EDIT => Some(Wish::Edit),
+            QUIT => Some(Wish::Quit),
+            _ => self.panel(entry).map(|(_, name)| Wish::Use(name.clone())),
+        }
+    }
+
+    fn properties(&self, entry: i32) -> Properties {
+        let label = |label: &str| HashMap::from([("label".to_owned(), text(label))]);
+        match entry {
+            0 => HashMap::from([("children-display".to_owned(), text("submenu"))]),
+            TOGGLE => label(if self.hidden { "_Show panel" } else { "_Hide panel" }),
+            EDIT => label("_Edit panels…"),
+            LINE | SECOND_LINE => HashMap::from([("type".to_owned(), text("separator"))]),
+            QUIT => label("_Quit PointSlate"),
+            _ => self.panel(entry).map_or_else(HashMap::new, |(index, name)| {
+                // One underscore would only mark the letter after it.
+                let mut panel = label(&name.replace('_', "__"));
+                panel.insert("toggle-type".to_owned(), text("radio"));
+                panel.insert("toggle-state".to_owned(), OwnedVariant::from(i32::from(index == self.active)));
+                panel
+            }),
+        }
     }
 }
 
 /// What the tray and the panel both know.
 #[derive(Default)]
 struct Shared {
-    hidden: AtomicBool,
+    shown: Mutex<Shown>,
     /// Counts the changes of the menu.
     revision: AtomicU32,
+}
+
+impl Shared {
+    fn shown(&self) -> MutexGuard<'_, Shown> {
+        // Nothing that holds this can leave it half changed.
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 type Tell = Arc<dyn Fn(Wish) + Send + Sync>;
@@ -211,23 +249,25 @@ struct Menu {
 
 impl Menu {
     fn node(&self, entry: i32, deeper: bool) -> Node {
-        let hidden = self.shared.hidden.load(Ordering::Relaxed);
+        let shown = self.shared.shown();
         let children = if entry == 0 && deeper {
             let child = |entry| {
-                let node: Node = (entry, properties(entry, hidden), Vec::new());
+                let node: Node = (entry, shown.properties(entry), Vec::new());
                 OwnedVariant::try_from(Variant::from(node)).expect("an entry holds no file descriptor")
             };
-            ENTRIES.map(child).into()
+            shown.entries().into_iter().map(child).collect()
         } else {
             Vec::new()
         };
-        (entry, properties(entry, hidden), children)
+        (entry, shown.properties(entry), children)
     }
 
     fn chosen(&self, entry: i32, event: &str) {
-        if event == "clicked"
-            && let Some(wish) = wish(entry)
-        {
+        if event != "clicked" {
+            return;
+        }
+        let wish = self.shared.shown().wish(entry);
+        if let Some(wish) = wish {
             (self.tell)(wish);
         }
     }
@@ -261,14 +301,14 @@ impl Menu {
     }
 
     fn get_group_properties(&self, ids: Vec<i32>, _property_names: Vec<String>) -> Vec<(i32, Properties)> {
-        let hidden = self.shared.hidden.load(Ordering::Relaxed);
+        let shown = self.shared.shown();
         // No numbers means all of them.
-        let ids = if ids.is_empty() { ENTRIES.to_vec() } else { ids };
-        ids.into_iter().map(|id| (id, properties(id, hidden))).collect()
+        let ids = if ids.is_empty() { shown.entries() } else { ids };
+        ids.into_iter().map(|id| (id, shown.properties(id))).collect()
     }
 
     fn get_property(&self, id: i32, name: String) -> zbus::fdo::Result<OwnedVariant> {
-        let mut all = properties(id, self.shared.hidden.load(Ordering::Relaxed));
+        let mut all = self.shared.shown().properties(id);
         all.remove(&name).ok_or_else(|| zbus::fdo::Error::InvalidArgs("there is no such property".into()))
     }
 
@@ -300,8 +340,8 @@ pub struct Tray {
 
 impl Tray {
     /// Puts the two objects on the session bus. `tell` and `token` run on GTK's main loop.
-    pub async fn new(hidden: bool, tell: fn(Wish), token: fn(String)) -> zbus::Result<Self> {
-        let shared = Arc::new(Shared { hidden: AtomicBool::new(hidden), revision: AtomicU32::new(1) });
+    pub async fn new(shown: Shown, tell: fn(Wish), token: fn(String)) -> zbus::Result<Self> {
+        let shared = Arc::new(Shared { shown: Mutex::new(shown), revision: AtomicU32::new(1) });
         // The desktop's calls arrive on a thread of zbus's own.
         let tell: Tell = Arc::new(move |wish| glib::MainContext::default().invoke(move || tell(wish)));
         let pictures = SIZES.into_iter().filter_map(|size| Some((size, size, picture(size).ok()?))).collect();
@@ -353,15 +393,16 @@ impl Tray {
         self.bus.clone()
     }
 
-    /// The menu says what a click would do, so it has to know this.
-    pub fn set_hidden(&self, hidden: bool) {
-        if self.shared.hidden.swap(hidden, Ordering::Relaxed) == hidden {
+    /// Keeps the menu up to date.
+    pub fn show(&self, shown: Shown) {
+        if *self.shared.shown() == shown {
             return;
         }
+        *self.shared.shown() = shown;
         let revision = self.shared.revision.fetch_add(1, Ordering::Relaxed) + 1;
         let bus = self.bus.clone();
         glib::spawn_future_local(async move {
-            // A tray that misses this shows the old word until the next change. A click does the same either way.
+            // A tray that misses this shows the old menu until the next change. A click does the same either way.
             let _ = bus.emit_signal(None::<&str>, MENU_PATH, MENU, "LayoutUpdated", &(revision, 0i32)).await;
         });
     }
@@ -371,13 +412,31 @@ impl Tray {
 mod tests {
     use super::*;
 
+    fn shown(hidden: bool) -> Shown {
+        Shown { hidden, panels: vec!["Browser".to_owned(), "my_own".to_owned()], active: 1 }
+    }
+
     #[test]
     fn the_menu_says_what_a_click_would_do() {
-        let label = |entry, hidden| String::try_from(properties(entry, hidden).remove("label").expect("it has a label")).expect("a text");
+        let label =
+            |entry, hidden| String::try_from(shown(hidden).properties(entry).remove("label").expect("it has a label")).expect("a text");
         assert_eq!(label(TOGGLE, false), "_Hide panel");
         assert_eq!(label(TOGGLE, true), "_Show panel");
-        assert_eq!(ENTRIES.map(wish), [Some(Wish::Toggle), Some(Wish::Edit), None, Some(Wish::Quit)]);
-        assert_eq!(wish(0), None, "the menu itself");
+        assert_eq!(label(PANELS + 1, false), "my__own", "not a letter to press");
+        let wishes: Vec<_> = shown(false).entries().into_iter().map(|entry| shown(false).wish(entry)).collect();
+        let panel = |name: &str| Some(Wish::Use(name.to_owned()));
+        assert_eq!(wishes, [Some(Wish::Toggle), None, panel("Browser"), panel("my_own"), None, Some(Wish::Edit), Some(Wish::Quit)]);
+        assert_eq!(
+            [0, PANELS + 2, -1, i32::MIN].map(|entry| shown(false).wish(entry)),
+            [None, None, None, None],
+            "the menu itself, and nothing"
+        );
+    }
+
+    #[test]
+    fn the_panel_in_use_is_marked() {
+        let mark = |entry| shown(false).properties(entry).remove("toggle-state").and_then(|state| i32::try_from(state).ok());
+        assert_eq!([PANELS, PANELS + 1, EDIT].map(mark), [Some(0), Some(1), None]);
     }
 
     #[test]
@@ -397,9 +456,9 @@ mod tests {
 
     #[test]
     fn the_whole_menu_has_every_entry() {
-        let menu = Menu { tell: Arc::new(|_| {}), shared: Arc::default() };
-        assert_eq!(menu.get_layout(0, -1, Vec::new()).1.2.len(), ENTRIES.len());
+        let menu = Menu { tell: Arc::new(|_| {}), shared: Arc::new(Shared { shown: Mutex::new(shown(false)), ..Shared::default() }) };
+        assert_eq!(menu.get_layout(0, -1, Vec::new()).1.2.len(), 7);
         assert_eq!(menu.get_layout(0, 0, Vec::new()).1.2.len(), 0, "only the menu itself was asked for");
-        assert_eq!(menu.get_group_properties(Vec::new(), Vec::new()).len(), ENTRIES.len());
+        assert_eq!(menu.get_group_properties(Vec::new(), Vec::new()).len(), 7);
     }
 }

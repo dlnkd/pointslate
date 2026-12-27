@@ -321,6 +321,33 @@ impl Ui {
         });
     }
 
+    /// Puts the panel of this name on the screen, from the tray icon's menu.
+    pub(super) fn use_panel(self: &Rc<Self>, name: &str) {
+        self.set_shown(true);
+        let index = self.stored.borrow().panels().iter().position(|panel| panel.name() == name);
+        let Some(index) = index else { return };
+        if self.editing.borrow().is_none() {
+            let next = self.stored.borrow().using(index);
+            let Ok(next) = next else { return };
+            if next == *self.stored.borrow() {
+                return;
+            }
+            let known = self.known.borrow().clone();
+            if let Ok(saved) = saving::commit(&self.folder, Expected::Known(known.as_ref()), &next) {
+                println!("panels: saved revision {}", saved.revision);
+                let panel = saved.panel().clone();
+                self.stored.replace(saved.clone());
+                self.known.replace(Some(saved));
+                self.unreadable.set(None);
+                self.take_over(panel, "panels: another one is in use");
+                return;
+            }
+            // It couldn't be saved, or not without a question. The editing window is where that is said and asked.
+            self.open_editor();
+        }
+        self.change(move |saved| saved.using(index));
+    }
+
     /// Makes a change to the panels, once the draft of the one in use is saved or given up.
     pub(super) fn change(self: &Rc<Self>, make: impl FnOnce(&Saved) -> Result<Saved, Denied> + 'static) {
         self.settle_draft(move |ui| ui.change_now(make));

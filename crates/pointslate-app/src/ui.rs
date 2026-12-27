@@ -24,7 +24,7 @@ use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 use crate::panels::Folder;
 use crate::store;
 use crate::tile::{TileView, Trouble};
-use crate::tray::{Tray, Wish};
+use crate::tray::{self, Tray, Wish};
 
 mod access;
 mod edit;
@@ -639,12 +639,14 @@ impl Ui {
     async fn join_tray(self: Rc<Self>) {
         let tell = |wish| {
             if let Some(ui) = UI.with_borrow(Clone::clone) {
-                println!("tray: {wish:?}");
+                // Not the name of a panel, which is the user's own words.
+                println!("tray: {}", if let Wish::Use(_) = wish { "Use".to_owned() } else { format!("{wish:?}") });
                 match wish {
                     Wish::Toggle => {
                         let hidden = ui.panel.borrow().hidden();
                         ui.set_shown(hidden);
                     }
+                    Wish::Use(name) => ui.use_panel(&name),
                     Wish::Edit => ui.open_editor(),
                     Wish::Quit => ui.quit(),
                 }
@@ -655,8 +657,8 @@ impl Ui {
                 ui.token.set(Some(token).filter(|token| !token.is_empty()));
             }
         };
-        let hidden = self.panel.borrow().hidden();
-        let tray = match Tray::new(hidden, tell, token).await {
+        let shown = self.in_tray();
+        let tray = match Tray::new(shown, tell, token).await {
             Ok(tray) => tray,
             Err(error) => {
                 println!("tray: no session bus: {error}");
@@ -665,9 +667,18 @@ impl Ui {
         };
         let bus = tray.bus();
         self.tray.replace(Some(tray));
+        // Something may have changed while that took place.
+        self.draw();
         drop(self);
         let ended = Tray::stay(bus, |there| println!("tray: {}", if there { "the icon is there" } else { "there is none" })).await;
         println!("tray: the session bus is gone: {ended:?}");
+    }
+
+    /// What the tray icon's menu shows.
+    fn in_tray(&self) -> tray::Shown {
+        let stored = self.stored.borrow();
+        let panels = stored.panels().iter().map(|panel| panel.name().to_owned()).collect();
+        tray::Shown { hidden: self.panel.borrow().hidden(), panels, active: stored.active() }
     }
 
     /// Shows the panel or takes it off the screen. It comes back paused, where it was.
@@ -677,9 +688,6 @@ impl Ui {
         }
         self.stop_drag();
         self.send(if shown { Event::Show } else { Event::Hide });
-        if let Some(tray) = &*self.tray.borrow() {
-            tray.set_hidden(!shown);
-        }
         if shown {
             self.place();
         }
@@ -850,6 +858,9 @@ impl Ui {
     }
 
     fn draw(&self) {
+        if let Some(tray) = &*self.tray.borrow() {
+            tray.show(self.in_tray());
+        }
         let panel = self.panel.borrow();
         let mode = panel.mode();
         // The panel must never cover the desktop's question, or the window that explains it: "Deny" could be under it.
