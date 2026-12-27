@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -99,6 +99,33 @@ def colors():
     sh("pkill -x pointslate; sleep .4"); globals()["panel"](); l, t, *_ = box(); got = Image.open(shot(f"{OUT}/p25-own.png")).convert("RGB").getpixel((l + 24, t + 24)); ok("after a new start", "#%02x%02x%02x" % got, color)
     menu(); act(on(3)); ok("and it is still saved", saved_ones(), [f"Saved color 1, {color}"]); ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
 
+SIZE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+desk = Atspi.get_desktop(0)
+for n in range(desk.get_child_count()):
+    app = desk.get_child_at_index(n)
+    if app.get_name() == 'pointslate':
+        for w in range(app.get_child_count()):
+            o = app.get_child_at_index(w)
+            if o.get_name() == 'Edit slates': e = o.get_component_iface().get_extents(Atspi.CoordType.WINDOW); print(e.width, e.height)"""
+def now():
+    """The size of the editing window."""
+    return sh(f"echo {base64.b64encode(SIZE.encode()).decode()} | base64 -d | timeout 20 python3 -").splitlines()[-1]
+def steady():
+    """The editing window keeps its size when a color is made, saved and forgotten."""
+    def pick(name): act("Custom…"); time.sleep(.5); act(name); act("Select"); time.sleep(.5)
+    begin(allow=False); menu(); act(first()); start = now(); sizes = {}
+    ok("it has a size", len(start.split()) == 2 and int(start.split()[0]) > 600 or start, True)
+    pick("Dark Red"); sizes["custom"] = now(); act("Save color"); sizes["saved"] = now(); shot(f"{OUT}/p25-steady1.png"); act("Forget color"); sizes["forgotten"] = now(); ok("the same size all the time", {name: size for name, size in sizes.items() if size != start}, {})
+
+def steady12():
+    """The same with as many saved colors as there can be."""
+    begin(allow=False); menu(); act(first()); start = now(); sizes = {}; key("alt", "c"); time.sleep(.6)
+    for count in (7, 12):
+        colors = ",".join(f'"#{n * 20:02x}8040"' for n in range(count)); sh(f"mkdir -p {CONFIG}; echo '{{\"version\":1,\"colors\":[{colors}]}}' > {CONFIG}/colors.json"); menu(); act(first()); sizes[count] = now()
+        if count == 12: act("Saved color 12, #dc8040"); sizes["used"] = now(); shot(f"{OUT}/p25-steady12.png"); act("Forget color"); sizes[11] = now(); shot(f"{OUT}/p25-steady11.png"); act("Undo")
+        key("alt", "c"); time.sleep(.6)
+    ok("the same size all the time", {name: size for name, size in sizes.items() if size != start}, {})
+
 def over():
     """With the editing window open: the slate is above every window, wherever it is dragged, and its padding can be set."""
     s = begin(allow=False); menu(); time.sleep(.5); l, t, r, b = s["box"]
@@ -191,5 +218,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() == 'spin button' and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

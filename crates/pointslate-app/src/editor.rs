@@ -71,6 +71,8 @@ enum Recording {
 
 /// How many colors are next to each other.
 const SWATCHES: usize = 6;
+/// How wide and high one is, with its border. The sizes in style.css are these too.
+const SWATCH: i32 = 34;
 
 /// One place of the picture, or two for a wide button.
 struct Pick {
@@ -334,15 +336,23 @@ impl TileEditor {
         }
         let own = gtk::ToggleButton::builder().css_classes(["swatch"]).group(&colors[0]).visible(false).build();
         let custom = gtk::Button::builder().label("Custom…").tooltip_text("Choose any color").build();
-        color_row.append(&own);
+        // The room for it is always there, so that nothing moves when it comes and goes. The same goes for every color that
+        // can be saved, below.
+        let own_place = gtk::Box::builder().width_request(SWATCH).height_request(SWATCH).build();
+        own_place.append(&own);
+        color_row.append(&own_place);
         color_row.append(&custom);
-        let none_saved = gtk::Label::builder().label("None yet").xalign(0.0).css_classes(["dim-label"]).build();
-        let saved_rows = gtk::Grid::builder().row_spacing(8).column_spacing(10).valign(gtk::Align::Center).build();
+        let none_saved =
+            gtk::Label::builder().label("None yet").xalign(0.0).valign(gtk::Align::Start).margin_top(7).css_classes(["dim-label"]).build();
+        let saved_rows = gtk::Grid::builder().row_spacing(8).column_spacing(10).valign(gtk::Align::Start).build();
         saved_rows.set_accessible_role(gtk::AccessibleRole::Group);
-        let keep = gtk::Button::builder().use_underline(true).valign(gtk::Align::Start).build();
+        let keep = gtk::Button::builder().use_underline(true).hexpand(true).valign(gtk::Align::Start).build();
         let saved_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-        saved_row.append(&none_saved);
-        saved_row.append(&saved_rows);
+        let (across, down) = (SWATCHES as i32, MOST.div_ceil(SWATCHES) as i32);
+        let saved_place = gtk::Box::builder().width_request(across * (SWATCH + 10) - 10).height_request(down * (SWATCH + 8) - 8).build();
+        saved_place.append(&none_saved);
+        saved_place.append(&saved_rows);
+        saved_row.append(&saved_place);
         saved_row.append(&keep);
         let icons = choices(ICONS.iter().map(|&(_, name)| name), "glyph");
         let icon_rows = gtk::Grid::builder().row_spacing(4).column_spacing(4).build();
@@ -365,6 +375,8 @@ impl TileEditor {
         inspector.attach(&record, 1, 4, 1, 1);
         inspector.attach(&does, 1, 5, 1, 1);
         let saved_name = row_name("Saved", None);
+        saved_name.set_valign(gtk::Align::Start);
+        saved_name.set_margin_top(7);
         inspector.attach(&color_name, 0, 6, 1, 1);
         inspector.attach(&color_row, 1, 6, 1, 1);
         inspector.attach(&saved_name, 0, 7, 1, 1);
