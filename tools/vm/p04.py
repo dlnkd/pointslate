@@ -32,8 +32,9 @@ def keys(): return new("ps/receiver.log", "down |up ")
 def chord(*names): return [f"down {n}" for n in names] + [f"up {n}" for n in reversed(names)]
 CTRL_L, CTRL_SHIFT_T = chord("Control_L", "l"), chord("Control_L", "Shift_L", "T")
 
-def arm(s):
-    request("allow"); click(*PAGE); time.sleep(.3); click(*s["status"]); time.sleep(.3)
+NONE = "Nothing was sent: there is no keyboard access."
+def allow(s):
+    request("allow"); click(*PAGE); time.sleep(.3)
 
 def close():
     # In calls of their own: pkill -f also matches the shell that runs it, if that mentions the same name.
@@ -44,7 +45,7 @@ def t01():
     close(); sh(f"rm -rf {STATE} {CONFIG}"); sh("rm -rf ps/ffprofile; mkdir -p ps/ffprofile; echo " + base64.b64encode(SERVER.encode()).decode() + " | base64 -d > ps/server.py; "
        "printf 'user_pref(\"browser.aboutwelcome.enabled\",false);user_pref(\"datareporting.policy.dataSubmissionEnabled\",false);user_pref(\"termsofuse.bypassNotification\",true);user_pref(\"browser.search.suggest.enabled\",false);' > ps/ffprofile/user.js")
     start("python3 ps/server.py", "$HOME/ps/web.log"); start(f"firefox --no-remote --profile $HOME/ps/ffprofile {URL}", "/dev/null"); time.sleep(12)
-    plug(); seen = 0; panel(); s = where(); arm(s)
+    plug(); seen = 0; panel(); s = where(); allow(s)
     def address(press, act, times):
         good = 0
         for n in range(times):
@@ -77,7 +78,7 @@ def t01():
 
 def t02():
     global seen
-    plug(); fresh(); seen = 0; s = where(); arm(s); base = recv(); A, R = s["tile"], s["reopen"]; l, t, r, b = s["box"]; keys()
+    plug(); fresh(); seen = 0; s = where(); allow(s); base = recv(); A, R = s["tile"], s["reopen"]; l, t, r, b = s["box"]; keys()
     holds = [.05]*17 + [.62]*5 + [2.0]*3
     for name, press in (("mouse", lambda p, hold=.05: click(*p, hold=hold)), ("touch", tap)):
         for hold in holds: press(A, hold)
@@ -101,26 +102,24 @@ def t02():
 def t03():
     global seen
     print("      data from an earlier run:", sh("find ~/.var/app/com.dlnkd.PointSlate ~/.config/pointslate -type f 2>/dev/null | wc -l"), "files")
-    fresh(); seen = 0; s = where(); tries = lambda: len(log("access requested"))
-    for tile in ("tile", "reopen"): click(*s[tile]); time.sleep(.2)
-    ok("preview works without access", (tries(), [line.split(": ")[1] for line in log("^tap")], keys()), (0, ["Ctrl+L goes to the address bar in Firefox. Nothing was sent. To use it, press Enable.", "Ctrl+Shift+T reopens the last closed tab in Firefox. Nothing was sent. To use it, press Enable."], []))
-    request("deny"); ok("deny", (log("access")[-1], tries(), portal("session")), ("access refused: Denied", 1, 0)); shot(f"{OUT}/t03-denied.png")
-    key("alt", "f4"); time.sleep(.5); click(*s["status"]); time.sleep(1.2); key("ret"); time.sleep(.8)
-    ok("cancel setup with Not now: nothing is asked", (tries(), portal("request")), (1, 0))
-    click(400, 200); time.sleep(.2); keys(); click(*s["tile"]); time.sleep(.3); ok("no key events without access", keys(), [])
-    request("allow"); ok("approve once", (log("access")[-1], tries(), portal("session")), ("access granted", 2, 1))
+    fresh(); seen = 0; s = where(); tries = lambda: len(log("^access requested"))
+    for tile in ("tile", "reopen"):
+        click(*s[tile]); time.sleep(1); ok(f"without access a tap on {tile} explains, and sends and asks nothing", (tries(), log("^tap")[-1].split(": ", 1)[1], keys(), "Enable shortcuts" in names()), (0, NONE, [], True))
+        key("ret"); time.sleep(.8); ok("cancel setup with Not now: nothing is asked", (tries(), portal("request"), "Enable shortcuts" in names()), (0, 0, False))
+    request("deny"); ok("deny", (log("^access")[-1], tries(), portal("session")), ("access refused: Denied", 1, 0)); shot(f"{OUT}/t03-denied.png")
+    key("alt", "f4"); time.sleep(.5); click(400, 200); time.sleep(.2); keys(); click(*s["tile"]); time.sleep(.8); ok("no key events without access", keys(), []); key("esc"); time.sleep(.5); keys()
+    request("allow"); ok("approve once", (log("^access")[-1], tries(), portal("session")), ("access granted", 2, 1))
     quit_app(s); ok("quit ends the access", (sh("pgrep -x pointslate"), portal("session")), ("", 0))
-    panel(); s = where(); click(400, 200); time.sleep(.2); keys(); click(*s["tile"]); click(*s["status"]); time.sleep(1); key("ret"); time.sleep(.5)
+    panel(); s = where(); click(400, 200); time.sleep(.2); keys(); click(*s["tile"]); time.sleep(1); key("ret"); time.sleep(.5)
     ok("a fresh start: no restored access, nothing asked, no key events", (tries(), portal("session"), portal("request"), keys()), (0, 0, 0, []))
 
 def t04():
     global seen
-    plug(); fresh(); seen = 0; s = where(); arm(s); keys(); click(*s["tile"]); time.sleep(.4); ok("before", keys(), CTRL_L)
+    plug(); fresh(); seen = 0; s = where(); allow(s); keys(); click(*s["tile"]); time.sleep(.4); ok("before", keys(), CTRL_L)
     end_access(); shot(f"{OUT}/t04-lost.png")
     ok("End in Plasma's tray", (log("keyboard")[-1], portal("session")), ("keyboard: Lost", 0))
-    click(*s["tile"]); click(*s["reopen"]); time.sleep(.3); ok("taps only explain", (keys(), len(log("access requested"))), ([], 1))
-    request("allow"); click(*PAGE); time.sleep(.2); click(*s["tile"]); time.sleep(.3); ok("allowed again, not armed: nothing", keys(), [])
-    click(*s["status"]); time.sleep(.2); ok("arming sends nothing", keys(), []); click(*s["reopen"]); time.sleep(.4); ok("armed: a new tap sends one chord", keys(), CTRL_SHIFT_T)
+    click(*s["tile"]); time.sleep(1); ok("a tap only explains", (keys(), len(log("^access requested"))), ([], 1)); key("esc"); time.sleep(.5); keys()
+    request("allow"); click(*PAGE); time.sleep(.3); ok("allowed again: nothing by itself", keys(), []); click(*s["reopen"]); time.sleep(.4); ok("a new tap sends one chord", keys(), CTRL_SHIFT_T)
     finger("begin", 0, *s["tile"]); time.sleep(.2); sh("systemctl --user restart plasma-xdg-desktop-portal-kde"); time.sleep(2); finger("end", 0); time.sleep(.4)
     ok("access ends while a finger is down: its release sends nothing", (log("keyboard: Lost"), keys()), (["keyboard: Lost"]*2, []))
 

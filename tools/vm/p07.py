@@ -18,7 +18,7 @@ def status(): return log("^tap\\|^screen\\|^keyboard\\|^the computer")[-1]
 
 def begin():
     global seen
-    fresh(); seen = 0; s = where(); request("allow"); click(400, 200); click(*s["status"]); time.sleep(.3); keys(); return s
+    fresh(); seen = 0; s = where(); request("allow"); click(400, 200); keys(); return s
 def strace(options):
     sh(f"sudo pkill strace; sleep .2; rm -f ps/st.log; sudo setsid nohup strace -f -o $HOME/ps/st.log {options} -p $(pgrep -x pointslate) > /dev/null 2>&1 < /dev/null &"); time.sleep(.6)
 def connection():
@@ -41,7 +41,7 @@ def faults():
             ok(f"write {step} of 7 fails {name}: {len([e for e in got if e.startswith('down')])} keys arrived, all came up", balanced(got), True)
             ok("   the panel says so, has given up its access, and typing is plain", ("may have been sent" in said or "may have been sent" in log("^tap")[-1], portal("session"), typing_is_plain()), (True, 0, True))
     request("allow"); click(400, 200); time.sleep(.3); ok("allowed again: nothing is repeated", keys(), [])
-    click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(.4); ok("a new tap works", keys(), CTRL_SHIFT_T)
+    click(*s["reopen"]); time.sleep(.4); ok("a new tap works", keys(), CTRL_SHIFT_T)
 
 def killed():
     for step in range(1, 8):
@@ -49,7 +49,7 @@ def killed():
         click(*s["reopen"]); time.sleep(1); got = keys(); sh("sudo pkill strace")
         ok(f"killed at write {step} of 7: {len([e for e in got if e.startswith('down')])} keys arrived, all came up", (sh("pgrep -x pointslate"), balanced(got)), ("", True))
         ok("   the access is gone, and typing is plain", (portal("session"), typing_is_plain()), (0, True))
-    panel(); s = where(); click(400, 200); time.sleep(.3); ok("a new start repeats nothing", (keys(), log("access")), ([], []))
+    panel(); s = where(); click(400, 200); time.sleep(.3); ok("a new start repeats nothing", (keys(), log("^access")), ([], []))
 
 def silent():
     s = begin(); fd = connection(); strace(f"-e trace=recvmsg,recvfrom --trace-fds={fd} -e inject=recvmsg:error=EAGAIN -e inject=recvfrom:error=EAGAIN")
@@ -64,9 +64,8 @@ def lock():
     finger("begin", 0, *T); time.sleep(.2); until(True); shot(f"{OUT}/t09-locked.png"); finger("end", 0); time.sleep(.2); click(*T); tap(T); time.sleep(.3)
     ok("locked during a press: the panel knows", log("^screen")[-1], "screen: locked"); until(False); shot(f"{OUT}/t09-unlocked.png")
     ok("after unlocking: nothing was sent", (log("^screen")[-1], keys()), ("screen: unlocked", []))
-    click(400, 200); time.sleep(.2); click(*T); time.sleep(.4); ok("the panel is paused: a tap does nothing", keys(), [])
-    click(*s["status"]); time.sleep(.3); ok("arming sends nothing", keys(), []); click(*T); time.sleep(.4); ok("armed again: one shortcut", keys(), CTRL_L)
-    click(*s["status"]); time.sleep(.2); until(True); until(False); click(400, 200); click(*s["status"]); time.sleep(.3); click(*T); time.sleep(.4); ok("locked while paused: works again once armed", keys(), CTRL_L)
+    click(400, 200); time.sleep(.3); keys(); click(*T); time.sleep(.4); ok("a new tap: one shortcut", keys(), CTRL_L)
+    until(True); until(False); click(400, 200); click(*T); time.sleep(.4); ok("locked once more: works again at once", keys(), CTRL_L)
 
 def press(spot):
     move(spot[0] + 2, spot[1]); time.sleep(.1); move(*spot); time.sleep(.1); button(True); time.sleep(.2)
@@ -90,14 +89,13 @@ def sleep(ways):
         ok(f"{name}: it really slept, for {asleep() - before:.0f} s", asleep() - before > 4, True)
         button(False); time.sleep(.5); print("      the panel heard:", log("^the computer\\|^screen") or "nothing yet"); sh(f"loginctl unlock-session {SEAT}"); time.sleep(3)
         ok("   letting go afterwards sends nothing", [k for k in keys() if "WakeUp" not in k], [])
-        click(400, 200); time.sleep(.2); click(*T); time.sleep(.4); ok("   the panel is paused: a tap does nothing", keys(), []); shot(f"{OUT}/t09-slept.png"); print("      the panel heard:", log("^the computer\\|^screen"))
-        click(*s["status"]); time.sleep(.3); click(*T); time.sleep(.4); ok("   armed again: one shortcut", keys(), CTRL_L)
+        click(400, 200); time.sleep(.2); shot(f"{OUT}/t09-slept.png"); print("      the panel heard:", log("^the computer\\|^screen"))
+        click(*T); time.sleep(.4); ok("   a new tap: one shortcut", keys(), CTRL_L)
 
 def switch():
     """Leaving for a text console. The system then reports the mouse button as released, so a tap can end as the desktop is left. Nothing may follow after that."""
     s = begin(); T = s["tile"]; here = sh("sudo fgconsole"); press(T); key("ctrl", "alt", "f5"); time.sleep(2); away = sh("sudo fgconsole"); left = keys(); button(False); time.sleep(.3); sh(f"sudo chvt {here}"); time.sleep(3)
     print("      as the desktop was left:", log("^tap"), left or "no keys arrived"); ok("switched to a text console and back during a press: nothing is sent after coming back", (away, keys()), ("5", []))
-    click(400, 200); time.sleep(.2); keys(); click(*T); time.sleep(.4); ok("the panel is paused: a tap does nothing", keys(), [])
-    text("a"); time.sleep(.3); ok("typing is plain", keys(), chord("a")); click(*s["status"]); time.sleep(.3); click(*T); time.sleep(.4); ok("armed again: one shortcut", keys(), CTRL_L)
+    click(400, 200); time.sleep(.2); keys(); text("a"); time.sleep(.3); ok("typing is plain", keys(), chord("a")); click(*T); time.sleep(.4); ok("a new tap: one shortcut", keys(), CTRL_L)
 
 if __name__ == "__main__": run({"faults": faults, "killed": killed, "silent": silent, "lock": lock, "sleep": lambda: sleep(WAYS[:1]), "suspend": lambda: sleep(WAYS[1:]), "switch": switch}, sys.argv[1:])

@@ -1,5 +1,16 @@
 # Interaction details for the first build
 
+> **Changed on 2026-12-27.** This is the design that the project started from. The program differs from it now, by dlnkd's decisions:
+>
+> - **The slate** (called panel here) is only its buttons. The grip, the name, the status, Edit and the handle are gone. It is dragged by any place that isn't a button, and a pull at a corner makes everything on it larger or smaller.
+> - **Preview, Paused, Ready and Arm are gone.** The first press on a button asks for the keyboard. With that, the buttons always work, except while the screen is locked or a window of PointSlate's is open.
+> - **The slate says nothing when a press worked.** If it didn't, a short message next to the slate says why.
+> - **The tray icon** hides and shows the slate. Its menu has every slate, Edit slates and Quit. A right click on the slate opens the editing window too.
+> - **One editing window** has the list of slates and the draft of the marked one. Slates have as many columns and rows as they need, and buttons can be of any width.
+> - **Colors, icons, images, opacity and text color** go beyond the table of swatches, which are still the ready-made colors.
+>
+> What still holds: the slate never takes the keyboard, the sizes of a button at 100% (Standard) and the space of 6 between two, the ready-made colors, moving and swapping in the draft, saving and its failures, and importing. The record is [Redesign-2026-12.md](../../evidence/Redesign-2026-12.md).
+
 The mockups show the proposed behavior of a six-button Browser panel and the editor. In the PDF, Edit goes to page 5. Cancel and Save panel return to page 4. These links navigate between drawings. They do not retain edits or send commands.
 
 ## The panel

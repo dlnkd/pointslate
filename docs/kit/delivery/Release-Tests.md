@@ -1,5 +1,7 @@
 # Pinrow test record
 
+> **Since the redesign of 2026-12-27** there is no Arm, Pause, Preview or Collapse: see the top of the [interaction spec](../design/Interaction-Spec.md). Where a test says to arm, allow the keyboard once and click the target window. Where it says to pause or collapse, hide the slate with the tray icon.
+
 Copy this file for each release candidate. Do not reuse pass marks from a previous package. Use Pass, Fail, Blocked, or Not applicable with an explanation. A blocked required test cannot qualify a build. The example checker tests the design contract only.
 
 | Field | Record |

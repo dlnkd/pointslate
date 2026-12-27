@@ -4,6 +4,8 @@ A working record. Last updated 2026-12-18 with P08, package of commit `972a14f`.
 
 On 2026-12-24 the Fedora column was repeated with the package of P22, commit `1504c1b`, with the computer off the internet for everything but the install ([P22](evidence/P22.md)): every row but the one for faults and crashes, which is for the build without a package. Kubuntu was not.
 
+On 2026-12-27 the program got another design ([record](evidence/Redesign-2026-12.md)). The two columns below are for builds before it. The build of commit `9c469e3` and those just before it were checked in the Kubuntu VM (Plasma 6.6) by `tools/vm/p25.py` and the changed checks of P02 to P08, and dlnkd uses it on the physical PC with Nobara 44 and Plasma 6.8.4, with a mouse. Fedora KDE wasn't repeated with it.
+
 **What may be promised now:** KDE Plasma on Wayland, with a **mouse**, on the two systems of the first table. Nothing else has a complete record from installation to the first tap.
 
 | | Fedora KDE 45, Plasma 6.8.4 | Kubuntu 26.04 LTS, Plasma 6.6.6 |
@@ -27,7 +29,7 @@ On 2026-12-24 the Fedora column was repeated with the package of P22, commit `15
 
 | System | Tried | Not tried |
 |---|---|---|
-| Nobara 44, Plasma 6.8.4, physical PC | Plain build of P02 and P03 with a real mouse: works, as the user reported | The Flatpak, and everything after P03 |
+| Nobara 44, Plasma 6.8.4, physical PC | The Flatpak of `e679289`, with a real mouse: T01 and T02 pass. Builds of the new design up to `466d0b6`, in daily use by dlnkd | T10 with a real monitor, a real touchscreen, and the rest of the first table |
 | openSUSE Tumbleweed, Plasma 6.8.4 | Plain build of P07: sleep, with and without a lock, and the console switch pass | Everything else |
 | Arch Linux, Plasma 6.8.4 | Plain build of P02, the panel without shortcuts: pass | Everything else |
 

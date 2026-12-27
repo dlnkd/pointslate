@@ -15,7 +15,7 @@ CTRL_L = ["down Control_L", "down l", "up l", "up Control_L"]
 
 def ready():
     global seen
-    plug(); fresh(); seen = 0; s = where(); request("allow"); click(400, 200); click(*s["status"]); time.sleep(.3); keys(); return s
+    plug(); fresh(); seen = 0; s = where(); request("allow"); click(400, 200); time.sleep(.3); keys(); return s
 
 def t05():
     s = ready(); T = s["tile"]; l, t, r, b = s["box"]; away = (l - 100, t - 50)
@@ -24,18 +24,12 @@ def t05():
         finger("begin", 0, *T); time.sleep(.05); finger("move", 0, *away); time.sleep(.05); finger("move", 0, *T); time.sleep(.05); finger("end", 0); time.sleep(.05)
     time.sleep(.6); ok("slide out, back and release, 5 by mouse and 5 by touch: nothing", keys(), [])
     tap(T); time.sleep(.4); ok("a tap still works", keys(), CTRL_L)
-    # KWin only delivers clicks during a touch if the mouse is on the panel already.
-    def interrupt(name, spot, undo):
-        move(spot[0] + 2, spot[1]); time.sleep(.2); move(*spot); time.sleep(.3)
-        finger("begin", 0, *T); time.sleep(.2); button(True); time.sleep(.05); button(False); time.sleep(.6); finger("end", 0); time.sleep(.4)
+    def interrupt(name, do, undo):
+        finger("begin", 0, *T); time.sleep(.2); do(); time.sleep(.6); finger("end", 0); time.sleep(.4)
         ok(f"{name} while a finger is on a tile: nothing", keys(), [])
-        undo(); time.sleep(.8); click(400, 200); time.sleep(.6); click(*s["status"]); time.sleep(.3); keys(); tap(T); time.sleep(.4); ok("works again once armed", keys(), CTRL_L); time.sleep(.6)
-    interrupt("pausing", s["status"], lambda: None)
-    interrupt("opening the editor", s["edit"], lambda: key("alt", "f4"))
-    def expand():
-        h = box(); click((h[0]+h[2])//2, (h[1]+h[3])//2)
-    interrupt("opening the panel's window", s["grip"], lambda: key("alt", "f4"))
-    collapse(s); expand(); time.sleep(.5); click(400, 200); click(*s["status"]); time.sleep(.3); keys(); tap(T); time.sleep(.4); ok("collapsed and brought back, it works once armed", keys(), CTRL_L)
+        undo(); time.sleep(.8); click(400, 200); time.sleep(.6); keys(); tap(T); time.sleep(.4); ok("works again at once", keys(), CTRL_L); time.sleep(.6)
+    interrupt("hiding the panel", toggle, toggle)
+    interrupt("opening the editing window", menu, lambda: key("alt", "f4"))
     finger("begin", 0, *T); time.sleep(.2); sh("loginctl lock-session $(loginctl list-sessions --no-legend | awk '$4==\"seat0\"{print $1}')"); time.sleep(3); shot(f"{OUT}/t05-locked.png")
     finger("end", 0); time.sleep(.3); tap(T); time.sleep(.5); sh("loginctl unlock-session $(loginctl list-sessions --no-legend | awk '$4==\"seat0\"{print $1}')"); time.sleep(2.5)
     ok("locking the screen while a finger is on a tile, and tapping there while it is locked: nothing", keys(), []); shot(f"{OUT}/t05-unlocked.png")

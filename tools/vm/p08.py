@@ -18,25 +18,24 @@ def hold(code, down): send({"type": "key", "data": {"key": {"type": "qcode", "da
 def said(): return log("^tap")[-1].split(": ", 1)[1]
 def begin(names, first=0, french=False):
     global seen
-    layouts(names); layout(first); fresh(); seen = 0; s = where(); request("allow", french=french); click(400, 200); time.sleep(.2); start = got(); click(*s["status"]); time.sleep(.3)
-    ok(f"{names}: allowed and armed, and no key reached the app", (log("access")[-1], start + got()), ("access granted", [])); return s
+    layouts(names); layout(first); fresh(); seen = 0; s = where(); request("allow", french=french); click(400, 200); time.sleep(.2); start = got(); time.sleep(.3)
+    ok(f"{names}: allowed, and no key reached the app", (log("^access")[-1], start + got()), ("access granted", [])); return s
 
 def first():
     """From a system without PointSlate to the first shortcut, the way a user does it. Needs ~/PointSlate-test.flatpak in the VM."""
     global seen
     layouts("us"); sh("pkill -x pointslate; pkill -x receiver; flatpak uninstall --user -y --delete-data com.dlnkd.PointSlate"); ok("not installed", sh("flatpak info com.dlnkd.PointSlate > /dev/null 2>&1; echo $?"), "1")
-    began = time.time(); sh("flatpak install --user -y ~/PointSlate-test.flatpak"); ok("one command installs it", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate").split(), ["[Context]", "sockets=wayland;", "[Session", "Bus", "Policy]", "org.mpris.MediaPlayer2.*=talk"]); print(f"      {time.time() - began:.0f} s")
+    began = time.time(); sh("flatpak install --user -y ~/PointSlate-test.flatpak"); ok("one command installs it", sh("flatpak info --user --show-permissions com.dlnkd.PointSlate").split(), ["[Context]", "sockets=wayland;", "[Session", "Bus", "Policy]", "org.kde.StatusNotifierWatcher=talk", "org.mpris.MediaPlayer2.*=talk"]); print(f"      {time.time() - began:.0f} s")
     start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); seen = 0
     key("meta_l"); time.sleep(2); text("pointslate"); time.sleep(2.5); shot(f"{OUT}/first-1-menu.png"); key("ret"); time.sleep(3)
     if sh("pgrep -x pointslate"): print("      started from the app menu")
     else: print("      NOT in the app menu: started with flatpak run"); key("esc"); key("esc"); time.sleep(.5)
     from_menu = bool(sh("pgrep -x pointslate"))
     if not from_menu: panel()
-    click(400, 200); got(); shot(f"{OUT}/first-2-preview.png"); s = where(); click(*s["reopen"]); time.sleep(.5); ok("preview: a tap sends nothing", got(), [])
-    if not from_menu: ok("and the panel explains it", said(), "Ctrl+Shift+T reopens the last closed tab in Firefox. Nothing was sent. To use it, press Enable.")
-    request("allow"); click(400, 200); got(); shot(f"{OUT}/first-3-allowed.png"); click(*s["reopen"]); time.sleep(.5); ok("allowed, not armed yet: nothing", got(), [])
-    click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(.5); shot(f"{OUT}/first-4-tap.png"); ok("armed: one tap, one Ctrl+Shift+T", events(), CTRL_SHIFT_T)
-    end_access(); click(400, 200); got(); click(*s["reopen"]); time.sleep(.5); ok("End in Plasma's tray: nothing is sent any more", (portal("session"), got()), (0, []))
+    click(400, 200); got(); shot(f"{OUT}/first-2-preview.png"); s = where(); click(*s["reopen"]); time.sleep(.5); ok("without access a tap sends nothing", got(), []); key("esc"); time.sleep(.6)
+    if not from_menu: ok("and says so in its log", said(), "Nothing was sent: there is no keyboard access.")
+    request("allow"); click(400, 200); got(); shot(f"{OUT}/first-3-allowed.png"); click(*s["reopen"]); time.sleep(.5); shot(f"{OUT}/first-4-tap.png"); ok("allowed: one tap, one Ctrl+Shift+T", events(), CTRL_SHIFT_T)
+    end_access(); click(400, 200); got(); click(*s["reopen"]); time.sleep(.5); ok("End in Plasma's tray: nothing is sent any more", (portal("session"), got()), (0, [])); key("esc")
     print(f"      {time.time() - began:.0f} s in all, with the waits of this test")
 
 def held():
@@ -64,7 +63,7 @@ def two():
         ok(f"{name} on, of two layouts: Address isn't sent, and the panel says why", (got(), "doesn't say which layout" in said()), ([], True))
         click(*s["next"]); time.sleep(.4); ok("   Next tab is on the same keys in both, so it works", events(), CTRL_TAB)
         layout(1 - first); time.sleep(.3); click(*s["tile"]); click(*s["next"]); time.sleep(.4); ok("   after switching: the same", events(), CTRL_TAB)
-    layouts("us"); time.sleep(.5); click(*s["status"]); time.sleep(.3); got(); click(*s["tile"]); time.sleep(.4); ok("only one layout left: Address works", events(), CTRL_L)
+    layouts("us"); time.sleep(.5); got(); click(*s["tile"]); time.sleep(.4); ok("only one layout left: Address works", events(), CTRL_L)
 
 def sticky():
     """With sticky keys, a modifier stays on after it was pressed and released."""

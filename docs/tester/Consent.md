@@ -1,6 +1,6 @@
 # PointSlate · Before you test
 
-For the test build `PointSlate-test-0.1.0-e679289.flatpak`.
+For the test build `PointSlate-test-0.1.0-9c469e3.flatpak`.
 
 Please read this before you install anything. If something here isn't fine with you, don't take part, and nothing more is needed. If you send me your results, I take it that you have read this and agree.
 
@@ -18,15 +18,16 @@ Taking part is your choice. You can stop at any time, and you can leave out any 
 
 ## What PointSlate does on your computer
 
-- **It asks your desktop for the keyboard,** only when you press Enable, and your desktop asks you first, at every start. You can say no and still help: the preview works without it, and where you stopped is a result.
-- **Your desktop's question says more than PointSlate asks for.** Plasma calls it "Remote Control Requested" and says that PointSlate will be able to "Move the pointer and type keystrokes". On Plasma 6.6 it says "Control input devices". Plasma says that whatever a program asks for. PointSlate asks for the keyboard only, and it is made to press only what one of your buttons says: Ctrl, with or without Shift, and one letter or Tab.
-- **A button presses its shortcut** in the window that has the keyboard, usually the one you clicked last. Nothing is pressed while the panel says Preview, Paused or Locked. There is one exception: if you have more than one keyboard layout, PointSlate may press Shift up to three times in its own window when the permission arrives, to find out what your desktop reports.
+- **It asks your desktop for the keyboard,** only when you press Enable shortcuts, and your desktop asks you first, at every start. You can say no and still help: you can change your slates without it, and where you stopped is a result.
+- **Your desktop's question says more than PointSlate asks for.** Plasma calls it "Remote Control Requested" and says that PointSlate will be able to "Move the pointer and type keystrokes". On Plasma 6.6 it says "Control input devices". Plasma says that whatever a program asks for. PointSlate asks for the keyboard only, and it is made to press only what one of your buttons says: one key, with any of Ctrl, Alt, Shift and Meta.
+- **A button presses its shortcut** in the window that has the keyboard, usually the one you clicked last. Nothing is pressed while the screen is locked or the editing window is open. There is one exception: if you have more than one keyboard layout, PointSlate may press Shift up to three times in its own window when the permission arrives, to find out what your desktop reports.
 - **The permission ends when you quit PointSlate,** and you can end it in your desktop's tray at any time.
 - **It can't see your screen, and it can't see which keys you type.** Your desktop does tell it whether Shift, Ctrl, Alt or Meta is held down at that moment, so that it presses nothing then, and which keyboard layout is on.
 - **It can't use the network,** and it has no account.
 - **It can ask a media player** to play, pause or change the track. It doesn't ask what is playing.
 - **It only opens or writes a file that you chose** in your desktop's own window.
-- **It saves up to three small files:** the panel's place, your panels, and a copy of your panels from before the last save.
+- **It shows an icon in your desktop's tray,** to hide the slate, edit it and quit.
+- **It saves a few files in its own folder:** your slates and a copy of them from before the last save, the slate's place and size, the editing window's size, the colors that you saved, and copies of the images that you chose.
 - **It prints a line for what it does,** such as which shortcut a tap pressed, and your system keeps such lines in its journal on your computer. They don't have what you type or the titles of your windows, and they stay on your computer unless you send them to me.
 
 Removing PointSlate takes its own files away. Files that you exported yourself and the lines in your system's journal stay.
@@ -37,7 +38,7 @@ This is a test build, and it may have faults. The one that matters: a shortcut c
 
 - close the programs you don't need,
 - use a browser window with nothing of yours in it, as the tasks say,
-- and don't switch the panel on over work that you haven't saved.
+- and don't press its buttons over work that you haven't saved.
 
 If a button ever presses something you didn't press it for, quit PointSlate and tell me. That is the most important thing I can learn.
 
@@ -65,4 +66,4 @@ PointSlate is free, with all of its features, and it stays that way. You never h
 
 [TO FILL IN: how a tester reaches you.]
 
-Test build: `PointSlate-test-0.1.0-e679289.flatpak`, of 2026-12-24.
+Test build: `PointSlate-test-0.1.0-9c469e3.flatpak`, of 2026-12-27.

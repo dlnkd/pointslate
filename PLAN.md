@@ -1,6 +1,6 @@
 # PointSlate · Plan
 
-PointSlate (called Pinrow, its working name, in the kit) is a standalone floating shortcut panel for KDE Plasma 6 on Wayland. Tap a tile and the focused app gets a shortcut such as Reopen tab, with no loss of keyboard focus. It's free, with one Flatpak and no accounts. Imported 2026-12-18 from Pinrow-Planning-Kit-v2. The full kit is in [docs/kit/](docs/kit/README.md).
+PointSlate (called Pinrow, its working name, in the kit) is a standalone floating slate of shortcut buttons for KDE Plasma 6 on Wayland. Press a button and the focused app gets a shortcut such as Reopen tab, with no loss of keyboard focus. It's free, with one Flatpak and no accounts. Imported 2026-12-18 from Pinrow-Planning-Kit-v2. The full kit is in [docs/kit/](docs/kit/README.md).
 
 Status: P01 ([evidence](docs/evidence/P01.md)), P02 ([evidence](docs/evidence/P02.md)) and P03 ([evidence](docs/evidence/P03.md)) are done, and so is P04: the first decision ([record](docs/evidence/P04.md)) is to continue, with **mouse support only** until a real touchscreen has passed T01 and T02. P05 ([evidence](docs/evidence/P05.md)), P06 ([evidence](docs/evidence/P06.md)), P07 ([evidence](docs/evidence/P07.md)), P08 ([evidence](docs/evidence/P08.md), [support matrix](docs/support-matrix.md)) and P09 ([evidence](docs/evidence/P09.md)) are done too, and so are P10 ([evidence](docs/evidence/P10.md)), P11 ([evidence](docs/evidence/P11.md)), with T10 still to repeat on a real desktop, P12 ([evidence](docs/evidence/P12.md), [quick start for testers](docs/tester/Quick-Start.md)) P13 ([evidence](docs/evidence/P13.md)), P14 ([evidence](docs/evidence/P14.md)) and P15 ([evidence](docs/evidence/P15.md)). Before testers see them, the windows of P11 to P15 were fitted together anew ([evidence](docs/evidence/Rework-before-P16.md)). **P17** ([evidence](docs/evidence/P17.md)) is done as well: media buttons ask one media player, which the user has seen named or chosen. So are **P21** ([evidence](docs/evidence/P21.md)): up to 12 panels, with one in use, **P18** ([evidence](docs/evidence/P18.md)): a panel from a file is shown before it is added, and **P19** ([evidence](docs/evidence/P19.md)): a panel is written to a file to pass on. That is all of weeks 9 and 10. On 2026-12-23 the plan changed: five testers aren't to be had soon, so the work on the release goes on without them. **P20a** ([evidence](docs/evidence/P20a.md)) is done: a panel can be edited with the keyboard alone and with single taps, a screen reader says what the windows only showed, and the windows fit at twice the text size and on a small screen. **P22** ([evidence](docs/evidence/P22.md), [how to install](docs/install.md)) is done too: PointSlate is one file of 1.3 MB, built on a clean runner with the program itself built without the network, and every feature works with the computer off the internet. **P23** ([evidence](docs/evidence/P23.md), [how to update](docs/update.md)) is done as well: a newer file installs over the older one and the older one over the newer, panels and the panel's place stay through both, and a file in a newer form is left as it is. **P24** ([evidence](docs/evidence/P24.md)) is done too, as far as it goes without people: a labeled test build with the license texts of everything in it, the pages for testers brought up to it ([docs/tester/](docs/tester/README.md)), and a draft of the project page ([docs/site/pointslate.md](docs/site/pointslate.md)). Nothing has been handed out or published. That is all of weeks 11 and 12. **What comes next needs dlnkd:** the four places in the consent note and the five testers (P16), and real hardware (P16a, P25). Decided on 2026-12-24: the license is MIT ([LICENSE](LICENSE)), the first version number is 0.1.0, and PointSlate has an icon. Decided on 2026-12-25: the source will be public on dlnkd's GitHub, the whole repository; it isn't there yet. **P16a** and **P16**, which need real hardware and five people, now come before a candidate is frozen (P28) and no longer before the release work. For P16, a test build and the pages for testers are ready ([docs/tester/](docs/tester/README.md)), and nothing has been handed out.
 
@@ -27,10 +27,10 @@ Run `./check.sh` before every commit, and `./check.sh --fresh` to build a clean 
 - Only `pointslate-core` and `pointslate-app` exist so far. The other parts start inside the app and become crates when their interfaces settle, as the engineering notes suggest.
 - Supporting folders: `tools/receiver` (a test target, never shipped), `tests/contracts` and `packaging`.
 - Version 1 scope:
-  - Panel: one 3×2 grid with 1–6 tiles, four corners, three sizes and a collapse handle.
-  - Editor: 12 icons, six colors, two tile widths.
-  - Actions: Ctrl with optional Shift plus a letter or Tab, and MPRIS Play/Pause, Next and Previous.
-  - Profiles: up to 12, with JSON import and export.
+  - Slate: only buttons, up to 100 of them in up to 16 columns and 16 rows. Dragged anywhere, resized by its corners, hidden and shown by the tray icon.
+  - Editing window: 244 icons or none, six colors and the user's own, images, opacity, any width, dark or light text.
+  - Actions: any of Ctrl, Alt, Shift and Meta with a key, MPRIS Play/Pause, Next and Previous, and a button that drags the slate.
+  - Up to 12 slates, with JSON import and export.
 - Out of scope: scripts, macros, plugins, clipboard access, X11, GNOME, Windows and game mode.
 
 ## Schedule
@@ -66,6 +66,16 @@ Five testers aren't to be had soon. So that the work doesn't stop for them:
 - **P20 is two tasks.** P20a is new: the checks of T17 for editing without a pointer, large text, contrast, motion and labels. They need no testers, and P22 follows them. P20 keeps what needs people: the fix for what the testers trip over most, the same task again with fresh testers, and a week of repeat use. Its 6 hours are 4 and 2 now, so there are 34 tasks and still 163 hours.
 - **What that costs.** What only people find is found late, with the release work already done. Until then, what the records say about first use rests on checks and on readers that hadn't seen the work, not on anybody who used it.
 - **What stays as it was:** the test build and the pages for testers are ready, the order of everything else, and that touch is only promised after a real touchscreen has passed T01 and T02.
+
+### Changed on 2026-12-27
+
+dlnkd tried the build on a real PC for P16a and changed the design, in rounds. The record is [Redesign-2026-12.md](docs/evidence/Redesign-2026-12.md), and [Interaction-Spec.md](docs/kit/design/Interaction-Spec.md) says at its top what no longer holds.
+
+- **A slate is only its buttons.** The header with the grip, the name, the status and Edit is gone, and so are arming, pausing and collapsing. What was called a panel is a slate for the user. The code, its log and its files still say panel.
+- **The rest is in the tray icon's menu and in one editing window,** which has every slate.
+- **What version 1 has grew** with it: see "Shape" above. The file format has versions 3, 4 and 5 for that.
+- **The older checks in `tools/vm`** had to change with it. P02 to P05, P07 and P08 are changed. P06 and P10 to P24 are still to do, and come before anybody else gets a build.
+- **P16a goes on after this.** T01 and T02 passed with a real mouse on the build before the redesign. T10, unplugging a real monitor, is still to do. A real touchscreen isn't there.
 
 ## Notes for this setup
 
