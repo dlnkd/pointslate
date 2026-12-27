@@ -262,8 +262,8 @@ impl Saved {
         let panels: Vec<_> = self.panels.iter().map(|panel| panel.to_json().trim_end().replace('\n', "\n    ")).collect();
         format!(
             "{{\n  \"version\": {},\n  \"revision\": {},\n  \"active\": {},\n  \"panels\": [\n    {}\n  ]\n}}\n",
-            // PointSlate 0.1.0 says of a file of version 3 that it is newer, and leaves it alone.
-            if self.panels.iter().all(Profile::is_first) { 1 } else { 3 },
+            // An older PointSlate says of a file with a later version that it is newer, and leaves it alone.
+            self.panels.iter().map(Profile::format).max().unwrap_or(1),
             self.revision,
             self.active,
             panels.join(",\n    ")
@@ -277,12 +277,12 @@ impl Saved {
         }
         let tree = Tree::parse(bytes).map_err(|_| Unreadable::Damaged)?;
         // Before anything else, because a newer version may look different everywhere.
-        if tree.version().is_some_and(|version| version > 3 || version == 2) {
+        if tree.version().is_some_and(|version| version > 4 || version == 2) {
             return Err(Unreadable::Newer);
         }
         let read = || {
             let [version, revision, active, panels] = tree.fields(["version", "revision", "active", "panels"])?;
-            version.int().filter(|version| [1, 3].contains(version))?;
+            version.int().filter(|version| [1, 3, 4].contains(version))?;
             // The largest number that can be told from larger ones is left out too.
             let revision = u64::try_from(revision.int()?).ok().filter(|&revision| revision < i64::MAX as u64)?;
             let Tree::List(panels) = panels else { return None };

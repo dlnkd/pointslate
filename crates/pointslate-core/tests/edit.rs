@@ -38,7 +38,7 @@ fn a_new_draft_is_the_panel_itself() {
 fn each_part_of_a_button_can_change_and_the_rest_stays() {
     let panel = Profile::browser();
     let mut draft = Draft::new(&panel);
-    let custom = Action::Chord(Chord { shift: true, key: Key::Letter(Letter::new('K').expect("a capital")) });
+    let custom = Action::Chord(Chord::ctrl(true, Key::Letter(Letter::new('K').expect("a capital"))));
     draft.set_label(REOPEN, "Mine").expect("a fine label");
     draft.set_icon(REOPEN, Icon::Star);
     draft.set_color(REOPEN, Color::Rose);
@@ -47,7 +47,7 @@ fn each_part_of_a_button_can_change_and_the_rest_stays() {
     assert_eq!(draft.preset(REOPEN), None, "no preset has Ctrl+Shift+K");
     let changed = draft.finish().expect("it is still a panel");
     let (before, after) = (&panel.buttons()[REOPEN], &changed.buttons()[REOPEN]);
-    assert_eq!((after.label.as_str(), after.icon, after.color, after.action), ("Mine", Icon::Star, Color::Rose, custom));
+    assert_eq!((after.label.as_str(), after.icon, after.color, after.action), ("Mine", Icon::Star, Color::Rose.into(), custom));
     assert_eq!((&after.id, after.slot, after.span), (&before.id, before.slot, before.span), "its id and place stay");
     for n in (0..panel.buttons().len()).filter(|&n| n != REOPEN) {
         assert_eq!(changed.buttons()[n], panel.buttons()[n]);

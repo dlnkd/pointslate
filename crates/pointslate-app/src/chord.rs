@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use pointslate_core::profile::{Chord, Key};
+use pointslate_core::profile::{Chord, Key, Letter, Named, Sign};
 use xkbcommon::xkb::{self, Keycode, Keymap, Keysym};
 
 /// What the desktop last said about the keyboard, beyond its keymap.
@@ -66,28 +66,100 @@ pub fn keys(chord: Chord, keymap: &Keymap, now: Keys) -> Result<Vec<u32>, Proble
 
 /// The keys on one layout, if it has them all.
 fn on_layout(chord: Chord, keymap: &Keymap, group: u32, locked: u32) -> Option<Vec<u32>> {
-    let mut keys = vec![modifier(keymap, group, "Control", &[Keysym::Control_L, Keysym::Control_R])?];
-    let mut held = mask(keymap, "Control");
-    if chord.shift {
-        keys.push(modifier(keymap, group, "Shift", &[Keysym::Shift_L, Keysym::Shift_R])?);
-        held |= mask(keymap, "Shift");
+    let (mut keys, mut held) = (Vec::new(), 0);
+    for (on, name, syms) in [
+        (chord.meta, "Mod4", [Keysym::Super_L, Keysym::Super_R]),
+        (chord.ctrl, "Control", [Keysym::Control_L, Keysym::Control_R]),
+        (chord.alt, "Mod1", [Keysym::Alt_L, Keysym::Alt_R]),
+        (chord.shift, "Shift", [Keysym::Shift_L, Keysym::Shift_R]),
+    ] {
+        if on {
+            keys.push(modifier(keymap, group, name, &syms)?);
+            held |= mask(keymap, name);
+        }
     }
-    // What each key gives with these modifiers down: on some layouts, Ctrl moves the letters.
-    let mut state = xkb::State::new(keymap);
-    state.update_mask(held, 0, locked, 0, 0, group);
-    let exact = match chord.key {
-        Key::Letter(letter) => Keysym::from_char(if chord.shift { letter.upper() } else { letter.lower() }),
-        Key::Tab => Keysym::Tab,
+    let plain = |code| match keymap.key_get_syms_by_level(Keycode::new(code), group, 0) {
+        [sym] => Some(*sym),
+        _ => None,
     };
-    // The letter's case makes no difference to a shortcut, and Caps Lock changes it.
-    let fits = |sym: Keysym| match chord.key {
-        Key::Letter(letter) => sym.key_char().is_some_and(|c| c.to_ascii_uppercase() == letter.upper()),
-        Key::Tab => sym == Keysym::Tab || sym == Keysym::ISO_Left_Tab,
-    };
-    // A few layouts have two keys for the same letter. They mean the same to an app, so the first one will do.
-    let gives = |code| state.key_get_one_sym(Keycode::new(code));
-    keys.push(codes(keymap).find(|&code| gives(code) == exact).or_else(|| codes(keymap).find(|&code| fits(gives(code))))?);
+    keys.push(match chord.key {
+        Key::Letter(letter) => {
+            // What each key gives with these modifiers down: on some layouts, Ctrl moves the letters.
+            let mut state = xkb::State::new(keymap);
+            state.update_mask(held, 0, locked, 0, 0, group);
+            let exact = Keysym::from_char(if chord.shift { letter.upper() } else { letter.lower() });
+            // The letter's case makes no difference to a shortcut, and Caps Lock changes it.
+            let fits = |sym: Keysym| sym.key_char().is_some_and(|c| c.to_ascii_uppercase() == letter.upper());
+            // A few layouts have two keys for the same letter. They mean the same to an app, so the first one will do.
+            let gives = |code| state.key_get_one_sym(Keycode::new(code));
+            codes(keymap).find(|&code| gives(code) == exact).or_else(|| codes(keymap).find(|&code| fits(gives(code))))?
+        }
+        // These are known by what is on the key without any modifier.
+        Key::Sign(sign) => codes(keymap).find(|&code| plain(code).and_then(Keysym::key_char) == Some(sign.char()))?,
+        Key::Named(named) => codes(keymap).find(|&code| plain(code) == Some(sym(named)))?,
+    });
     Some(keys.into_iter().map(|code| code - XKB_OFFSET).collect())
+}
+
+/// What the keymap has on a key with a name.
+const fn sym(named: Named) -> Keysym {
+    match named {
+        Named::Tab => Keysym::Tab,
+        Named::Enter => Keysym::Return,
+        Named::Escape => Keysym::Escape,
+        Named::Space => Keysym::space,
+        Named::Backspace => Keysym::BackSpace,
+        Named::Delete => Keysym::Delete,
+        Named::Insert => Keysym::Insert,
+        Named::Home => Keysym::Home,
+        Named::End => Keysym::End,
+        Named::PageUp => Keysym::Prior,
+        Named::PageDown => Keysym::Next,
+        Named::Up => Keysym::Up,
+        Named::Down => Keysym::Down,
+        Named::Left => Keysym::Left,
+        Named::Right => Keysym::Right,
+        Named::Menu => Keysym::Menu,
+        Named::Print => Keysym::Print,
+        Named::Pause => Keysym::Pause,
+        Named::F1 => Keysym::F1,
+        Named::F2 => Keysym::F2,
+        Named::F3 => Keysym::F3,
+        Named::F4 => Keysym::F4,
+        Named::F5 => Keysym::F5,
+        Named::F6 => Keysym::F6,
+        Named::F7 => Keysym::F7,
+        Named::F8 => Keysym::F8,
+        Named::F9 => Keysym::F9,
+        Named::F10 => Keysym::F10,
+        Named::F11 => Keysym::F11,
+        Named::F12 => Keysym::F12,
+    }
+}
+
+/// The key for a shortcut that was recorded, from what is on it without any modifier. None if a shortcut can't have it.
+pub fn recorded(plain: u32) -> Option<Key> {
+    // The number pad's keys count as the ordinary ones that do the same.
+    let plain = match Keysym::new(plain) {
+        Keysym::KP_Enter => Keysym::Return,
+        Keysym::KP_Home => Keysym::Home,
+        Keysym::KP_End => Keysym::End,
+        Keysym::KP_Prior => Keysym::Prior,
+        Keysym::KP_Next => Keysym::Next,
+        Keysym::KP_Up => Keysym::Up,
+        Keysym::KP_Down => Keysym::Down,
+        Keysym::KP_Left => Keysym::Left,
+        Keysym::KP_Right => Keysym::Right,
+        Keysym::KP_Insert => Keysym::Insert,
+        Keysym::KP_Delete => Keysym::Delete,
+        Keysym::ISO_Left_Tab => Keysym::Tab,
+        plain => plain,
+    };
+    let named = Named::ALL.iter().find(|&&named| sym(named) == plain).map(|&named| Key::Named(named));
+    named.or_else(|| {
+        let sign = plain.key_char()?;
+        Letter::new(sign.to_ascii_uppercase()).map(Key::Letter).or_else(|| Sign::new(sign).map(Key::Sign))
+    })
 }
 
 fn codes(keymap: &Keymap) -> impl Iterator<Item = u32> {
@@ -119,8 +191,6 @@ fn modifier(keymap: &Keymap, group: u32, name: &str, syms: &[Keysym]) -> Option<
 
 #[cfg(test)]
 mod tests {
-    use pointslate_core::profile::Letter;
-
     use super::*;
 
     // From linux/input-event-codes.h. They name places on the keyboard by what a US layout has there.
@@ -142,7 +212,7 @@ mod tests {
     }
 
     fn ctrl(name: char) -> Chord {
-        Chord { shift: false, key: letter(name) }
+        Chord::ctrl(false, letter(name))
     }
 
     fn letter(name: char) -> Key {
@@ -157,9 +227,9 @@ mod tests {
     fn us_shortcuts() {
         let us = keymap("us", "", "");
         assert_eq!(keys(ctrl('l'), &us, on(0)), Ok(vec![LEFT_CTRL, L]));
-        assert_eq!(keys(Chord { shift: true, key: letter('t') }, &us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, T]));
-        assert_eq!(keys(Chord { shift: false, key: Key::Tab }, &us, on(0)), Ok(vec![LEFT_CTRL, TAB]));
-        assert_eq!(keys(Chord { shift: true, key: Key::Tab }, &us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, TAB]));
+        assert_eq!(keys(Chord::ctrl(true, letter('t')), &us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, T]));
+        assert_eq!(keys(Chord::ctrl(false, Key::TAB), &us, on(0)), Ok(vec![LEFT_CTRL, TAB]));
+        assert_eq!(keys(Chord::ctrl(true, Key::TAB), &us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, TAB]));
     }
 
     #[test]
@@ -174,14 +244,14 @@ mod tests {
     #[test]
     fn two_keys_for_the_same_letter_are_fine() {
         assert_eq!(keys(ctrl('z'), &keymap("us", "colemak_dh", ""), on(0)), Ok(vec![LEFT_CTRL, 48]));
-        assert_eq!(keys(Chord { shift: false, key: Key::Tab }, &keymap("de", "neo", ""), on(0)), Ok(vec![LEFT_CTRL, TAB]));
+        assert_eq!(keys(Chord::ctrl(false, Key::TAB), &keymap("de", "neo", ""), on(0)), Ok(vec![LEFT_CTRL, TAB]));
     }
 
     #[test]
     fn caps_lock_makes_no_difference() {
         let us = keymap("us", "", "");
         let caps = Keys { locked: mask(&us, "Lock"), ..on(0) };
-        for chord in [ctrl('l'), Chord { shift: true, key: letter('t') }, Chord { shift: true, key: Key::Tab }] {
+        for chord in [ctrl('l'), Chord::ctrl(true, letter('t')), Chord::ctrl(true, Key::TAB)] {
             assert_eq!(keys(chord, &us, caps), keys(chord, &us, on(0)), "{chord}");
         }
     }
@@ -192,7 +262,7 @@ mod tests {
         assert_eq!(keys(ctrl('z'), &all, on(0)), Ok(vec![LEFT_CTRL, Z]));
         assert_eq!(keys(ctrl('z'), &all, on(1)), Ok(vec![LEFT_CTRL, Y]));
         assert_eq!(keys(ctrl('l'), &all, on(2)), Err(Problem::NotOnLayout("Russian".into())));
-        assert_eq!(keys(Chord { shift: false, key: Key::Tab }, &all, on(2)), Ok(vec![LEFT_CTRL, TAB]), "every layout has Tab");
+        assert_eq!(keys(Chord::ctrl(false, Key::TAB), &all, on(2)), Ok(vec![LEFT_CTRL, TAB]), "every layout has Tab");
     }
 
     #[test]
@@ -228,10 +298,41 @@ mod tests {
     }
 
     #[test]
+    fn every_modifier_and_key() {
+        let us = keymap("us", "", "");
+        let all = |key| Chord { meta: true, ctrl: true, alt: true, shift: true, key };
+        let alone = |key| Chord { meta: false, ctrl: false, alt: false, shift: false, key };
+        let sign = |sign| Key::Sign(Sign::new(sign).expect("a sign"));
+        assert_eq!(keys(all(letter('t')), &us, on(0)), Ok(vec![125, LEFT_CTRL, 56, LEFT_SHIFT, T]));
+        assert_eq!(keys(Chord { ctrl: false, ..Chord { alt: true, ..alone(Key::Named(Named::F4)) } }, &us, on(0)), Ok(vec![56, 62]));
+        for (sign_, code) in [('1', 2), ('0', 11), ('-', 12), ('/', 53), ('`', 41)] {
+            assert_eq!(keys(alone(sign(sign_)), &us, on(0)), Ok(vec![code]));
+            assert_eq!(keys(Chord::ctrl(true, sign(sign_)), &us, on(0)), Ok(vec![LEFT_CTRL, LEFT_SHIFT, code]), "Shift is only held");
+        }
+        // Digits need Shift on a French keyboard, so its first key is known by its other sign.
+        let french = keymap("fr", "", "");
+        assert_eq!(keys(Chord::ctrl(false, sign('&')), &french, on(0)), Ok(vec![LEFT_CTRL, 2]));
+        assert_eq!(keys(Chord::ctrl(false, sign('1')), &french, on(0)), Err(Problem::NotOnLayout("French".into())));
+        // Every named key is on every layout, and is what is recorded when it is pressed.
+        for &named in Named::ALL {
+            for layout in ["us", "de", "fr", "ru", "jp"] {
+                assert!(keys(all(Key::Named(named)), &keymap(layout, "", ""), on(0)).is_ok(), "{layout} {named:?}");
+            }
+            assert_eq!(recorded(sym(named).raw()), Some(Key::Named(named)));
+        }
+        assert_eq!(recorded(Keysym::t.raw()), Some(letter('t')));
+        assert_eq!(recorded(Keysym::KP_7.raw()), Some(sign('7')));
+        assert_eq!(recorded(Keysym::KP_Enter.raw()), Some(Key::Named(Named::Enter)));
+        for none in [Keysym::XF86_AudioPlay, Keysym::Control_L, Keysym::dead_acute, Keysym::NoSymbol] {
+            assert_eq!(recorded(none.raw()), None, "{none:?}");
+        }
+    }
+
+    #[test]
     fn names() {
         assert_eq!(ctrl('l').to_string(), "Ctrl+L");
-        assert_eq!(Chord { shift: true, key: letter('t') }.to_string(), "Ctrl+Shift+T");
-        assert_eq!(Chord { shift: false, key: Key::Tab }.to_string(), "Ctrl+Tab");
+        assert_eq!(Chord::ctrl(true, letter('t')).to_string(), "Ctrl+Shift+T");
+        assert_eq!(Chord::ctrl(false, Key::TAB).to_string(), "Ctrl+Tab");
     }
 
     /// Not a check but a survey: cargo test --release survey -- --ignored --nocapture
@@ -262,7 +363,7 @@ mod tests {
                 26 => none.push(name),
                 _ => some.push(format!("{name}:{missing}")),
             }
-            assert!(keys(Chord { shift: false, key: Key::Tab }, &keymap, on(0)).is_ok(), "{layout} {variant} has no Tab");
+            assert!(keys(Chord::ctrl(false, Key::TAB), &keymap, on(0)).is_ok(), "{layout} {variant} has no Tab");
         }
         println!(
             "{} layouts. All letters: {full}. None: {}. Some missing: {}. Can't be read: {broken:?}",

@@ -65,7 +65,7 @@ impl Ui {
         });
         let reset = gtk::Button::builder().label("Reset size and p_osition").use_underline(true).halign(gtk::Align::Start).build();
         reset.set_tooltip_text(Some(
-            "Puts the panel back to the bottom right of the screen, at its normal size. To change both, drag the panel and its edges",
+            "Puts the panel back to the bottom right of the screen, at its normal size. To change both, drag the panel, and pull a corner of it",
         ));
         let place = gtk::Box::new(gtk::Orientation::Vertical, 8);
         place.append(&controls.root);
@@ -162,7 +162,21 @@ impl Ui {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let ui = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, _| match ui.upgrade().and_then(|ui| ui.draft()) {
+        keys.connect_key_released(move |keys, _, _, _| {
+            if let Some((_, editor)) = ui.upgrade().and_then(|ui| ui.draft()) {
+                editor.key_released(keys);
+            }
+        });
+        let ui = Rc::downgrade(self);
+        window.connect_is_active_notify(move |window| {
+            if let Some((_, editor)) = ui.upgrade().and_then(|ui| ui.draft()).filter(|_| !window.is_active()) {
+                editor.lost_keyboard();
+            }
+        });
+        let ui = Rc::downgrade(self);
+        keys.connect_key_pressed(move |keys, key, _, _| match ui.upgrade().and_then(|ui| ui.draft()) {
+            // A shortcut that is being recorded comes before everything that keys do in this window.
+            Some((_, editor)) if editor.record_key(keys) => glib::Propagation::Stop,
             Some((_, editor)) if key == gdk::Key::Escape && editor.give_up_move() => glib::Propagation::Stop,
             _ => glib::Propagation::Proceed,
         });

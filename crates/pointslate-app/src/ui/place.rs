@@ -1,8 +1,8 @@
-//! Where the panel is and how large: the user drags it and its edges, and it follows the screens.
+//! Where the panel is and how large: the user drags it and its corners, and it follows the screens.
 
 use super::*;
 
-/// The panel while it is being dragged, or while one of its edges is.
+/// The panel while it is being dragged, or while one of its corners is.
 ///
 /// A position on it is measured from its own top left, which moves with it. So each one has to be read against the place
 /// where the panel was when the desktop sent it.
@@ -11,7 +11,7 @@ pub(super) struct Drag {
     contact: Contact,
     /// The point of the panel that is under the pointer or the finger, and stays there.
     grab: (f64, f64),
-    /// If it has hold of an edge: which one, and the place and size of the panel from before.
+    /// If it has hold of a corner: which one, and the place and size of the panel from before.
     pull: Option<Pull>,
     /// Where the panel was before its last move.
     from: (i32, i32),
@@ -24,7 +24,7 @@ pub(super) struct Drag {
 
 #[derive(Clone, Copy, Debug)]
 struct Pull {
-    edges: Edges,
+    grip: Grip,
     at: (i32, i32),
     size: (i32, i32),
 }
@@ -124,26 +124,26 @@ impl Ui {
         self.draw();
     }
 
-    /// The edges of the panel that a press at this position takes hold of, if any.
-    fn edges_at(&self, position: (f64, f64)) -> Option<Edges> {
+    /// The corner of the panel that a press at this position takes hold of, if any.
+    fn grip_at(&self, position: (f64, f64)) -> Option<Grip> {
         let spot = self.spot.borrow();
-        Edges::at(position, spot.scale, spot.panel)
+        Grip::at(position, spot.scale, spot.panel)
     }
 
-    /// The panel has nothing on it that says so, so the pointer does: its edges can be pulled.
+    /// The panel has nothing on it that says so, so the pointer does: its corners can be pulled.
     fn point(&self, position: (f64, f64)) {
-        let edges = self.edges_at(position).filter(|_| self.tile_at(position.0, position.1).is_none());
-        self.window.set_cursor_from_name(edges.map(Edges::cursor));
+        let grip = self.grip_at(position).filter(|_| self.tile_at(position.0, position.1).is_none());
+        self.window.set_cursor_from_name(grip.map(Grip::cursor));
     }
 
     /// Moves the panel with the pointer or the finger that took hold of it where it has no button, or makes it larger and
-    /// smaller from its edges.
+    /// smaller from its corners.
     pub(super) fn follow_drag(self: &Rc<Self>, tap: tap::Event, event: &gdk::Event) {
         let drag = self.drag.get();
         match (tap, event.position()) {
             (tap::Event::Press(contact, None), Some(position)) if drag.is_none() && self.floating => {
                 let (from, size) = (self.spot.borrow().at, self.spot.borrow().panel);
-                let pull = self.edges_at(position).map(|edges| Pull { edges, at: from, size });
+                let pull = self.grip_at(position).map(|grip| Pull { grip, at: from, size });
                 self.drag.set(Some(Drag { contact, grab: position, pull, from, waiting: false, shown: 0, moved: false }));
                 if pull.is_none() {
                     self.window.set_cursor_from_name(Some("grabbing"));
@@ -166,10 +166,10 @@ impl Ui {
         let at = self.spot.borrow().at;
         let old = drag.waiting || drag.moved && time.wrapping_sub(drag.shown).cast_signed() <= 0;
         let base = if old { drag.from } else { at };
-        if let Some(Pull { edges, at: start, size }) = drag.pull {
+        if let Some(Pull { grip, at: start, size }) = drag.pull {
             let by = |base: i32, start: i32, position: f64, grab: f64| f64::from(base - start) + position - grab;
             let by = (by(base.0, start.0, position.0, drag.grab.0), by(base.1, start.1, position.1, drag.grab.1));
-            self.pull_to(drag, edges.pull(by, grid_of(&self.profile.borrow()), start, size, self.screen_size()));
+            self.pull_to(drag, grip.pull(by, grid_of(&self.profile.borrow()), start, size, self.screen_size()));
             return;
         }
         let mut to = (base.0 + (position.0 - drag.grab.0).round() as i32, base.1 + (position.1 - drag.grab.1).round() as i32);

@@ -10,7 +10,7 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::media::Players;
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
-use pointslate_core::placement::{self, Edges, GAP, Place, Placement, TASKBAR};
+use pointslate_core::placement::{self, GAP, Grip, Place, Placement, TASKBAR};
 use pointslate_core::profile::{Action, Button, Chord, Profile};
 use pointslate_core::store::{self as saving, Expected, Loaded, Refused, Saved, Unreadable};
 use pointslate_core::tap::{self, Contact, Tile, Time};
@@ -55,10 +55,7 @@ const NO_FLOATING: &str = "PointSlate can't float above other windows on this de
 const STILL: &str = "You can still edit and preview this panel.";
 
 pub fn load_style() {
-    let css = gtk::CssProvider::new();
-    css.load_from_string(include_str!("style.css"));
-    let display = gdk::Display::default().expect("GTK has started, so there is a display");
-    gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    crate::paint::style(&gdk::Display::default().expect("GTK has started, so there is a display"));
     // The icon of PointSlate's windows, where the desktop doesn't take it from the entry in its menu. It has the name of
     // that entry, and is there once PointSlate is installed.
     gtk::Window::set_default_icon_name(crate::APP_ID);

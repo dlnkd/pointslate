@@ -9,6 +9,7 @@ use pointslate_core::profile::{Action, Button};
 
 use crate::chord::Problem;
 use crate::icon::{self, Picture};
+use crate::paint;
 
 /// Why a tile can't act, whatever the panel's mode is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,7 +83,7 @@ impl TileView {
         content.append(&picture.area);
         content.append(&name);
         content.append(&line);
-        let color = format!("color-{}", button.color.name());
+        let color = paint::class(button.color);
         let root = gtk::Box::builder().accessible_role(role).css_classes(["tile", &color]).build();
         root.append(&content);
         Self { root, hint, line, cue }

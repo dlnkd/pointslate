@@ -1,7 +1,8 @@
 //! What is on a panel, and the strict reader for its file format.
 //!
 //! Version 1 is the kit's (`docs/kit/spec/panel.schema.json`): three columns and two rows. Version 3 is the same with as
-//! many of both as the panel needs, up to [`MAX_COLUMNS`] and [`MAX_ROWS`]. There is no version 2: the kit's example of a
+//! many of both as the panel needs, up to [`MAX_COLUMNS`] and [`MAX_ROWS`]. Version 4 also has the shortcuts beyond
+//! Ctrl, Shift and a letter, and the user's own colors. There is no version 2: the kit's example of a
 //! file from a newer PointSlate has that number, and is still refused as one.
 //!
 //! The types here can't hold anything that the format doesn't allow. The keyboard only takes a [`Chord`], so whatever a
@@ -49,7 +50,7 @@ pub struct Button {
     pub span: Span,
     pub label: Text<18>,
     pub icon: Icon,
-    pub color: Color,
+    pub color: Paint,
     pub action: Action,
 }
 
@@ -60,9 +61,12 @@ pub enum Action {
     Media(Media),
 }
 
-/// Ctrl, perhaps Shift, and a key.
+/// A key, and the modifiers that are held with it. None of them has to be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chord {
+    pub meta: bool,
+    pub ctrl: bool,
+    pub alt: bool,
     pub shift: bool,
     pub key: Key,
 }
@@ -70,12 +74,29 @@ pub struct Chord {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Letter(Letter),
-    Tab,
+    /// What is on the key otherwise, without Shift.
+    Sign(Sign),
+    Named(Named),
 }
 
 /// One of A to Z.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Letter(char);
+
+/// A visible character that isn't one of A to Z, such as a digit. Letters are small ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sign(char);
+
+/// The color of a button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Paint {
+    Named(Color),
+    Own(Rgb),
+}
+
+/// A color that the user made: red, green and blue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Rgb(pub [u8; 3]);
 
 /// A place on the panel. They are in the order that they are read in: along the rows, from the top left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -131,6 +152,38 @@ named!(Icon {
     Keyboard = "keyboard",
 });
 named!(Color { Mint = "mint", Lilac = "lilac", Amber = "amber", Sky = "sky", Rose = "rose", Slate = "slate" });
+named!(Named {
+    Tab = "Tab",
+    Enter = "Enter",
+    Escape = "Escape",
+    Space = "Space",
+    Backspace = "Backspace",
+    Delete = "Delete",
+    Insert = "Insert",
+    Home = "Home",
+    End = "End",
+    PageUp = "PageUp",
+    PageDown = "PageDown",
+    Up = "Up",
+    Down = "Down",
+    Left = "Left",
+    Right = "Right",
+    Menu = "Menu",
+    Print = "Print",
+    Pause = "Pause",
+    F1 = "F1",
+    F2 = "F2",
+    F3 = "F3",
+    F4 = "F4",
+    F5 = "F5",
+    F6 = "F6",
+    F7 = "F7",
+    F8 = "F8",
+    F9 = "F9",
+    F10 = "F10",
+    F11 = "F11",
+    F12 = "F12",
+});
 named!(Media { PlayPause = "play_pause", Next = "next", Previous = "previous" });
 
 impl Profile {
@@ -227,22 +280,28 @@ impl Profile {
             return Err(Reason::Schema.into());
         }
         // Before anything else, because a newer version may look different everywhere.
-        if tree.version().is_some_and(|version| version > 3 || version == 2) {
+        if tree.version().is_some_and(|version| version > 4 || version == 2) {
             return Err(Reason::Version.at("version"));
         }
         let [version, name, grid, buttons] = tree.fields(["version", "name", "grid", "buttons"]).ok_or(Reason::Schema)?;
-        let version = version.int().filter(|version| [1, 3].contains(version)).ok_or(Reason::Schema.at("version"))?;
+        let version = version.int().filter(|version| [1, 3, 4].contains(version)).ok_or(Reason::Schema.at("version"))?;
         let name = name.text().and_then(Text::new).ok_or(Reason::Schema.at("name"))?;
         let grid = grid.fields(["columns", "rows"]).and_then(|[columns, rows]| {
             let count = |number: Tree, most: u8| u8::try_from(number.int()?).ok().filter(|count| (1..=most).contains(count));
             Some((count(columns, MAX_COLUMNS)?, count(rows, MAX_ROWS)?))
         });
-        let grid = grid.filter(|&grid| version == 3 || grid == FIRST_GRID).ok_or(Reason::Schema.at("grid"))?;
+        let grid = grid.filter(|&grid| version > 1 || grid == FIRST_GRID).ok_or(Reason::Schema.at("grid"))?;
         let Tree::List(buttons) = buttons else { return Err(Reason::Schema.at("buttons")) };
         if version == 1 && buttons.len() > usize::from(FIRST_GRID.0 * FIRST_GRID.1) {
             return Err(Reason::Schema.at("buttons"));
         }
-        let buttons = buttons.into_iter().enumerate().map(|(index, button)| Button::from_tree(button, grid).map_err(|e| e.on(index)));
+        let read = |(index, button)| {
+            let button = Button::from_tree(button, grid).map_err(|e| e.on(index))?;
+            // Every version only has what it had when it was made.
+            let field = if version == 4 { None } else { button.newer() };
+            field.map_or(Ok(button), |field| Err(Reason::Schema.at(field).on(index)))
+        };
+        let buttons = buttons.into_iter().enumerate().map(read);
         Self::new(name, grid.0, buttons.collect::<Result<_, _>>()?)
     }
 
@@ -256,9 +315,15 @@ impl Profile {
         Self { buttons, ..self.clone() }.to_json()
     }
 
-    /// Whether the panel fits in a file of version 1.
-    pub(crate) fn is_first(&self) -> bool {
-        self.columns == FIRST_GRID.0 && self.rows() <= FIRST_GRID.1
+    /// The first version of the format that has everything in this panel.
+    pub(crate) fn format(&self) -> u8 {
+        if self.buttons.iter().any(|button| button.newer().is_some()) {
+            4
+        } else if self.columns == FIRST_GRID.0 && self.rows() <= FIRST_GRID.1 {
+            1
+        } else {
+            3
+        }
     }
 
     /// The rows from the top to the last button.
@@ -270,7 +335,8 @@ impl Profile {
     /// The panel as a file, which [`Self::from_json`] reads back as the same panel. It is one of version 1 where that is
     /// possible: PointSlate 0.1.0 can read that too.
     pub fn to_json(&self) -> String {
-        let (version, rows) = if self.is_first() { (1, FIRST_GRID.1) } else { (3, self.rows()) };
+        let version = self.format();
+        let rows = if version == 1 { FIRST_GRID.1 } else { self.rows() };
         let text = |text: &str| serde_json::Value::from(text).to_string();
         let mut json = format!(
             "{{\n  \"version\": {version},\n  \"name\": {},\n  \"grid\": {{\n    \"columns\": {},\n    \"rows\": {rows}\n  }},\n  \"buttons\": [",
@@ -280,12 +346,13 @@ impl Profile {
         for (index, button) in self.buttons.iter().enumerate() {
             let action = match button.action {
                 Action::Chord(chord) => {
-                    let key = match chord.key {
-                        Key::Letter(letter) => letter.upper().to_string(),
-                        Key::Tab => "Tab".to_owned(),
-                    };
-                    let shift = if chord.shift { "\"Shift\", " } else { "" };
-                    format!("{{\n        \"type\": \"chord\",\n        \"keys\": [\"Ctrl\", {shift}\"{key}\"]\n      }}")
+                    let mut keys: Vec<_> = chord.held().map(text).collect();
+                    keys.push(match chord.key {
+                        Key::Letter(letter) => text(&letter.upper().to_string()),
+                        Key::Sign(sign) => text(&sign.0.to_string()),
+                        Key::Named(named) => text(named.name()),
+                    });
+                    format!("{{\n        \"type\": \"chord\",\n        \"keys\": [{}]\n      }}", keys.join(", "))
                 }
                 Action::Media(media) => format!("{{\n        \"type\": \"media\",\n        \"command\": \"{}\"\n      }}", media.name()),
             };
@@ -316,9 +383,18 @@ impl Button {
             span: span.int().and_then(Span::new).ok_or(bad("span"))?,
             label: label.text().and_then(Text::new).ok_or(bad("label"))?,
             icon: icon.one_of(Icon::ALL, Icon::name).ok_or(bad("icon"))?,
-            color: color.one_of(Color::ALL, Color::name).ok_or(bad("color"))?,
+            color: color.as_str().and_then(Paint::new).ok_or(bad("color"))?,
             action: Action::from_tree(action).ok_or(bad("action"))?,
         })
+    }
+
+    /// The field with something that only version 4 has, if any.
+    fn newer(&self) -> Option<&'static str> {
+        match self {
+            Self { color: Paint::Own(_), .. } => Some("color"),
+            Self { action: Action::Chord(chord), .. } if !chord.is_first() => Some("action"),
+            _ => None,
+        }
     }
 }
 
@@ -329,12 +405,16 @@ impl Action {
                 let [_, keys] = tree.fields(["type", "keys"])?;
                 let Tree::List(keys) = keys else { return None };
                 let keys: Vec<&str> = keys.iter().map(Tree::as_str).collect::<Option<_>>()?;
-                let (shift, key) = match keys[..] {
-                    ["Ctrl", key] => (false, key),
-                    ["Ctrl", "Shift", key] => (true, key),
-                    _ => return None,
-                };
-                Some(Self::Chord(Chord { shift, key: Key::new(key)? }))
+                let (key, held) = keys.split_last()?;
+                let mut chord = Chord { meta: false, ctrl: false, alt: false, shift: false, key: Key::new(key)? };
+                // Each at most once, and in this order: a panel is always the same file.
+                let mut held = held.iter().peekable();
+                for (name, on) in
+                    [("Meta", &mut chord.meta), ("Ctrl", &mut chord.ctrl), ("Alt", &mut chord.alt), ("Shift", &mut chord.shift)]
+                {
+                    *on = held.next_if(|held| **held == name).is_some();
+                }
+                held.next().is_none().then_some(Self::Chord(chord))
             }
             "media" => {
                 let [_, command] = tree.fields(["type", "command"])?;
@@ -347,20 +427,110 @@ impl Action {
 
 impl fmt::Display for Chord {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(if self.shift { "Ctrl+Shift+" } else { "Ctrl+" })?;
-        match self.key {
-            Key::Letter(letter) => write!(f, "{}", letter.upper()),
-            Key::Tab => f.write_str("Tab"),
+        for held in self.held() {
+            write!(f, "{held}+")?;
+        }
+        write!(f, "{}", self.key)
+    }
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Letter(letter) => write!(f, "{}", letter.upper()),
+            // As it is on the key.
+            Self::Sign(sign) => write!(f, "{}", sign.0.to_uppercase()),
+            Self::Named(Named::PageUp) => f.write_str("Page Up"),
+            Self::Named(Named::PageDown) => f.write_str("Page Down"),
+            Self::Named(named) => f.write_str(named.name()),
         }
     }
 }
 
+impl Chord {
+    /// Ctrl, perhaps Shift, and a key: what most shortcuts are.
+    pub const fn ctrl(shift: bool, key: Key) -> Self {
+        Self { meta: false, ctrl: true, alt: false, shift, key }
+    }
+
+    /// The names of its modifiers, in the order that Plasma has them in.
+    fn held(self) -> impl Iterator<Item = &'static str> {
+        [("Meta", self.meta), ("Ctrl", self.ctrl), ("Alt", self.alt), ("Shift", self.shift)]
+            .into_iter()
+            .filter_map(|(name, on)| on.then_some(name))
+    }
+
+    /// Whether version 1 of the format has it.
+    fn is_first(self) -> bool {
+        self.ctrl && !self.meta && !self.alt && matches!(self.key, Key::Letter(_) | Key::TAB)
+    }
+}
+
+impl Sign {
+    /// Takes no space, nothing that can't be seen, and no letter of A to Z. A capital letter counts as the small one.
+    pub fn new(sign: char) -> Option<Self> {
+        let mut small = sign.to_lowercase();
+        let (Some(sign), None) = (small.next(), small.next()) else { return None };
+        let fine = !sign.is_ascii_alphabetic() && !sign.is_whitespace() && !is_unsafe(sign) && !is_invisible(sign);
+        fine.then_some(Self(sign))
+    }
+
+    pub const fn char(self) -> char {
+        self.0
+    }
+}
+
+impl From<Color> for Paint {
+    fn from(color: Color) -> Self {
+        Self::Named(color)
+    }
+}
+
+impl Paint {
+    fn new(name: &str) -> Option<Self> {
+        let named = Color::ALL.iter().find(|color| color.name() == name).map(|&color| Self::Named(color));
+        named.or_else(|| Rgb::new(name).map(Self::Own))
+    }
+
+    /// As files have it.
+    pub fn name(self) -> String {
+        match self {
+            Self::Named(color) => color.name().to_owned(),
+            Self::Own(color) => color.to_string(),
+        }
+    }
+}
+
+impl Rgb {
+    /// Reads what [`fmt::Display`] writes, such as `#9ceacd`.
+    pub fn new(text: &str) -> Option<Self> {
+        let digits = text.strip_prefix('#')?.as_bytes();
+        let digit = |at: usize| match *digits.get(at)? {
+            digit @ b'0'..=b'9' => Some(digit - b'0'),
+            digit @ b'a'..=b'f' => Some(digit - b'a' + 10),
+            _ => None,
+        };
+        let part = |at: usize| Some(digit(at)? * 16 + digit(at + 1)?);
+        if digits.len() == 6 { Some(Self([part(0)?, part(2)?, part(4)?])) } else { None }
+    }
+}
+
+impl fmt::Display for Rgb {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let [red, green, blue] = self.0;
+        write!(f, "#{red:02x}{green:02x}{blue:02x}")
+    }
+}
+
 impl Key {
+    pub const TAB: Self = Self::Named(Named::Tab);
+
     fn new(name: &str) -> Option<Self> {
         let mut chars = name.chars();
         match (chars.next(), chars.next()) {
-            (Some(letter), None) => Letter::new(letter).map(Self::Letter),
-            _ => (name == "Tab").then_some(Self::Tab),
+            // As it is written, so that there is one way to write each.
+            (Some(key), None) => Letter::new(key).map(Self::Letter).or_else(|| Sign::new(key).filter(|sign| sign.0 == key).map(Self::Sign)),
+            _ => Named::ALL.iter().find(|named| named.name() == name).map(|&named| Self::Named(named)),
         }
     }
 }

@@ -293,9 +293,9 @@ mod tests {
 
     #[test]
     fn what_a_button_does_is_said_whatever_its_label_is() {
-        let quit = Action::Chord(Chord { shift: false, key: Key::Letter(Letter::new('Q').expect("a capital")) });
+        let quit = Action::Chord(Chord::ctrl(false, Key::Letter(Letter::new('Q').expect("a capital"))));
         assert_eq!(resolved(quit), "sends Ctrl+Q");
-        let tab = Action::Chord(Chord { shift: true, key: Key::Tab });
+        let tab = Action::Chord(Chord::ctrl(true, Key::TAB));
         assert_eq!(resolved(tab), "sends Ctrl+Shift+Tab");
         let all: std::collections::BTreeSet<_> = Media::ALL.iter().map(|&media| resolved(Action::Media(media))).collect();
         assert_eq!(all.len(), Media::ALL.len());

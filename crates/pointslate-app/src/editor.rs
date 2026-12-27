@@ -2,16 +2,23 @@
 //! whatever is pressed here can't reach another app.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS};
+use pointslate_core::palette::{MOST, Palette};
 use pointslate_core::placement::GAP;
-use pointslate_core::profile::{Action, Chord, Color, Icon, Key, Letter, MAX_COLUMNS, MAX_ROWS, Profile, Reason, Slot, Span};
+use pointslate_core::profile::{
+    Action, Chord, Color, Icon, Key, Letter, MAX_COLUMNS, MAX_ROWS, Named, Paint, Profile, Reason, Rgb, Sign, Slot, Span,
+};
 
 use crate::aloud;
+use crate::chord;
 use crate::icon::{self, Picture};
+use crate::paint;
+use crate::panels::Folder;
 use crate::tile::{self, Scaled, TileView};
 
 const COLORS: [(Color, &str); 6] = [
@@ -36,23 +43,34 @@ const ICONS: [(Icon, &str); 12] = [
     (Icon::Next, "Next track"),
     (Icon::Previous, "Previous track"),
 ];
-/// The letters, and then Tab.
-const TAB: u32 = 26;
 /// The key that the controls show for a button without a shortcut. No preset has Ctrl+B, so the list of actions stays
 /// on "Custom shortcut" when such a button gets one.
 const BLANK_KEY: u32 = 1;
+const BLANK_CHORD: Chord = match Letter::new('B') {
+    Some(letter) => Chord::ctrl(false, Key::Letter(letter)),
+    None => panic!("it is a capital"),
+};
 
-fn key_at(place: u32) -> Key {
-    let letter = u8::try_from(place).ok().filter(|&place| u32::from(place) < TAB).and_then(|place| Letter::new(char::from(b'A' + place)));
-    letter.map_or(Key::Tab, Key::Letter)
+/// The keys in the list: the letters first. Others can be recorded.
+fn listed_keys() -> Vec<Key> {
+    let letters = ('A'..='Z').filter_map(Letter::new).map(Key::Letter);
+    let signs = "0123456789-=[];',./\\`".chars().filter_map(Sign::new).map(Key::Sign);
+    letters.chain(Named::ALL.iter().map(|&named| Key::Named(named))).chain(signs).collect()
 }
 
-fn place_of(key: Key) -> u32 {
-    match key {
-        Key::Letter(letter) => u32::from(letter.upper()) - u32::from('A'),
-        Key::Tab => TAB,
-    }
+/// A shortcut that is being recorded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Recording {
+    #[default]
+    Off,
+    /// The next key is the one.
+    On,
+    /// It was pressed, and the desktop's own shortcuts stay off until it comes up.
+    Ending,
 }
+
+/// How many colors are next to each other.
+const SWATCHES: usize = 6;
 
 /// What the controls are about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,11 +112,28 @@ pub struct TileEditor {
     inspector: gtk::Grid,
     label: gtk::Entry,
     preset: gtk::DropDown,
-    shift: gtk::CheckButton,
+    /// Meta, Ctrl, Alt and Shift.
+    held: [gtk::CheckButton; 4],
     key: gtk::DropDown,
+    /// What the list of keys has: more once a button has a key that isn't in it.
+    keys: RefCell<Vec<Key>>,
+    record: gtk::ToggleButton,
+    recording: Cell<Recording>,
+    /// The keys that are down now, by their place on the keyboard, with what they gave.
+    down: RefCell<HashMap<u32, gdk::Key>>,
     /// What the button does, whatever its label says.
     does: gtk::Label,
     colors: Vec<gtk::ToggleButton>,
+    /// The button's own color, while it has one that isn't saved.
+    own: gtk::ToggleButton,
+    own_class: RefCell<String>,
+    custom: gtk::Button,
+    palette: RefCell<Palette>,
+    saved: RefCell<Vec<(Rgb, gtk::ToggleButton)>>,
+    saved_rows: gtk::Grid,
+    none_saved: gtk::Label,
+    /// Saves the button's own color, or takes it out of the saved ones.
+    keep: gtk::Button,
     icons: Vec<gtk::ToggleButton>,
     mover: gtk::ToggleButton,
     wide: gtk::CheckButton,
@@ -201,6 +236,23 @@ const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(600);
 
 const HOW_TO_MOVE: &str = "Press the place it should go to. Or use the arrow keys and Enter. Escape leaves it where it is.";
 
+const RECORD: &str = "Recor_d shortcut";
+const HOW_TO_RECORD: &str = "Hold the modifiers and press the key. Escape leaves the shortcut as it is.";
+
+/// What is on the key of an event without any modifier, on the layout in use.
+fn plain(event: &gdk::KeyEvent) -> Option<u32> {
+    use gtk::glib::translate::IntoGlib;
+    // The number pad's digits depend on Num Lock, so they are what the key gave.
+    let given = event.keyval();
+    if given.to_unicode().is_some() && given.name().is_some_and(|name| name.starts_with("KP_")) {
+        return Some(given.into_glib());
+    }
+    let on_key = event.display()?.map_keycode(event.keycode())?;
+    let first = |group: i32| on_key.iter().find(|(place, _)| place.group() == group && place.level() == 0).map(|(_, key)| key.into_glib());
+    // Keys like Tab are the same on every layout, and may only be on the first.
+    first(event.layout() as i32).or_else(|| first(0))
+}
+
 impl TileEditor {
     /// `changed` runs after every change, also of what is selected.
     pub fn new(profile: &Profile, backup: Option<Profile>, changed: impl Fn(&Self) + 'static) -> Rc<Self> {
@@ -271,16 +323,19 @@ impl TileEditor {
         }));
         let presets: Vec<_> = presets.iter().map(String::as_str).collect();
         let preset = gtk::DropDown::from_strings(&presets);
-        let shift = gtk::CheckButton::with_mnemonic("S_hift +");
-        let keys: Vec<String> =
-            (0..=TAB).map(|place| Chord { shift: false, key: key_at(place) }.to_string().replace("Ctrl+", "")).collect();
-        let keys: Vec<_> = keys.iter().map(String::as_str).collect();
-        let key = gtk::DropDown::from_strings(&keys);
+        let held = ["Meta", "Ctrl", "Alt", "S_hift"].map(gtk::CheckButton::with_mnemonic);
+        let keys = listed_keys();
+        let names: Vec<_> = keys.iter().map(Key::to_string).collect();
+        let key = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
         key.update_property(&[gtk::accessible::Property::Label("Key")]);
         let chord = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        chord.append(&gtk::Label::new(Some("Ctrl +")));
-        chord.append(&shift);
+        for held in &held {
+            chord.append(held);
+        }
+        key.set_hexpand(true);
         chord.append(&key);
+        let record = gtk::ToggleButton::with_mnemonic(RECORD);
+        record.set_tooltip_text(Some("Press the shortcut on your keyboard instead of choosing its keys here"));
         // Always as wide as its longest text and two lines high. The window is as large as what is in it, and would
         // change its size with every button that is selected otherwise.
         let does =
@@ -291,6 +346,18 @@ impl TileEditor {
             button.add_css_class(&format!("color-{}", color.name()));
             color_row.append(button);
         }
+        let own = gtk::ToggleButton::builder().css_classes(["swatch"]).group(&colors[0]).visible(false).build();
+        let custom = gtk::Button::builder().label("Custom…").tooltip_text("Choose any color").build();
+        color_row.append(&own);
+        color_row.append(&custom);
+        let none_saved = gtk::Label::builder().label("None yet").xalign(0.0).css_classes(["dim-label"]).build();
+        let saved_rows = gtk::Grid::builder().row_spacing(8).column_spacing(10).valign(gtk::Align::Center).build();
+        saved_rows.set_accessible_role(gtk::AccessibleRole::Group);
+        let keep = gtk::Button::builder().use_underline(true).valign(gtk::Align::Start).build();
+        let saved_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        saved_row.append(&none_saved);
+        saved_row.append(&saved_rows);
+        saved_row.append(&keep);
         let icons = choices(ICONS.iter().map(|&(_, name)| name), "glyph");
         let icon_rows = gtk::Grid::builder().row_spacing(4).column_spacing(4).build();
         for (place, (button, (drawing, _))) in icons.iter().zip(ICONS).enumerate() {
@@ -309,11 +376,16 @@ impl TileEditor {
         inspector.attach(&preset, 1, 2, 1, 1);
         inspector.attach(&row_name("Shor_tcut", Some(key.upcast_ref())), 0, 3, 1, 1);
         inspector.attach(&chord, 1, 3, 1, 1);
-        inspector.attach(&does, 1, 4, 1, 1);
-        inspector.attach(&color_name, 0, 5, 1, 1);
-        inspector.attach(&color_row, 1, 5, 1, 1);
-        inspector.attach(&icon_name, 0, 6, 1, 1);
-        inspector.attach(&icon_rows, 1, 6, 1, 1);
+        inspector.attach(&record, 1, 4, 1, 1);
+        inspector.attach(&does, 1, 5, 1, 1);
+        let saved_name = row_name("Saved", None);
+        inspector.attach(&color_name, 0, 6, 1, 1);
+        inspector.attach(&color_row, 1, 6, 1, 1);
+        inspector.attach(&saved_name, 0, 7, 1, 1);
+        inspector.attach(&saved_row, 1, 7, 1, 1);
+        inspector.attach(&icon_name, 0, 8, 1, 1);
+        inspector.attach(&icon_rows, 1, 8, 1, 1);
+        saved_rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[saved_name.upcast_ref()])]);
         color_row.update_relation(&[gtk::accessible::Relation::LabelledBy(&[color_name.upcast_ref()])]);
         icon_rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[icon_name.upcast_ref()])]);
 
@@ -349,10 +421,22 @@ impl TileEditor {
             inspector,
             label,
             preset,
-            shift,
+            held,
             key,
+            keys: RefCell::new(keys),
+            record,
+            recording: Cell::default(),
+            down: RefCell::default(),
             does,
             colors,
+            own,
+            own_class: RefCell::default(),
+            custom,
+            palette: RefCell::new(paint::load(&Folder::of_the_app())),
+            saved: RefCell::default(),
+            saved_rows,
+            none_saved,
+            keep,
             icons,
             mover,
             wide,
@@ -377,6 +461,7 @@ impl TileEditor {
                     editor.note.take();
                     // Using anything but Move itself, which says so again, ends moving.
                     editor.moving.set(None);
+                    editor.stop_recording();
                     act(&editor, selected);
                     editor.refresh();
                 }
@@ -392,8 +477,31 @@ impl TileEditor {
         editor.label.connect_changed(move |_| act());
         let act = on(Self::read_preset);
         editor.preset.connect_selected_notify(move |_| act());
-        let act = on(Self::read_chord);
-        editor.shift.connect_toggled(move |_| act());
+        for held in &editor.held {
+            let act = on(Self::read_chord);
+            held.connect_toggled(move |_| act());
+        }
+        let weak = Rc::downgrade(&editor);
+        editor.record.connect_toggled(move |record| {
+            if let Some(editor) = weak.upgrade().filter(|editor| !editor.showing.get()) {
+                if record.is_active() { editor.start_recording() } else { editor.stop_recording() }
+            }
+        });
+        let weak = Rc::downgrade(&editor);
+        editor.custom.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.ask_color();
+            }
+        });
+        let weak = Rc::downgrade(&editor);
+        editor.keep.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.stop_recording();
+                editor.note.take();
+                editor.keep_color();
+                editor.refresh();
+            }
+        });
         let act = on(Self::read_chord);
         editor.key.connect_selected_notify(move |_| act());
         for button in &editor.colors {
@@ -433,6 +541,7 @@ impl TileEditor {
             _ => glib::Propagation::Proceed,
         });
         editor.root.add_controller(keys);
+        editor.fill_saved();
         editor.refresh();
         editor
     }
@@ -535,6 +644,215 @@ impl TileEditor {
         let chosen = self.colors.iter().zip(COLORS).find(|(choice, _)| choice.is_active()).map(|(_, (color, _))| color);
         if let (Selected::Button(button), Some(color)) = (selected, chosen) {
             self.draft.borrow_mut().set_color(button, color);
+        }
+    }
+
+    /// The color of the selected button, if it is one that the user made.
+    fn own_color(&self) -> Option<Rgb> {
+        let Some(Selected::Button(button)) = self.selected.get() else { return None };
+        match self.draft.borrow().buttons().get(button)?.color {
+            Paint::Own(color) => Some(color),
+            Paint::Named(_) => None,
+        }
+    }
+
+    /// Gives the selected button a color that the user made.
+    fn choose_own(self: &Rc<Self>, color: Rgb) {
+        let Some(Selected::Button(button)) = self.selected.get() else { return };
+        self.note.take();
+        self.moving.set(None);
+        self.stop_recording();
+        self.draft.borrow_mut().set_color(button, Paint::Own(color));
+        self.refresh();
+    }
+
+    /// Lets the user make a color, starting from the one that the button has.
+    fn ask_color(self: &Rc<Self>) {
+        let Some(Selected::Button(button)) = self.selected.get() else { return };
+        self.stop_recording();
+        let now = match self.draft.borrow().buttons().get(button).map(|button| button.color) {
+            Some(Paint::Own(color)) => color.to_string(),
+            Some(Paint::Named(color)) => paint::code(color).to_owned(),
+            None => return,
+        };
+        let window = self.root.root().and_downcast::<gtk::Window>();
+        let dialog = gtk::ColorDialog::builder().title("Color of the button").modal(true).with_alpha(false).build();
+        let editor = Rc::downgrade(self);
+        dialog.choose_rgba(window.as_ref(), gdk::RGBA::parse(now).ok().as_ref(), gtk::gio::Cancellable::NONE, move |answer| {
+            // An error is how it says that the user closed it.
+            if let (Some(editor), Ok(color)) = (editor.upgrade(), answer) {
+                let part = |part: f32| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
+                editor.choose_own(Rgb([part(color.red()), part(color.green()), part(color.blue())]));
+            }
+        });
+    }
+
+    /// Saves the button's own color for other buttons, or forgets it. Buttons that have it keep it.
+    fn keep_color(self: &Rc<Self>) {
+        let Some(color) = self.own_color() else { return };
+        let mut palette = self.palette.borrow().clone();
+        let forget = palette.colors().contains(&color);
+        if forget {
+            palette.forget(color);
+        } else if !palette.save(color) {
+            self.tell(Some(format!(
+                "{MOST} colors are saved, which is the most there can be. Choose one of them and press Forget color first."
+            )));
+            return;
+        }
+        if let Err(error) = paint::save(&Folder::of_the_app(), &palette) {
+            self.tell(Some(format!("The colors couldn't be saved: {error}")));
+            return;
+        }
+        println!("colors: {} saved", palette.colors().len());
+        self.palette.replace(palette);
+        aloud::say(&self.picture, if forget { "The color isn't saved any more." } else { "The color was saved." });
+        self.fill_saved();
+    }
+
+    /// Makes the swatches of the saved colors.
+    fn fill_saved(self: &Rc<Self>) {
+        while let Some(child) = self.saved_rows.first_child() {
+            self.saved_rows.remove(&child);
+        }
+        let swatch = |(place, &color): (usize, &Rgb)| {
+            let button = gtk::ToggleButton::builder().css_classes(["swatch"]).tooltip_text(color.to_string()).build();
+            button.add_css_class(&paint::class(Paint::Own(color)));
+            button.update_property(&[gtk::accessible::Property::Label(&format!("Saved color {}, {color}", place + 1))]);
+            button.set_group(Some(&self.colors[0]));
+            let editor = Rc::downgrade(self);
+            button.connect_toggled(move |button| {
+                if let Some(editor) = editor.upgrade().filter(|editor| button.is_active() && !editor.showing.get()) {
+                    editor.choose_own(color);
+                }
+            });
+            self.saved_rows.attach(&button, (place % SWATCHES) as i32, (place / SWATCHES) as i32, 1, 1);
+            (color, button)
+        };
+        let saved: Vec<_> = self.palette.borrow().colors().iter().enumerate().map(swatch).collect();
+        self.none_saved.set_visible(saved.is_empty());
+        self.saved_rows.set_visible(!saved.is_empty());
+        self.saved.replace(saved);
+    }
+
+    /// Shows which color the button has. Every swatch is one of a group, so choosing one lets go of the others.
+    fn show_color(&self, paint: Option<Paint>) {
+        let own = match paint {
+            Some(Paint::Own(color)) => Some(color),
+            _ => None,
+        };
+        let saved = own.is_some_and(|own| self.palette.borrow().colors().contains(&own));
+        for (color, choice) in &*self.saved.borrow() {
+            choice.set_sensitive(paint.is_some());
+            choice.set_active(own == Some(*color));
+        }
+        let unsaved = own.filter(|_| !saved);
+        self.own.set_visible(unsaved.is_some());
+        self.own.set_active(unsaved.is_some());
+        if let Some(color) = unsaved {
+            let class = paint::class(Paint::Own(color));
+            self.own.remove_css_class(&self.own_class.replace(class.clone()));
+            self.own.add_css_class(&class);
+            self.own.set_tooltip_text(Some(&color.to_string()));
+            self.own.update_property(&[gtk::accessible::Property::Label(&format!("This button's own color, {color}"))]);
+        }
+        self.custom.set_sensitive(paint.is_some());
+        self.keep.set_sensitive(own.is_some());
+        self.keep.set_label(if saved { "Forget color" } else { "Sa_ve color" });
+        self.keep.set_tooltip_text(Some(if saved {
+            "Takes this color out of the saved ones. Buttons that have it keep it"
+        } else {
+            "Keeps this button's custom color here, to use it again"
+        }));
+    }
+
+    /// The next key that is pressed becomes the button's shortcut, with the modifiers that are held then. Until it comes
+    /// up, the desktop leaves its own shortcuts alone, so that those can be recorded too.
+    fn start_recording(self: &Rc<Self>) {
+        if !matches!(self.selected.get(), Some(Selected::Button(_))) {
+            self.show();
+            return;
+        }
+        self.moving.set(None);
+        self.note.take();
+        self.recording.set(Recording::On);
+        if let Some(top) = self.toplevel() {
+            top.inhibit_system_shortcuts(None::<&gdk::Event>);
+        }
+        self.record.grab_focus();
+        self.refresh();
+        aloud::say(&self.does, HOW_TO_RECORD);
+    }
+
+    /// Ends recording, if it goes on, and changes nothing.
+    pub fn stop_recording(&self) {
+        if self.recording.replace(Recording::Off) == Recording::Off {
+            return;
+        }
+        if let Some(top) = self.toplevel() {
+            top.restore_system_shortcuts();
+        }
+        self.show();
+    }
+
+    /// The window doesn't have the keyboard any more, so it isn't told when keys come up.
+    pub fn lost_keyboard(&self) {
+        self.stop_recording();
+        self.down.borrow_mut().clear();
+    }
+
+    fn toplevel(&self) -> Option<gdk::Toplevel> {
+        self.root.root()?.surface()?.downcast().ok()
+    }
+
+    /// Takes in a key that was pressed in the window, if a shortcut is being recorded. Returns whether it was meant for
+    /// that, and so for nothing else.
+    pub fn record_key(self: &Rc<Self>, keys: &gtk::EventControllerKey) -> bool {
+        let Some(event) = keys.current_event().and_then(|event| event.downcast::<gdk::KeyEvent>().ok()) else { return false };
+        let code = event.keycode();
+        // A key that is held is pressed again and again, also the one that began this.
+        let again = self.down.borrow_mut().insert(code, event.keyval()).is_some();
+        match self.recording.get() {
+            Recording::Off => return false,
+            Recording::Ending => return true,
+            Recording::On if again || event.is_modifier() => return true,
+            Recording::On => {}
+        }
+        let on = event.modifier_state();
+        let held = |modifier| on.contains(modifier);
+        let (meta, ctrl) =
+            (held(gdk::ModifierType::SUPER_MASK) || held(gdk::ModifierType::META_MASK), held(gdk::ModifierType::CONTROL_MASK));
+        let (alt, shift) = (held(gdk::ModifierType::ALT_MASK), held(gdk::ModifierType::SHIFT_MASK));
+        if event.keyval() == gdk::Key::Escape && !(meta || ctrl || alt || shift) {
+            // While it is down it closes nothing either.
+            self.recording.set(Recording::Ending);
+            self.show();
+            return true;
+        }
+        if self.down.borrow().values().any(|&key| key == gdk::Key::ISO_Level3_Shift) {
+            self.say("A shortcut can't have AltGr. Press another one.");
+            return true;
+        }
+        let Some(key) = plain(&event).and_then(chord::recorded) else {
+            self.say("A shortcut can't have that key. Press another one.");
+            return true;
+        };
+        let Some(Selected::Button(button)) = self.selected.get() else { return true };
+        self.recording.set(Recording::Ending);
+        self.note.take();
+        let chord = Chord { meta, ctrl, alt, shift, key };
+        self.draft.borrow_mut().set_action(button, Action::Chord(chord));
+        aloud::say(&self.picture, &format!("Recorded {chord}."));
+        self.refresh();
+        true
+    }
+
+    /// Once every key is up after a shortcut was recorded, the desktop has its own shortcuts again.
+    pub fn key_released(&self, keys: &gtk::EventControllerKey) {
+        let Some(event) = keys.current_event().and_then(|event| event.downcast::<gdk::KeyEvent>().ok()) else { return };
+        self.down.borrow_mut().remove(&event.keycode());
+        if self.recording.get() == Recording::Ending && self.down.borrow().is_empty() {
+            self.stop_recording();
         }
     }
 
@@ -647,7 +965,28 @@ impl TileEditor {
 
     /// The shortcut that the controls show.
     fn chord(&self) -> Action {
-        Action::Chord(Chord { shift: self.shift.is_active(), key: key_at(self.key.selected()) })
+        let [meta, ctrl, alt, shift] = self.held.each_ref().map(gtk::CheckButton::is_active);
+        let keys = self.keys.borrow();
+        let key = keys.get(self.key.selected() as usize).copied().unwrap_or(keys[BLANK_KEY as usize]);
+        Action::Chord(Chord { meta, ctrl, alt, shift, key })
+    }
+
+    /// Puts a shortcut into the controls.
+    fn show_chord(&self, chord: Chord) {
+        for (held, on) in self.held.iter().zip([chord.meta, chord.ctrl, chord.alt, chord.shift]) {
+            held.set_active(on);
+        }
+        let mut keys = self.keys.borrow_mut();
+        let place = keys.iter().position(|&key| key == chord.key).unwrap_or_else(|| {
+            keys.push(chord.key);
+            if let Some(list) = self.key.model().and_downcast::<gtk::StringList>() {
+                list.append(&chord.key.to_string());
+            }
+            keys.len() - 1
+        });
+        // It may ask for the keys again when it changes.
+        drop(keys);
+        self.key.set_selected(place as u32);
     }
 
     /// A place in the picture was pressed.
@@ -661,6 +1000,7 @@ impl TileEditor {
             None => Selected::Empty(place),
         };
         if self.selected.replace(Some(selected)) != Some(selected) {
+            self.stop_recording();
             self.bad_label.set(None);
             self.note.take();
             self.remember_label();
@@ -866,15 +1206,21 @@ impl TileEditor {
             choice.set_sensitive(button.is_some());
         }
         let is_chord = button.is_some_and(|(_, button)| matches!(button.action, Action::Chord(_)));
-        self.shift.set_sensitive(is_chord);
+        for held in &self.held {
+            held.set_sensitive(is_chord);
+        }
+        let recording = self.recording.get() == Recording::On;
+        self.record.set_sensitive(button.is_some());
+        self.record.set_active(recording);
+        self.record.set_label(if recording { "Press the shortcut now…" } else { RECORD });
+        self.show_color(button.map(|(_, button)| button.color));
         self.key.set_sensitive(is_chord);
         self.mover.set_active(self.moving.get().is_some());
         match button {
             None => {
                 // Nothing of the button that was looked at before.
                 self.label.set_text("");
-                self.shift.set_active(false);
-                self.key.set_selected(BLANK_KEY);
+                self.show_chord(BLANK_CHORD);
                 for choice in self.colors.iter().chain(&self.icons) {
                     choice.set_active(false);
                 }
@@ -899,24 +1245,25 @@ impl TileEditor {
                 self.wide.set_active(button.span == Span::Two);
                 match button.action {
                     Action::Chord(chord) => {
-                        self.shift.set_active(chord.shift);
-                        self.key.set_selected(place_of(chord.key));
+                        self.show_chord(chord);
                         self.does.set_label(&format!("Sends {chord} to the window with the keyboard."));
                     }
                     Action::Media(_) => {
                         // Not what another button had: "Custom shortcut" starts from here.
-                        self.shift.set_active(false);
-                        self.key.set_selected(BLANK_KEY);
+                        self.show_chord(BLANK_CHORD);
                         self.does.set_label("Asks a media player. On the panel, the button names the player that it is for.");
                     }
                 }
                 for (choice, (color, _)) in self.colors.iter().zip(COLORS) {
-                    choice.set_active(color == button.color);
+                    choice.set_active(button.color == color.into());
                 }
                 for (choice, (icon, _)) in self.icons.iter().zip(ICONS) {
                     choice.set_active(icon == button.icon);
                 }
             }
+        }
+        if recording {
+            self.does.set_label(HOW_TO_RECORD);
         }
         let nothing = draft.buttons().is_empty().then_some("A panel needs at least one button.");
         let how = self.moving.get().map(|_| HOW_TO_MOVE);
@@ -1040,19 +1387,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_key_has_its_place_in_the_list() {
-        for place in 0..=TAB {
-            assert_eq!(place_of(key_at(place)), place);
-        }
-        assert_eq!(
-            (key_at(0), key_at(25), key_at(TAB), key_at(u32::MAX)),
-            (Key::Letter(Letter::new('A').unwrap()), Key::Letter(Letter::new('Z').unwrap()), Key::Tab, Key::Tab)
-        );
+    fn every_key_is_in_the_list_once() {
+        let keys = listed_keys();
+        assert_eq!(keys.len(), 26 + Named::ALL.len() + 21);
+        assert!(keys.iter().enumerate().all(|(place, key)| keys.iter().position(|other| other == key) == Some(place)));
     }
 
     #[test]
     fn the_key_shown_for_a_button_without_a_shortcut_is_that_of_a_new_button() {
-        assert_eq!(BLANK.action, Action::Chord(Chord { shift: false, key: key_at(BLANK_KEY) }));
+        assert_eq!(BLANK.action, Action::Chord(BLANK_CHORD));
+        assert_eq!(listed_keys()[BLANK_KEY as usize], BLANK_CHORD.key);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! How large the panel is and where it fits, and what the placement file may contain.
 
-use pointslate_core::placement::{Corner, Edges, MAX_SIZE, Place, Placement, fit, full_size, size_at};
+use pointslate_core::placement::{Corner, Grip, MAX_SIZE, Place, Placement, fit, full_size, size_at};
 
 #[test]
 fn the_panel_is_as_large_as_its_buttons_need() {
@@ -23,42 +23,35 @@ fn a_panel_that_does_not_fit_gets_smaller() {
     }
 }
 
-const PULL: Edges = Edges { left: false, right: false, top: false, bottom: false };
-
 #[test]
-fn every_edge_and_corner_can_be_taken_hold_of() {
+fn only_the_corners_resize() {
     let size = full_size((3, 2));
-    let at = |x: i32, y: i32, scale| Edges::at((f64::from(x), f64::from(y)), scale, size_at(scale, (3, 2)));
-    assert_eq!(at(3, 100, 100), Some(Edges { left: true, ..PULL }));
-    assert_eq!(at(size.0 - 3, 100, 100), Some(Edges { right: true, ..PULL }));
-    assert_eq!(at(200, 3, 100), Some(Edges { top: true, ..PULL }));
-    assert_eq!(at(200, size.1 - 3, 100), Some(Edges { bottom: true, ..PULL }));
-    assert_eq!(at(3, 15, 100), Some(Edges { left: true, top: true, ..PULL }), "along the edge, near the corner");
-    assert_eq!(at(size.0 - 15, size.1 - 3, 100), Some(Edges { right: true, bottom: true, ..PULL }));
-    // Further in, the space around the buttons drags the panel. The buttons begin at 16.
-    assert_eq!((at(10, 100, 100), at(12, 12, 100), at(200, 100, 100)), (None, None, None));
-    assert_eq!((at(10, 100, 200), at(6, 100, 70)), (Some(Edges { left: true, ..PULL }), None), "it is as deep as the panel is large");
-    assert_eq!(Edges { left: true, bottom: true, ..PULL }.cursor(), "nesw-resize");
+    let at = |x: i32, y: i32, scale| Grip::at((f64::from(x), f64::from(y)), scale, size_at(scale, (3, 2)));
+    assert_eq!(at(3, 3, 100), Some(Grip { left: true, top: true }));
+    assert_eq!(at(size.0 - 3, 20, 100), Some(Grip { left: false, top: true }));
+    assert_eq!(at(20, size.1 - 3, 100), Some(Grip { left: true, top: false }));
+    assert_eq!(at(size.0 - 1, size.1 - 1, 100), Some(Grip { left: false, top: false }));
+    // The edges between them drag the panel.
+    for (x, y) in [(1, 100), (size.0 - 1, 100), (200, 1), (200, size.1 - 1), (200, 100), (30, 2)] {
+        assert_eq!(at(x, y, 100), None, "{x},{y}");
+    }
+    assert_eq!((at(30, 30, 200), at(20, 3, 70)), (Some(Grip { left: true, top: true }), None), "they are as large as the panel is");
+    assert_eq!((Grip { left: true, top: false }.cursor(), Grip { left: false, top: false }.cursor()), ("nesw-resize", "nwse-resize"));
 }
 
 #[test]
-fn pulling_an_edge_keeps_the_other_side_where_it_is() {
+fn pulling_a_corner_keeps_the_opposite_one_where_it_is() {
     let (grid, at, size, screen) = ((3, 2), (400, 300), (434, 222), (1280, 800));
-    let pull = |edges: Edges, by| edges.pull(by, grid, at, size, screen);
-    assert_eq!(pull(Edges { right: true, ..PULL }, (434.0, 9.0)), (200, at));
-    assert_eq!(pull(Edges { bottom: true, ..PULL }, (9.0, 111.0)), (150, at));
-    assert_eq!(pull(Edges { right: true, bottom: true, ..PULL }, (217.0, 111.0)), (150, at));
-    let (scale, to) = pull(Edges { left: true, ..PULL }, (-217.0, 0.0));
-    assert_eq!((scale, to), (150, (834 - 651, 300)));
-    let (scale, to) = pull(Edges { top: true, left: true, ..PULL }, (-217.0, -111.0));
-    assert_eq!((scale, to), (150, (834 - 651, 522 - 333)));
+    let pull = |left, top, by| Grip { left, top }.pull(by, grid, at, size, screen);
+    assert_eq!(pull(false, false, (217.0, 111.0)), (150, at));
+    assert_eq!(pull(true, true, (-217.0, -111.0)), (150, (834 - 651, 522 - 333)));
+    assert_eq!(pull(true, false, (-217.0, 111.0)), (150, (834 - 651, 300)));
+    assert_eq!(pull(false, true, (217.0, -111.0)), (150, (400, 522 - 333)));
     // Not smaller than its words can be read, and not off the screen.
-    assert_eq!(pull(Edges { right: true, ..PULL }, (-900.0, 0.0)), (70, at));
-    assert_eq!(pull(Edges { left: true, ..PULL }, (900.0, 0.0)), (70, (834 - 304, 300)));
-    assert_eq!(pull(Edges { right: true, ..PULL }, (5000.0, 0.0)).0, 202, "880 is what is left to the right");
-    let (_, to) = pull(Edges { left: true, ..PULL }, (-5000.0, 0.0));
-    assert!((0..5).contains(&to.0) && to.1 == 300, "{to:?}");
-    assert_eq!(pull(Edges { right: true, ..PULL }, (0.0, 0.0)), (100, at), "a click there changes nothing");
+    assert_eq!(pull(false, false, (-900.0, -500.0)), (70, at));
+    assert_eq!(pull(true, true, (900.0, 500.0)), (70, (834 - 304, 522 - 156)));
+    assert_eq!(pull(false, false, (5000.0, 5000.0)).0, 202, "880 is what is left to the right");
+    assert_eq!(pull(false, false, (0.0, 0.0)), (100, at), "a click there changes nothing");
 }
 
 #[test]

@@ -5,7 +5,9 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::PathBuf;
 
-use pointslate_core::profile::{Action, Chord, Color, Icon, Key, Letter, MAX_SIZE, Media, Profile, Reason, Refusal, Slot, Span};
+use pointslate_core::profile::{
+    Action, Chord, Color, Icon, Key, Letter, MAX_SIZE, Media, Paint, Profile, Reason, Refusal, Rgb, Slot, Span,
+};
 use serde_json::{Value, json};
 
 fn spec(file: &str) -> PathBuf {
@@ -36,7 +38,7 @@ fn with(path: &str, value: Value) -> Value {
 }
 
 fn chord(shift: bool, letter: char) -> Action {
-    Action::Chord(Chord { shift, key: Key::Letter(Letter::new(letter).expect("a capital")) })
+    Action::Chord(Chord::ctrl(shift, Key::Letter(Letter::new(letter).expect("a capital"))))
 }
 
 #[test]
@@ -87,11 +89,11 @@ fn the_browser_example_is_read_correctly() {
     let labels: Vec<_> = buttons.iter().map(|button| button.label.as_str()).collect();
     assert_eq!(labels, ["New tab", "Next tab", "Reopen tab", "Find", "Address", "Play / pause"]);
     let actions: Vec<_> = buttons.iter().map(|button| button.action).collect();
-    let next = Action::Chord(Chord { shift: false, key: Key::Tab });
+    let next = Action::Chord(Chord::ctrl(false, Key::TAB));
     assert_eq!(actions, [chord(false, 'T'), next, chord(true, 'T'), chord(false, 'F'), chord(false, 'L'), Action::Media(Media::PlayPause)]);
     let places: Vec<_> = buttons.iter().map(|button| (button.slot.column(), button.slot.row(), button.span)).collect();
     assert_eq!(places, [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)].map(|(column, row)| (column, row, Span::One)));
-    assert_eq!((buttons[2].id.as_str(), buttons[2].icon, buttons[2].color), ("restore", Icon::Restore, Color::Lilac));
+    assert_eq!((buttons[2].id.as_str(), buttons[2].icon, buttons[2].color), ("restore", Icon::Restore, Color::Lilac.into()));
 }
 
 #[test]
@@ -226,6 +228,55 @@ fn only_the_listed_actions_exist() {
 }
 
 #[test]
+fn version_4_has_every_shortcut_and_color() {
+    let read = |version: i64, keys: Value, color: &str| {
+        let mut panel = with("/buttons/0/action/keys", keys);
+        panel["version"] = json!(version);
+        panel["buttons"][0]["color"] = json!(color);
+        Profile::from_json(panel.to_string().as_bytes())
+    };
+    let fine = [
+        (json!(["Meta", "Ctrl", "Alt", "Shift", "PageDown"]), "Meta+Ctrl+Alt+Shift+Page Down"),
+        (json!(["Alt", "F4"]), "Alt+F4"),
+        (json!(["Meta", "D"]), "Meta+D"),
+        (json!(["K"]), "K"),
+        (json!(["F5"]), "F5"),
+        (json!(["Ctrl", "1"]), "Ctrl+1"),
+        (json!(["Ctrl", "\""]), "Ctrl+\""),
+        (json!(["Ctrl", "é"]), "Ctrl+É"),
+        (json!(["Ctrl", "т"]), "Ctrl+Т"),
+    ];
+    for (keys, shown) in fine {
+        let panel = read(4, keys.clone(), "mint").expect("it is valid");
+        let Action::Chord(chord) = panel.buttons()[0].action else { panic!("a shortcut") };
+        assert_eq!(chord.to_string(), shown);
+        assert_eq!(value(&panel)["version"], json!(4));
+        assert_eq!(Profile::from_json(panel.to_json().as_bytes()), Ok(panel));
+        for older in [1, 3] {
+            assert_eq!(read(older, keys.clone(), "mint").expect_err("not in this version").field, Some("action"), "{keys}");
+        }
+    }
+    for bad in
+        ["[]", "Ctrl", "Shift Ctrl T", "Ctrl Ctrl T", "Ctrl T T", "ctrl T", "Ctrl t", "Ctrl É", "Ctrl TAB", "Super D", "F13", "Ctrl \u{a0}"]
+    {
+        let keys: Vec<_> = bad.split(' ').filter(|key| *key != "[]").collect();
+        assert_eq!(read(4, json!(keys), "mint").expect_err("it is refused").field, Some("action"), "{bad:?}");
+    }
+    // No file has this one anywhere, so it is refused before anyone looks at what it is for.
+    assert!(read(4, json!(["Ctrl", "\u{202e}"]), "mint").is_err());
+    let own = read(4, json!(["Ctrl", "T"]), "#12ab00").expect("it is valid");
+    assert_eq!((own.buttons()[0].color, value(&own)["version"].clone()), (Paint::Own(Rgb([0x12, 0xab, 0])), json!(4)));
+    assert_eq!(Profile::from_json(own.to_json().as_bytes()), Ok(own));
+    for (version, color) in [(3, "#12ab00"), (1, "#12ab00"), (4, "#12AB00"), (4, "12ab00"), (4, "#12ab0"), (4, "red"), (4, "")] {
+        assert_eq!(read(version, json!(["Ctrl", "T"]), color).expect_err("it is refused").field, Some("color"), "{version} {color}");
+    }
+}
+
+fn value(panel: &Profile) -> Value {
+    serde_json::from_str(&panel.to_json()).expect("it is JSON")
+}
+
+#[test]
 fn numbers_are_whole_and_in_range() {
     let try_slot = |raw: &str| {
         let text = with("/buttons/5/slot", json!("HERE")).to_string().replace("\"HERE\"", raw);
@@ -255,7 +306,7 @@ fn numbers_are_whole_and_in_range() {
 #[test]
 fn a_newer_version_is_named_whatever_else_is_in_it() {
     assert_eq!(verdict(br#"{"version":2}"#), "version");
-    assert_eq!(verdict(br#"{"version":4}"#), "version");
+    assert_eq!(verdict(br#"{"version":5}"#), "version");
     assert_eq!(verdict(br#"{"version":18446744073709551615,"panels":[{"grid":[4,4]}]}"#), "version");
 }
 

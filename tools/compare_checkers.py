@@ -82,7 +82,7 @@ def allowed(raw, kit, rust):
     if rust == "depth" and kit in {"schema", "version"}: return "nested too deeply, and the kit looks at that last"
     if rust == "json" and kit in {"schema", "version"} and re.search(rb"\\u[dD][89a-fA-F]", raw): return "half of a character pair (\\ud800)"
     if rust == "number" and re.search(rb"\d{20}", raw) and kit in {"schema", "version"}: return "a number of 20 digits or more"
-    if kit == "version" and re.search(rb'"version": ?3\b', raw): return "version 3, which came after the kit"
+    if kit == "version" and re.search(rb'"version": ?[34]\b', raw): return "version 3 or 4, which came after the kit"
     if rust == "number" and re.search(rb"-0(?![.\deE])", raw): return "minus zero (-0)"
     return None
 
@@ -96,7 +96,7 @@ for raw, rust in zip(files, rusts):
     kit = validate(raw)
     if rust.startswith("ok:"):
         again = bytes.fromhex(rust[3:]); rust = "ok"; written += 1
-        if (validate(again) != "ok" and json.loads(again)["version"] != 3) or (kit == "ok" and json.loads(again) != json.loads(raw)): wrong.append(("ok for what PointSlate wrote from it, with the same content", validate(again), again))
+        if (validate(again) != "ok" and json.loads(again)["version"] not in (3, 4)) or (kit == "ok" and json.loads(again) != json.loads(raw)): wrong.append(("ok for what PointSlate wrote from it, with the same content", validate(again), again))
     if kit == rust: same[kit] += 1
     elif why := allowed(raw, kit, rust): known[why + (" - THE KIT ACCEPTS IT" if kit == "ok" else "")] += 1
     else: wrong.append((kit, rust, raw))

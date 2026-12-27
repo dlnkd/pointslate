@@ -16,7 +16,7 @@ pub const MAX_SIZE: usize = 4096;
 named!(Corner { TopLeft = "top-left", TopRight = "top-right", BottomLeft = "bottom-left", BottomRight = "bottom-right" });
 
 /// The width and height of a button at 100%, the space between two of them, and the space around them all, where the panel
-/// is dragged and resized. The sizes in style.css are these too.
+/// is dragged and, at its corners, resized. The sizes in style.css are these too.
 pub const TILE: (i32, i32) = (130, 92);
 pub const GAP: i32 = 6;
 pub const PADDING: i32 = 16;
@@ -46,48 +46,33 @@ pub fn fit(scale: i32, grid: (u8, u8), (width, height): (i32, i32)) -> i32 {
     scale.min(width * 100 / full.0).min(height * 100 / full.1).max(LEAST)
 }
 
-/// The edges of the panel that the user took hold of: one, or two that meet in a corner.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Edges {
+/// The corner of the panel that the user took hold of, to make the panel larger or smaller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grip {
     pub left: bool,
-    pub right: bool,
     pub top: bool,
-    pub bottom: bool,
 }
 
-impl Edges {
-    /// How far in from the panel's edge that is, at 100%. The rest of the space around the buttons drags the panel.
-    const DEEP: f64 = 8.0;
-    /// How far along the edges a corner goes.
-    const CORNER: f64 = 20.0;
+impl Grip {
+    /// How far a corner goes along both edges, at 100%. The rest of the space around the buttons drags the panel.
+    const LONG: f64 = 24.0;
 
-    /// The edges at a position on a panel of this size, or none.
+    /// The corner at a position on a panel of this size, if it is in one.
     pub fn at((x, y): (f64, f64), scale: i32, (width, height): (i32, i32)) -> Option<Self> {
-        let scale = f64::from(scale) / 100.0;
-        let (right, bottom) = (f64::from(width) - x, f64::from(height) - y);
-        let deep = Self::DEEP * scale;
-        if x.min(y).min(right).min(bottom) >= deep {
-            return None;
-        }
-        // Next to one edge, the other one of a corner counts from further away.
-        let near = Self::CORNER * scale;
-        let edges = Self { left: x < near, right: right < near, top: y < near, bottom: bottom < near };
-        Some(edges)
+        let long = Self::LONG * f64::from(scale) / 100.0;
+        let (left, top) = (x < long, y < long);
+        ((left || f64::from(width) - x < long) && (top || f64::from(height) - y < long)).then_some(Self { left, top })
     }
 
-    /// The scale and the place of a panel after one of its edges or corners was pulled by this much. The other side stays
-    /// where it is, and all of the panel stays on its screen. `at` and `size` are from before.
+    /// The scale and the place of a panel after this corner was pulled by this much. The opposite corner stays where it is,
+    /// and all of the panel stays on its screen. `at` and `size` are from before.
     pub fn pull(self, by: (f64, f64), grid: (u8, u8), at: (i32, i32), size: (i32, i32), screen: (i32, i32)) -> (i32, (i32, i32)) {
         let full = full_size(grid);
         let pulled = |size: i32, by: f64, back: bool| f64::from(size) + if back { -by } else { by };
         let (width, height) = (pulled(size.0, by.0, self.left), pulled(size.1, by.1, self.top));
         let (w, h) = (f64::from(full.0), f64::from(full.1));
-        let wanted = match (self.left || self.right, self.top || self.bottom) {
-            (true, false) => width / w,
-            (false, _) => height / h,
-            // The nearest point on the way that the corner can go.
-            (true, true) => (width * w + height * h) / (w * w + h * h),
-        };
+        // The nearest point on the way that the corner can go.
+        let wanted = (width * w + height * h) / (w * w + h * h);
         let end = (at.0 + size.0, at.1 + size.1);
         let room = (if self.left { end.0 } else { screen.0 - at.0 }, if self.top { end.1 } else { screen.1 - at.1 });
         let scale = ((wanted * 100.0).round() as i32).clamp(*SCALES.start(), *SCALES.end());
@@ -96,17 +81,11 @@ impl Edges {
         (scale, (if self.left { end.0 - size.0 } else { at.0 }, if self.top { end.1 - size.1 } else { at.1 }))
     }
 
-    /// The name of the pointer for them.
+    /// The name of the pointer for it.
     pub const fn cursor(self) -> &'static str {
-        match self {
-            Self { left: true, top: true, .. } | Self { right: true, bottom: true, .. } => "nwse-resize",
-            Self { left: true, bottom: true, .. } | Self { right: true, top: true, .. } => "nesw-resize",
-            Self { left: true, .. } | Self { right: true, .. } => "ew-resize",
-            _ => "ns-resize",
-        }
+        if self.left == self.top { "nwse-resize" } else { "nesw-resize" }
     }
 }
-
 /// Where the panel is on its screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {

@@ -2,6 +2,7 @@
 
 pub mod edit;
 pub mod media;
+pub mod palette;
 pub mod panel;
 pub mod placement;
 pub mod profile;

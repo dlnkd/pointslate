@@ -8,6 +8,7 @@ mod icon;
 mod input;
 mod keyboard;
 mod modifiers;
+mod paint;
 mod panels;
 mod players;
 mod store;

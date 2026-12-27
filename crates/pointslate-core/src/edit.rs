@@ -2,7 +2,7 @@
 //! nothing here can act.
 
 use crate::profile::{
-    Action, Button, Chord, Color, Icon, Id, Key, Letter, MAX_BUTTONS, MAX_COLUMNS, Media, Profile, Reason, Refusal, Slot, Span, Text,
+    Action, Button, Chord, Color, Icon, Id, Key, Letter, MAX_BUTTONS, MAX_COLUMNS, Media, Paint, Profile, Reason, Refusal, Slot, Span, Text,
 };
 
 /// An action with a name and a picture, to choose from a list.
@@ -16,13 +16,13 @@ pub struct Preset {
 
 const fn letter(shift: bool, letter: char) -> Action {
     match Letter::new(letter) {
-        Some(letter) => Action::Chord(Chord { shift, key: Key::Letter(letter) }),
+        Some(letter) => Action::Chord(Chord::ctrl(shift, Key::Letter(letter))),
         None => panic!("presets use capital letters"),
     }
 }
 
 const fn tab(shift: bool) -> Action {
-    Action::Chord(Chord { shift, key: Key::Tab })
+    Action::Chord(Chord::ctrl(shift, Key::TAB))
 }
 
 const fn preset(name: &'static str, icon: Icon, action: Action) -> Preset {
@@ -166,7 +166,8 @@ impl Draft {
         self.change(button, |button| button.icon = icon);
     }
 
-    pub fn set_color(&mut self, button: usize, color: Color) {
+    pub fn set_color(&mut self, button: usize, color: impl Into<Paint>) {
+        let color = color.into();
         self.change(button, |button| button.color = color);
     }
 
@@ -252,7 +253,7 @@ impl Draft {
         let id = (1..).map(|n| format!("button-{n}")).find(|id| self.buttons.iter().all(|button| button.id.as_str() != id));
         let id = id.and_then(Id::new).expect("some number is free, and the name is a fine id");
         let label = Text::new(preset.name.to_owned()).expect("a test reads them all");
-        let button = Button { id, slot, span: Span::One, label, icon: preset.icon, color: Color::Slate, action: preset.action };
+        let button = Button { id, slot, span: Span::One, label, icon: preset.icon, color: Color::Slate.into(), action: preset.action };
         self.edit(None, |_, buttons| buttons.push(button));
         Ok(self.buttons.len() - 1)
     }
