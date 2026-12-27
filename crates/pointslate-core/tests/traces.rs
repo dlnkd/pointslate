@@ -33,7 +33,7 @@ fn completes_a_tap(trace: &[Step]) -> Option<Tile> {
         Event::Tap(Release(c, _) | Cancel(c), _) => c != contact,
         Event::Tap(Press(..), _) => is_echo(&earlier[..=i]),
         // Any other event interrupts, unless it changed nothing.
-        Event::Arm | Event::Expand | Event::Resume | Event::CloseEditor | Event::Enable => true,
+        Event::Arm | Event::Show | Event::Resume | Event::CloseEditor | Event::Enable => true,
         _ => false,
     }) && trace[start..].iter().all(|&(_, _, m)| m == mode);
     (undisturbed && matches!(mode, Mode::Ready | Mode::Preview)).then_some(tile)
@@ -118,8 +118,8 @@ fn contact_events() -> Vec<tap::Event> {
 const OTHERS: [Event; 10] = [
     Event::Arm,
     Event::Pause,
-    Event::Collapse,
-    Event::Expand,
+    Event::Hide,
+    Event::Show,
     Event::OpenEditor,
     Event::CloseEditor,
     Event::Replaced,

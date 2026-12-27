@@ -41,7 +41,7 @@ def close():
 
 def t01():
     global seen
-    close(); sh("rm -rf ps/ffprofile; mkdir -p ps/ffprofile; echo " + base64.b64encode(SERVER.encode()).decode() + " | base64 -d > ps/server.py; "
+    close(); sh(f"rm -rf {STATE} {CONFIG}"); sh("rm -rf ps/ffprofile; mkdir -p ps/ffprofile; echo " + base64.b64encode(SERVER.encode()).decode() + " | base64 -d > ps/server.py; "
        "printf 'user_pref(\"browser.aboutwelcome.enabled\",false);user_pref(\"datareporting.policy.dataSubmissionEnabled\",false);user_pref(\"termsofuse.bypassNotification\",true);user_pref(\"browser.search.suggest.enabled\",false);' > ps/ffprofile/user.js")
     start("python3 ps/server.py", "$HOME/ps/web.log"); start(f"firefox --no-remote --profile $HOME/ps/ffprofile {URL}", "/dev/null"); time.sleep(12)
     plug(); seen = 0; panel(); s = where(); arm(s)
@@ -68,7 +68,7 @@ def t01():
     mouse, finger_ = (lambda p: click(*p)), tap
     ok("real key presses, for comparison: 5 of 5 Ctrl+L select the address bar", address(mouse, lambda: key("ctrl", "l"), 5), 5)
     ok("real key presses, for comparison: 5 of 5 Ctrl+Shift+T reopen the tab", reopen(lambda: key("ctrl", "shift", "t"), 5, 10), 5)
-    if not all(res[-2:]): print("      the test itself doesn't work, so the rest would mean nothing"); shot(f"{OUT}/t01.png"); return
+    if not all(res[-2:]): print("      the test itself doesn't work, so the rest would mean nothing"); shot(f"{OUT}/t01.png"); close(); return
     for name, press, first in (("mouse", mouse, 20), ("touch", finger_, 30)):
         ok(f"{name}: 25 of 25 Ctrl+L select the address bar, once each", address(press, lambda: press(s["tile"]), 25), 25)
         ok(f"{name}: 5 of 5 Reopen tab bring back exactly the closed tab", reopen(lambda: press(s["reopen"]), 5, first), 5)

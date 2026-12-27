@@ -1,4 +1,4 @@
-//! The panels that are kept: the window that lists them, and putting another one in use, adding, copying, renaming
+//! The panels that are kept: the list of them in the editing window, and putting another one in use, adding, copying, renaming
 //! and deleting them. Every change is saved at once, the way the editor saves.
 
 use pointslate_core::store::{Denied, MAX_PANELS};
@@ -10,9 +10,9 @@ const TAKEN: &str = "Another panel has this name.";
 /// The most room that the list takes, in pixels: about six panels. With more, it scrolls.
 const LIST_HEIGHT: i32 = 220;
 
-/// The window that lists the panels.
+/// The part of the editing window that lists the panels.
 pub(super) struct Profiles {
-    window: gtk::ApplicationWindow,
+    pub(super) root: gtk::Box,
     /// One row for each panel. The marked one is in use.
     list: gtk::Box,
     /// What the list scrolls in.
@@ -35,20 +35,9 @@ pub(super) struct Profiles {
     copy: gtk::Button,
     delete: gtk::Button,
     /// What went wrong with the last change, or why something can't be done.
-    message: gtk::Label,
+    pub(super) message: gtk::Label,
     /// Set while the rows and the name are filled in, which isn't the user choosing or typing.
     showing: Cell<bool>,
-}
-
-impl Profiles {
-    pub(super) fn window(&self) -> gtk::ApplicationWindow {
-        self.window.clone()
-    }
-}
-
-/// What the header's button for the list is called, for screen readers.
-pub(super) fn spoken(name: &str) -> String {
-    format!("Panel {name}. Choose a panel")
 }
 
 /// What a screen reader says after a change to the panels that worked. Whoever looks at the list sees it there. Nothing
@@ -79,59 +68,38 @@ pub(super) const fn why(denied: Denied) -> &'static str {
 }
 
 impl Ui {
-    /// Opens the window that lists the panels, or raises it. The panel is paused while it is open. While the editor
-    /// has a draft of the panel in use, the list waits: the editor comes forward in its place.
-    pub(super) fn open_profiles(self: &Rc<Self>) {
-        if let Some(open) = &*self.tiles_window.borrow() {
-            open.window.present();
-            return;
-        }
-        self.send(Event::OpenEditor);
-        if let Some(profiles) = &*self.profiles.borrow() {
-            profiles.window.present();
-            return;
-        }
-        let intro = gtk::Label::builder()
-            .label("The marked panel is the one in use. The panel is paused while this window is open, and changes are saved at once.")
-            .wrap(true)
-            .max_width_chars(48)
-            .xalign(0.0)
-            .build();
+    /// Makes the list, for the editing window that is about to open.
+    pub(super) fn list_panels(self: &Rc<Self>) -> Profiles {
         let list =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).accessible_role(gtk::AccessibleRole::RadioGroup).build();
         list.update_property(&[gtk::accessible::Property::Label("Panels")]);
         let count = gtk::Label::builder().xalign(0.0).css_classes(["dim-label"]).build();
-        let name = gtk::Entry::builder().max_length(32).hexpand(true).activates_default(false).build();
+        let name = gtk::Entry::builder().max_length(32).width_chars(12).hexpand(true).activates_default(false).build();
         let label = gtk::Label::with_mnemonic("_Name");
         label.set_mnemonic_widget(Some(&name));
-        let rename = gtk::Button::with_mnemonic("_Rename");
+        // Enter in the field does the same.
+        let rename = gtk::Button::with_label("Rename");
         let naming = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         naming.append(&label);
         naming.append(&name);
         naming.append(&rename);
-        let copy = gtk::Button::with_mnemonic("_Duplicate");
-        let delete = gtk::Button::with_mnemonic("D_elete");
+        // The letters after the underscores are the ones that the button editor next to this leaves.
+        let copy = gtk::Button::with_mnemonic("Duplicat_e");
+        let delete = gtk::Button::with_label("Delete");
         let browser = gtk::Button::with_mnemonic("Add _Browser");
         browser.set_tooltip_text(Some("A new panel with the browser shortcuts that PointSlate comes with"));
-        let listening = gtk::Button::with_mnemonic("Add _Listening");
+        let listening = gtk::Button::with_mnemonic("Add Listenin_g");
         listening.set_tooltip_text(Some("A new panel with the media buttons that PointSlate comes with"));
-        // In two rows: in one, the window would be wider than PointSlate's other ones, and so more often in the
-        // panel's way.
-        let changes = gtk::Box::new(gtk::Orientation::Vertical, 8);
         let import = gtk::Button::with_mnemonic("_Import…");
         import.set_tooltip_text(Some("A new panel from a file. You see what is in it before it is added."));
         let export = gtk::Button::with_mnemonic("E_xport…");
-        export.set_tooltip_text(Some("A copy of the panel in use as a file, to keep or to pass on"));
-        for pair in [vec![&copy, &delete, &export], vec![&browser, &listening, &import]] {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            for button in pair {
-                row.append(button);
-            }
-            changes.append(&row);
+        export.set_tooltip_text(Some("A copy of the marked panel as a file, to keep or to pass on"));
+        let changes = gtk::Grid::builder().row_spacing(8).column_spacing(8).column_homogeneous(true).build();
+        for (place, button) in (0..).zip([&copy, &delete, &browser, &listening, &import, &export]) {
+            changes.attach(button, place % 2, place / 2, 1, 1);
         }
-        // Always there, with room for two lines, so that the window keeps its size when there is something to say.
-        let message = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
-        let close = gtk::Button::with_mnemonic("_Close");
+        // Always there, with room for its longest text, so that the window keeps its size when there is something to say.
+        let message = gtk::Label::builder().wrap(true).max_width_chars(80).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
         // Twelve rows are higher than a small screen has room for, next to everything else.
         let rows = gtk::ScrolledWindow::builder()
             .child(&list)
@@ -139,18 +107,12 @@ impl Ui {
             .propagate_natural_height(true)
             .max_content_height(LIST_HEIGHT)
             .build();
-        let parts = [
-            intro.upcast_ref::<gtk::Widget>(),
-            rows.upcast_ref(),
-            count.upcast_ref(),
-            naming.upcast_ref(),
-            changes.upcast_ref(),
-            message.upcast_ref(),
-        ];
-        let window = dialog(&self.app, "Panels", &parts, &[&close]);
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        root.append(&gtk::Label::builder().label("Panels").xalign(0.0).css_classes(["heading"]).build());
+        for part in [rows.upcast_ref::<gtk::Widget>(), count.upcast_ref(), naming.upcast_ref(), changes.upcast_ref()] {
+            root.append(part);
+        }
 
-        let closing = window.clone();
-        close.connect_clicked(move |_| closing.close());
         let on = |button: &gtk::Button, act: fn(&Rc<Self>)| {
             let ui = Rc::downgrade(self);
             button.connect_clicked(move |_| {
@@ -165,7 +127,8 @@ impl Ui {
         on(&delete, Self::ask_to_delete);
         on(&rename, Self::rename);
         on(&import, Self::import);
-        on(&export, Self::export);
+        // The file gets the panel as it is saved, so a draft of it is settled before.
+        on(&export, |ui| ui.settle_draft(Self::export));
         let ui = Rc::downgrade(self);
         name.connect_activate(move |_| {
             if let Some(ui) = ui.upgrade() {
@@ -178,33 +141,14 @@ impl Ui {
                 ui.show_name();
             }
         });
-        let ui = Rc::downgrade(self);
-        window.connect_close_request(move |_| {
-            if let Some(ui) = ui.upgrade() {
-                // A panel from a file is added through this list, so it goes with it.
-                ui.close_review();
-                ui.profiles.replace(None);
-                ui.window_closed();
-            }
-            glib::Propagation::Proceed
-        });
-        self.follow_size(&window);
-        // What it says below the list when it opens: why there is no deleting at one panel, or no adding at twelve.
-        let ui = Rc::downgrade(self);
-        say_when_active(&window, move || {
-            let ui = ui.upgrade();
-            ui.and_then(|ui| ui.profiles.borrow().as_ref().map(|open| open.message.text().to_string())).unwrap_or_default()
-        });
-        let group = gtk::CheckButton::new();
-        let showing = Cell::new(false);
-        self.profiles.replace(Some(Profiles {
-            window: window.clone(),
+        Profiles {
+            root,
             list,
             rows,
             said: RefCell::default(),
             fresh: Cell::default(),
             standing: Cell::default(),
-            group,
+            group: gtk::CheckButton::new(),
             count,
             name,
             rename,
@@ -214,24 +158,14 @@ impl Ui {
             copy,
             delete,
             message,
-            showing,
-        }));
-        self.show_profiles(None);
-        window.present();
-    }
-
-    /// Closes the list, for the editor: a draft is of the panel in use, which must stay that one.
-    pub(super) fn close_profiles(self: &Rc<Self>) {
-        let window = self.profiles.borrow().as_ref().map(Profiles::window);
-        if let Some(window) = window {
-            window.close();
+            showing: Cell::new(false),
         }
     }
 
     /// Brings the list up to date with what is saved. `message` is how the last change ended, if it didn't work.
     pub(super) fn show_profiles(self: &Rc<Self>, message: Option<&str>) {
-        let profiles = self.profiles.borrow();
-        let Some(profiles) = profiles.as_ref() else { return };
+        let editing = self.editing.borrow();
+        let Some((window, profiles)) = editing.as_ref().map(|editing| (&editing.window, &editing.profiles)) else { return };
         let stored = self.stored.borrow();
         profiles.showing.set(true);
         profiles.fresh.set(message.is_some());
@@ -254,9 +188,9 @@ impl Ui {
                 row.connect_toggled(move |row| {
                     if row.is_active()
                         && let Some(ui) = ui.upgrade()
-                        && !ui.profiles.borrow().as_ref().is_none_or(|profiles| profiles.showing.get())
+                        && !ui.editing.borrow().as_ref().is_none_or(|editing| editing.profiles.showing.get())
                     {
-                        ui.change(|saved| saved.using(index));
+                        ui.change(move |saved| saved.using(index));
                     }
                 });
                 profiles.list.append(&row);
@@ -280,7 +214,7 @@ impl Ui {
         profiles.showing.set(false);
         if let Some(row) = in_use.filter(|_| !same) {
             // The keyboard starts at the panel in use. A list that was made anew gets it back there.
-            let focus = gtk::prelude::GtkWindowExt::focus(&profiles.window);
+            let focus = gtk::prelude::GtkWindowExt::focus(window);
             if focus.is_none_or(|focus| focus.root().is_none()) {
                 row.grab_focus();
             }
@@ -301,7 +235,7 @@ impl Ui {
         self.show_name();
         // The keyboard is never left on nothing. A button that had it can be off now: Rename when it has renamed, or
         // Delete when one panel is left.
-        let focus = gtk::prelude::GtkWindowExt::focus(&profiles.window);
+        let focus = gtk::prelude::GtkWindowExt::focus(window);
         if focus.is_none_or(|focus| !focus.is_sensitive() || focus.root().is_none())
             && let Some(row) = rows().nth(stored.active())
         {
@@ -312,8 +246,8 @@ impl Ui {
     /// Whether the name in the field can be given to the panel in use. Below the list is what is wrong with it if not,
     /// or else how the last change failed, or else why a button is off.
     fn show_name(&self) {
-        let profiles = self.profiles.borrow();
-        let Some(profiles) = profiles.as_ref() else { return };
+        let editing = self.editing.borrow();
+        let Some((window, profiles)) = editing.as_ref().map(|editing| (&editing.window, &editing.profiles)) else { return };
         if profiles.showing.get() {
             return;
         }
@@ -334,17 +268,17 @@ impl Ui {
         // it ended like the one before, and not again when it is only shown again. What stops something at one panel
         // or at twelve it says when that becomes so.
         match (about_name, said.as_deref()) {
-            (Some(problem), _) if profiles.message.text() != problem => aloud::say(&profiles.window, problem),
+            (Some(problem), _) if profiles.message.text() != problem => aloud::say(window, problem),
             (Some(_), _) => {}
             (None, Some(said)) => {
                 if profiles.fresh.take() {
-                    aloud::say(&profiles.window, said);
+                    aloud::say(window, said);
                 }
             }
             (None, None) => {
                 profiles.fresh.set(false);
                 if profiles.standing.replace(standing) != standing {
-                    aloud::say(&profiles.window, standing.unwrap_or_default());
+                    aloud::say(window, standing.unwrap_or_default());
                 }
             }
         }
@@ -353,19 +287,22 @@ impl Ui {
 
     fn rename(self: &Rc<Self>) {
         // Enter in the field is the button: with a name that can't be given, neither does anything.
-        let typed = self.profiles.borrow().as_ref().filter(|profiles| profiles.rename.is_sensitive()).map(|profiles| profiles.name.text());
+        let editing = self.editing.borrow();
+        let typed =
+            editing.as_ref().map(|editing| &editing.profiles).filter(|list| list.rename.is_sensitive()).map(|list| list.name.text());
+        drop(editing);
         if let Some(typed) = typed {
-            self.change(|saved| saved.renamed(saved.active(), &typed));
+            self.change(move |saved| saved.renamed(saved.active(), &typed));
         }
     }
 
     fn ask_to_delete(self: &Rc<Self>) {
-        let Some(window) = self.profiles.borrow().as_ref().map(Profiles::window) else { return };
+        let Some(window) = self.editing.borrow().as_ref().map(edit::Editing::window) else { return };
         let (index, name) = (self.stored.borrow().active(), self.stored.borrow().panel().name().to_owned());
         let question = gtk::AlertDialog::builder()
             .modal(true)
             .message(format!("Delete the panel \u{201c}{name}\u{201d}?"))
-            .detail("Its buttons go with it. The other panels stay as they are.")
+            .detail("Its buttons go with it, also what you changed and didn't save. The other panels stay as they are.")
             .buttons(["Keep it", "Delete it"])
             .cancel_button(0)
             .default_button(0)
@@ -375,18 +312,24 @@ impl Ui {
             if answer == Ok(1)
                 && let Some(ui) = ui.upgrade()
             {
-                // Only the panel that the question named, if it is still there and still the one in use.
-                ui.change(|saved| {
+                // Only the panel that the question named, if it is still there and still the one in use. A draft of it
+                // isn't asked about: it goes with the panel.
+                ui.change_now(|saved| {
                     if saved.active() == index && saved.panel().name() == name { saved.without(index) } else { Err(Denied::Missing) }
                 });
             }
         });
     }
 
+    /// Makes a change to the panels, once the draft of the one in use is saved or given up.
+    pub(super) fn change(self: &Rc<Self>, make: impl FnOnce(&Saved) -> Result<Saved, Denied> + 'static) {
+        self.settle_draft(move |ui| ui.change_now(make));
+    }
+
     /// Makes a change to the panels and saves it. What can't be done, or can't be saved, is said in the window, and then
     /// everything is as it was.
-    pub(super) fn change(self: &Rc<Self>, make: impl FnOnce(&Saved) -> Result<Saved, Denied>) {
-        let Some(window) = self.profiles.borrow().as_ref().map(Profiles::window) else { return };
+    fn change_now(self: &Rc<Self>, make: impl FnOnce(&Saved) -> Result<Saved, Denied>) {
+        let Some(window) = self.editing.borrow().as_ref().map(edit::Editing::window) else { return };
         let next = make(&self.stored.borrow());
         let next = match next {
             Ok(next) if next == *self.stored.borrow() => return,
@@ -400,7 +343,7 @@ impl Ui {
         let asker = Asker {
             window,
             keep: "Cancel",
-            still: Box::new(move |ui| ui.profiles.borrow().as_ref().is_some_and(|now| now.window == open)),
+            still: Box::new(move |ui| ui.editing.borrow().as_ref().is_some_and(|now| now.window == open)),
             then: Box::new(move |ui, wrote| {
                 let panel = ui.stored.borrow().panel().clone();
                 if *ui.profile.borrow() != panel {
@@ -410,8 +353,8 @@ impl Ui {
                     Wrote::Saved => {
                         // First what was done, and then what the list says about how things are now.
                         let said = outcome(&before, &ui.stored.borrow());
-                        if let (Some(said), Some(profiles)) = (said, &*ui.profiles.borrow()) {
-                            aloud::say(&profiles.window, &said);
+                        if let (Some(said), Some(editing)) = (said, &*ui.editing.borrow()) {
+                            aloud::say(&editing.window, &said);
                         }
                         ui.show_profiles(None);
                     }
@@ -437,7 +380,6 @@ mod tests {
         let said: std::collections::BTreeSet<_> = all.into_iter().map(why).collect();
         assert_eq!(said.len(), all.len());
         assert!(why(Denied::Full).contains(&MAX_PANELS.to_string()));
-        assert_eq!(spoken("Browser"), "Panel Browser. Choose a panel");
     }
 
     #[test]

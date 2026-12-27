@@ -66,7 +66,7 @@ def chooser():
         if nodes[a][2] == "Media player":
             inside = nodes[a:b]; marked = sh("echo " + base64.b64encode(MARKED.encode()).decode() + " | base64 -d | python3 -").split("|")
             return next(n[2] for n in inside if n[0] == "label"), [n[2] for n in inside if n[0] == "radio button"], [m for m in marked if m], [n[1] for n in inside if n[2] == "Use this player" and n[0] == "button"]
-MARKED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+MARKED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
     yield o
     for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))

@@ -67,14 +67,14 @@ async fn write(file: &gio::File, content: &[u8]) -> Result<(), glib::Error> {
 impl Ui {
     /// Exports the panel in use, from the list of panels.
     pub(super) fn export(self: &Rc<Self>) {
-        let Some(parent) = self.profiles.borrow().as_ref().map(profiles::Profiles::window) else { return };
+        let Some(parent) = self.editing.borrow().as_ref().map(edit::Editing::window) else { return };
         let panel = self.stored.borrow().panel().clone();
         // What an earlier export said is about another file.
         self.show_profiles(None);
         let (open, done) = (parent.clone(), written(panel.name()));
         self.save_copy(&parent, panel, done, move |ui, message| {
             // In the list, if it is still the one that asked. Otherwise on the panel, so that it isn't lost.
-            if ui.profiles.borrow().as_ref().is_some_and(|now| now.window() == open) {
+            if ui.editing.borrow().as_ref().is_some_and(|now| now.window() == open) {
                 ui.show_profiles(Some(message));
             } else {
                 ui.note_result(message);
@@ -84,12 +84,10 @@ impl Ui {
 
     /// Exports the editor's draft. The draft and what is saved stay as they are.
     pub(super) fn export_draft(self: &Rc<Self>) {
-        let open = self.tiles_window.borrow().as_ref().map(|open| (open.window.clone(), open.editor.clone()));
-        let Some((window, editor)) = open else { return };
+        let Some((window, editor)) = self.draft() else { return };
         let Some(draft) = editor.result() else { return };
-        let asked = window.clone();
         self.save_copy(&window, draft, DRAFT_WRITTEN.to_owned(), move |ui, message| {
-            if ui.tiles_window.borrow().as_ref().is_some_and(|now| now.window == asked) {
+            if ui.is_draft(&editor) {
                 editor.say(message);
             } else {
                 ui.note_result(message);

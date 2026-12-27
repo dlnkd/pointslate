@@ -81,7 +81,7 @@ pub(super) async fn read(file: &gio::File) -> Result<Vec<u8>, glib::Error> {
 impl Ui {
     /// Asks for a file, and shows the panel in it. A file that isn't a panel changes nothing, and the list says why.
     pub(super) fn import(self: &Rc<Self>) {
-        let Some(parent) = self.profiles.borrow().as_ref().map(profiles::Profiles::window) else { return };
+        let Some(parent) = self.editing.borrow().as_ref().map(edit::Editing::window) else { return };
         // One at a time.
         if self.choosing.get() {
             return;
@@ -122,7 +122,7 @@ impl Ui {
             let read = read(&file).await;
             let Some(ui) = ui.upgrade() else { return };
             // The list may have been closed in the meantime, and then nobody is waiting for this.
-            if !ui.profiles.borrow().as_ref().is_some_and(|open| open.window() == parent) {
+            if !ui.editing.borrow().as_ref().is_some_and(|open| open.window() == parent) {
                 return;
             }
             let panel = match read.map(|bytes| Profile::from_json(&bytes)) {
@@ -275,7 +275,7 @@ impl Ui {
         window.close();
         // Saved like every change to the panels. If that fails, the list says so, and nothing was added.
         println!("import: confirmed");
-        self.change(|saved| saved.with_imported(&panel, &name));
+        self.change(move |saved| saved.with_imported(&panel, &name));
     }
 
     /// Closes the window with a panel from a file, which is then forgotten.

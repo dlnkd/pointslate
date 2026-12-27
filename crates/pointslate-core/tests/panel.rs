@@ -119,7 +119,7 @@ fn an_armed_panel_acts_until_it_is_paused() {
 
 /// Everything that interrupts a tap and leaves access in place (T05).
 fn changes() -> [Event; 7] {
-    [Event::Pause, Event::Collapse, Event::OpenEditor, Event::Unmapped, Event::Replaced, Event::Suspend, Event::Stalled(session(1))]
+    [Event::Pause, Event::Hide, Event::OpenEditor, Event::Unmapped, Event::Replaced, Event::Suspend, Event::Stalled(session(1))]
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn any_change_during_a_press_cancels_it() {
     for change in changes() {
         assert_eq!(run(&[Event::Arm, DOWN, change, UP]).1, [], "{change:?}");
         // Even if the panel is armed again before the finger comes up.
-        assert_eq!(run(&[Event::Arm, DOWN, change, Event::Expand, Event::CloseEditor, Event::Resume, Event::Arm, UP]).1, [], "{change:?}");
+        assert_eq!(run(&[Event::Arm, DOWN, change, Event::Show, Event::CloseEditor, Event::Resume, Event::Arm, UP]).1, [], "{change:?}");
     }
 }
 
@@ -139,7 +139,7 @@ fn a_press_that_began_while_paused_does_nothing_after_arming() {
 #[test]
 fn the_panel_works_again_after_each_change() {
     for change in changes() {
-        let events = [Event::Arm, DOWN, change, UP, Event::CloseEditor, Event::Expand, Event::Resume, Event::Arm, DOWN, UP];
+        let events = [Event::Arm, DOWN, change, UP, Event::CloseEditor, Event::Show, Event::Resume, Event::Arm, DOWN, UP];
         assert_eq!(run(&events).1, [act(1)], "{change:?}");
     }
 }
@@ -158,17 +158,17 @@ fn the_editor_keeps_taps_off_until_it_closes_and_the_panel_is_armed() {
 }
 
 #[test]
-fn collapsing_pauses_and_the_handle_comes_back_paused() {
-    let (panel, _) = run(&[Event::Arm, Event::Collapse]);
-    assert_eq!((panel.mode(), panel.collapsed()), (Mode::Paused, true));
-    assert_eq!(run(&[Event::Collapse, Event::Arm]).0.mode(), Mode::Paused, "a collapsed panel can't be armed");
-    let (panel, _) = run(&[Event::Arm, Event::Collapse, Event::Expand]);
-    assert_eq!((panel.mode(), panel.collapsed()), (Mode::Paused, false));
+fn hiding_pauses_and_the_panel_comes_back_paused() {
+    let (panel, _) = run(&[Event::Arm, Event::Hide]);
+    assert_eq!((panel.mode(), panel.hidden()), (Mode::Paused, true));
+    assert_eq!(run(&[Event::Hide, Event::Arm]).0.mode(), Mode::Paused, "a hidden panel can't be armed");
+    let (panel, _) = run(&[Event::Arm, Event::Hide, Event::Show]);
+    assert_eq!((panel.mode(), panel.hidden()), (Mode::Paused, false));
 }
 
 #[test]
-fn collapsing_does_not_end_editing() {
-    assert_eq!(run(&[Event::OpenEditor, Event::Collapse, Event::Expand, Event::Arm]).0.mode(), Mode::Editing);
+fn hiding_does_not_end_editing() {
+    assert_eq!(run(&[Event::OpenEditor, Event::Hide, Event::Show, Event::Arm]).0.mode(), Mode::Editing);
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn old_news_about_access_is_ignored() {
 #[test]
 fn nothing_works_while_suspended() {
     let (panel, effects) =
-        run(&[Event::Arm, Event::Suspend, DOWN, UP, Event::Arm, DOWN, UP, Event::CloseEditor, Event::Expand, Event::Arm, DOWN, UP]);
+        run(&[Event::Arm, Event::Suspend, DOWN, UP, Event::Arm, DOWN, UP, Event::CloseEditor, Event::Show, Event::Arm, DOWN, UP]);
     assert_eq!((panel.mode(), effects), (Mode::Suspended, vec![]));
     let (panel, effects) = feed(panel, &[Event::Resume, DOWN, UP]);
     assert_eq!((panel.mode(), effects), (Mode::Paused, vec![]), "it has to be armed again");

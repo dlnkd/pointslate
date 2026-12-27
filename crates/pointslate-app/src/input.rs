@@ -27,8 +27,8 @@ pub fn translate(event: &gdk::Event, tile_at: impl Fn(f64, f64) -> Option<Tile>)
 
 /// Whether the mouse pointer is where the last event said it was.
 ///
-/// The panel hangs from a corner of the screen, so a change of size moves its top left, which positions are measured
-/// from. KWin 6.8 doesn't report the new position of a pointer that is resting on the panel, so a click there would
+/// The panel's size and place can change without the user dragging it, as when the screen gets smaller. Positions are
+/// measured from its top left. KWin 6.8 doesn't report the new position of a pointer that is resting on the panel, so a click there would
 /// land on whatever used to be under it. Until the pointer moves again, or leaves and comes back, its clicks have to be
 /// ignored.
 #[derive(Clone, Copy, Debug)]

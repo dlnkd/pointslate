@@ -24,7 +24,7 @@ RATIONALE = ("To press shortcuts for you, PointSlate needs your desktop's permis
 BROWSER_SAYS = "Its buttons: “New tab” sends Ctrl+T; “Next tab” sends Ctrl+Tab; “Reopen tab” sends Ctrl+Shift+T; “Find” sends Ctrl+F; “Address” sends Ctrl+L; “Play / pause” asks a media player to play or pause."
 
 def py(code, *args): return sh("echo " + base64.b64encode(code.encode()).decode() + " | base64 -d | timeout 30 python3 - " + " ".join(args) + " 2> /dev/null").strip()
-WALK = """import gi, sys; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+WALK = """import gi, sys; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o, window=None):
     try:
         if o.get_role_name() in ('frame', 'dialog'): window = o

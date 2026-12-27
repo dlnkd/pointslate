@@ -172,7 +172,7 @@ impl Ui {
         None
     }
 
-    /// The line about media in the panel's own window.
+    /// The line about media in the editing window.
     pub(super) fn media_line(&self) -> String {
         match self.players.borrow().state() {
             State::Ready(player) => format!("Media buttons are for {}.", player.title),
@@ -250,7 +250,7 @@ impl Ui {
 
     /// Brings the two windows that name players up to date.
     pub(super) fn show_players(self: &Rc<Self>) {
-        if let Some(editor) = &*self.editor.borrow() {
+        if let Some(editor) = &*self.editing.borrow() {
             let line = self.media_line();
             // Players come and go while the window is open. A screen reader says what that changed here.
             if !editor.media.text().is_empty() && editor.media.text() != line {

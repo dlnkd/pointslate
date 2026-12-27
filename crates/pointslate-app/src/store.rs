@@ -51,7 +51,7 @@ fn save_to(path: &Path, placement: &Placement) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use pointslate_core::placement::{Corner, Shown, Size};
+    use pointslate_core::placement::{Corner, Place, Size};
 
     use super::*;
 
@@ -60,13 +60,13 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("pointslate-test-{}", std::process::id()));
         let path = folder.join("state").join("placement.json");
         assert_eq!(load_from(&path), Placement::default(), "there is no file yet");
-        let first = Placement { corner: Corner::TopLeft, size: Size::Large, shown: Shown::Handle, screen: Some("DP-1".to_owned()) };
+        let first = Placement { place: Place::At(40, 300), size: Size::Large, screen: Some("DP-1".to_owned()) };
         save_to(&path, &first).expect("the folder is made as needed");
         assert_eq!(load_from(&path), first);
         // An interrupted attempt left something behind.
         fs::write(path.with_extension("new"), "{\"vers").expect("the folder is there");
         assert_eq!(load_from(&path), first);
-        let second = Placement { corner: Corner::TopRight, ..first };
+        let second = Placement { place: Place::Corner(Corner::TopRight), ..first };
         save_to(&path, &second).expect("it replaces the leftover");
         assert_eq!(load_from(&path), second);
         fs::write(&path, "nonsense").expect("the folder is there");

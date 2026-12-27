@@ -73,6 +73,8 @@ struct Pick {
 
 pub struct TileEditor {
     pub root: gtk::Box,
+    /// The free space under the picture, for whatever else the window has.
+    pub below: gtk::Box,
     draft: RefCell<Draft>,
     /// The panel from before the last save, if there is one.
     backup: Option<Profile>,
@@ -269,7 +271,7 @@ impl TileEditor {
         // Always as wide as its longest text and two lines high. The window is as large as what is in it, and would
         // change its size with every button that is selected otherwise.
         let does =
-            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).width_chars(42).max_width_chars(42).css_classes(["two-lines"]).build();
+            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).width_chars(45).max_width_chars(45).css_classes(["two-lines"]).build();
         let colors = choices(COLORS.iter().map(|&(_, name)| name), "swatch");
         let color_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         for (button, (color, _)) in colors.iter().zip(COLORS) {
@@ -308,13 +310,18 @@ impl TileEditor {
         right.append(&top);
         right.append(&inspector);
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 24);
-        columns.append(&slate);
+        let below = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let left = gtk::Box::new(gtk::Orientation::Vertical, 20);
+        left.append(&slate);
+        left.append(&below);
+        columns.append(&left);
         columns.append(&right);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
         root.append(&columns);
         root.append(&problem);
         let editor = Rc::new(Self {
             root,
+            below,
             draft: RefCell::new(draft),
             backup,
             selected: Cell::default(),

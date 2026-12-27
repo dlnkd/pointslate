@@ -14,7 +14,7 @@ LAST = "This is the only panel, and there is always one."
 NO_NAME, TAKEN = "A name needs something to read, and only characters that can be shown.", "Another panel has this name."
 LISTENING = ["Play / pause, No player", "Next, No player", "Previous, No player"]
 BROWSER = ["New tab, Ctrl+T", "Next tab, Ctrl+Tab", "Reopen tab, Ctrl+Shift+T", "Find, Ctrl+F", "Address, Ctrl+L", "Play / pause, No player"]
-MARKED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+MARKED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
     yield o
     for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))
@@ -38,7 +38,7 @@ def mark(name, asks=False):
     for _ in range(rows.index(name)): key("down"); time.sleep(.5)
     time.sleep(.5)
     if not asks and window()["marked"] != [name]: key("spc"); time.sleep(.8)
-TYPED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+TYPED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
     yield o
     for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))

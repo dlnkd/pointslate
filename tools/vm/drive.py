@@ -81,9 +81,9 @@ def fresh():
     sh(f"pkill -x pointslate; pkill -x receiver; sleep .5; rm -rf {STATE} {CONFIG}"); start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5)
     panel(); click(400, 200); time.sleep(.3)
 def box():
-    """Finds the panel and its tile on screen by colour. The panel is there within a second of its start, but not while the desktop is busy with something else that starts, such as a browser: so this looks again for a while before it gives up."""
+    """Finds the panel on the screen by its colour, wherever it was dragged to. The panel is there within a second of its start, but not while the desktop is busy with something else that starts, such as a browser: so this looks again for a while before it gives up."""
     for _ in range(12):
-        pts=[(x+600,y+300) for x,y in slate(Image.open(shot(f"{OUT}/box.png")).convert("RGB").crop((600,300,1280,752)))]
+        pts=slate(Image.open(shot(f"{OUT}/box.png")).convert("RGB").crop((0,0,W,H-48)))
         if pts: break
         time.sleep(1)
     return (min(p[0] for p in pts),min(p[1] for p in pts),max(p[0] for p in pts)+2,max(p[1] for p in pts)+2)
@@ -128,8 +128,9 @@ def where():
     lilac = Image.open(f"{OUT}/box.png").convert("RGB").getpixel((l + 294, t + 80))
     assert lilac in ((0x8f, 0x8a, 0xb0), (0xcd, 0xc3, 0xff)), f"something covers the panel: {lilac}"
     tiles = {name: (l + 78 + 137*(n % 3), t + 112 + 98*(n // 3)) for n, name in enumerate(NAMES)}
-    return {"box": (l, t, r, b), "grip": (l+36, t+36), "edit": (r-36, t+36), "status": ((l+r)//2, t+36), **tiles}
-TREE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+    return {"box": (l, t, r, b), "name": (l+50, t+36), "note": (l+60, b-30), "status": (r-90, t+36), **tiles}
+# Another program that doesn't answer would hold up every question for 15 seconds (seen on Plasma 6.6, with xdg-desktop-portal-gtk): so wait less.
+TREE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
     # A window that is closing can be gone between two questions about it. Then it isn't there, and that is all.
     try:
@@ -164,8 +165,8 @@ def layouts(names):
     write(pairs)
     for _ in range(5):
         if used() == [full[name] for name in names.split(",")]: break
-        # Writing the same value again wouldn't tell KWin anything.
-        print(f"      KWin missed the change to {names} and still uses {used()}: trying again"); write([("de" if names == "us" else "us", "")]); write(pairs)
+        # Writing the same value again wouldn't tell KWin anything, and neither would another variant of the same layouts: so write another layout first.
+        print(f"      KWin missed the change to {names} and still uses {used()}: trying again"); write([("de" if pairs[0][0] == "us" else "us", "")]); write(pairs)
     else: raise RuntimeError(f"KWin doesn't take the layouts {names}")
     layout(0)
 def layout(n):
@@ -178,7 +179,7 @@ def request(answer, french=False):
     key(*{"allow": ["alt", "q" if french else "a"], "deny": ["alt", "d"], "close": ["alt", "f4"]}[answer]); time.sleep(1.8)
 
 SLATE = (0x18, 0x26, 0x3b)
-ACT = """import gi, sys; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+ACT = """import gi, sys; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
     yield o
     for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))
@@ -215,14 +216,18 @@ def seen(png, left=0, right=None):
     im = Image.open(png).convert("RGB"); at = slate(im.crop((left, 0, right or im.width, im.height)))
     return at and (min(x for x, _ in at) + left, min(y for _, y in at), max(x for x, _ in at) + left + 2, max(y for _, y in at) + 2)
 def near(a, b, by=4): return bool(a) and all(abs(p - q) <= by for p, q in zip(a, b))
-def menu(s):
-    """Opens the window for the panel itself, with its grip."""
-    click(*s["grip"]); time.sleep(1.2)
-def collapse(s):
-    """Leaves only the grip of the panel: the grip's window has that."""
-    menu(s); key("alt", "o"); time.sleep(.7)
-def quit_app(s):
-    menu(s); key("alt", "q"); time.sleep(1.5)
+def item():
+    """PointSlate's connection, which has its tray icon: what the tray calls."""
+    return sh("""for item in $(busctl --user call org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.freedesktop.DBus.Properties Get ss org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems | grep -o ':[0-9.]*/StatusNotifierItem' | cut -d/ -f1); do
+        busctl --user get-property $item /StatusNotifierItem org.kde.StatusNotifierItem Id | grep -q com.dlnkd.PointSlate && echo $item; done""")
+def toggle():
+    """What a click on the tray icon does. The click itself is in p25.py."""
+    sh(f"busctl --user call {item()} /StatusNotifierItem org.kde.StatusNotifierItem Activate ii 0 0"); time.sleep(.7)
+def menu(s=None):
+    """Opens the editing window, by starting PointSlate again."""
+    sh(RUN); time.sleep(1.5)
+def quit_app(s=None):
+    menu(); key("alt", "q"); time.sleep(1.5)
 def exports(parts):
     """What another check gets from this one with "import *": everything but its parts, whose names could hide a helper's."""
     import inspect

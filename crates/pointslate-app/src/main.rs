@@ -13,6 +13,7 @@ mod players;
 mod store;
 mod strike;
 mod tile;
+mod tray;
 mod ui;
 
 use gtk::prelude::*;

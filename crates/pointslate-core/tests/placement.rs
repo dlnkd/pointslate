@@ -1,6 +1,6 @@
 //! Which size fits where, and what the placement file may contain.
 
-use pointslate_core::placement::{Corner, MAX_SIZE, Placement, Shown, Size};
+use pointslate_core::placement::{Corner, MAX_SIZE, Place, Placement, Size};
 
 #[test]
 fn the_sizes_are_those_of_the_spec() {
@@ -34,16 +34,38 @@ fn a_panel_that_does_not_fit_steps_down() {
 }
 
 #[test]
+fn all_of_the_panel_is_on_the_screen_wherever_it_was_put() {
+    let (screen, panel) = ((1280, 800), (426, 312));
+    assert_eq!(Place::At(100, 50).on(screen, panel), (100, 50), "where it was dragged to");
+    assert_eq!(Place::At(0, 0).on(screen, panel), (0, 0), "right in the corner");
+    assert_eq!(Place::At(5000, 5000).on(screen, panel), (854, 488), "from a larger screen");
+    assert_eq!(Place::At(-9, -9).on(screen, panel), (0, 0), "dragged past the edge");
+    assert_eq!(Place::At(300, 300).on((200, 100), panel), (0, 0), "a screen that is too small shows its top left");
+    let corners = Corner::ALL.iter().map(|&corner| Place::Corner(corner).on(screen, panel));
+    // Above the desktop's own panel at the bottom.
+    assert_eq!(corners.collect::<Vec<_>>(), [(16, 16), (838, 16), (16, 416), (838, 416)]);
+}
+
+#[test]
 fn every_placement_comes_back_from_its_file() {
-    for &corner in Corner::ALL {
+    let corners = Corner::ALL.iter().map(|&corner| Place::Corner(corner));
+    for place in corners.chain([Place::At(0, 0), Place::At(3014, 1128)]) {
         for &size in Size::ALL {
-            for &shown in Shown::ALL {
-                for screen in [None, Some("DP-1".to_owned()), Some("odd \"name\" \\ é".to_owned())] {
-                    let placement = Placement { corner, size, shown, screen };
-                    assert_eq!(Placement::from_json(placement.to_json().as_bytes()), Some(placement));
-                }
+            for screen in [None, Some("DP-1".to_owned()), Some("odd \"name\" \\ é".to_owned())] {
+                let placement = Placement { place, size, screen };
+                assert_eq!(Placement::from_json(placement.to_json().as_bytes()), Some(placement));
             }
         }
+    }
+}
+
+#[test]
+fn the_file_of_0_1_0_still_counts() {
+    for shown in ["panel", "handle"] {
+        let file = format!("{{\"version\":1,\"corner\":\"top-left\",\"size\":\"large\",\"shown\":\"{shown}\",\"screen\":\"DP-2\"}}\n");
+        let want = Placement { place: Place::Corner(Corner::TopLeft), size: Size::Large, screen: Some("DP-2".to_owned()) };
+        assert_eq!(Placement::from_json(file.as_bytes()), Some(want));
+        assert_eq!(Placement::from_json(file.replace("\"version\":1", "\"version\":2").as_bytes()), None);
     }
 }
 
@@ -60,11 +82,16 @@ fn anything_else_is_refused() {
         good.clone() + "{}",
         "[]".to_owned(),
         "\0".repeat(good.len()),
-        changed("\"version\":1", "\"version\":2"),
-        changed("\"version\":1", "\"version\":\"1\""),
+        changed("\"version\":2", "\"version\":3"),
+        changed("\"version\":2", "\"version\":1"),
+        changed("\"version\":2", "\"version\":\"2\""),
+        changed("\"corner\":\"bottom-right\"", "\"x\":1"),
+        changed("\"corner\":\"bottom-right\"", "\"x\":-1,\"y\":1"),
+        changed("\"corner\":\"bottom-right\"", "\"x\":1.5,\"y\":1"),
+        changed("\"corner\":\"bottom-right\"", "\"x\":99999999999,\"y\":1"),
+        changed("\"corner\":\"bottom-right\"", "\"x\":1,\"y\":1,\"corner\":\"top-left\""),
         changed("bottom-right", "middle"),
         changed("standard", "huge"),
-        changed("\"panel\"", "true"),
         changed("\"screen\":\"\"", "\"screen\":null"),
         changed("\"screen\":\"\"", "\"screen\":\"\\u202e\""),
         changed("\"screen\":\"\"", "\"screen\":\"\",\"more\":1"),

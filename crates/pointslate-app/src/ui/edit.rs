@@ -1,28 +1,204 @@
-//! The editor window: a draft of the panel, saving it, and what happens to it when PointSlate quits.
+//! The editing window: the list of panels, a draft of the one that is marked there, and what the panel on the screen is
+//! like. Also saving, and what happens to a draft when PointSlate quits.
 
 use super::*;
 
+/// The one window that changes anything about the panels. It is an ordinary window, which takes the keyboard focus.
+pub(super) struct Editing {
+    pub(super) window: gtk::ApplicationWindow,
+    /// The list of panels. The marked one is on the screen, and the draft is of it.
+    pub(super) profiles: profiles::Profiles,
+    /// Where the draft's controls are.
+    pane: gtk::Box,
+    /// What the panel on the screen is like. It is under the draft's picture, whichever draft that is.
+    settings: gtk::Box,
+    draft: RefCell<Option<Rc<TileEditor>>>,
+    save: gtk::Button,
+    restore: gtk::Button,
+    /// Only shown once saving has failed: then the draft can at least be kept as a file.
+    export: gtk::Button,
+    pub(super) controls: Controls,
+    /// Says which player the media buttons are for.
+    pub(super) media: gtk::Label,
+}
+
+impl Editing {
+    pub(super) fn window(&self) -> gtk::ApplicationWindow {
+        self.window.clone()
+    }
+}
+
 impl Ui {
-    /// Opens the editor, an ordinary window that takes the keyboard focus, or raises it. It works on a draft, which only
-    /// becomes the panel when it is saved.
+    /// Opens the editing window, or raises it. The panel is paused while it is open.
     pub(super) fn open_editor(self: &Rc<Self>) {
-        // The draft is of the panel in use, which stays that one while the editor is open.
-        self.close_profiles();
         self.send(Event::OpenEditor);
-        if let Some(open) = &*self.tiles_window.borrow() {
+        // What the desktop gave with the click that asked for this, so that the window comes to the front.
+        let token = self.token.take();
+        if let Some(open) = &*self.editing.borrow() {
+            if let Some(token) = token {
+                open.window.set_startup_id(&token);
+            }
             open.window.present();
             return;
         }
+        let intro = gtk::Label::builder()
+            .label("The marked panel is the one on the screen, and the one you edit here. It is paused while this window is open.")
+            .wrap(true)
+            .max_width_chars(80)
+            .xalign(0.0)
+            .build();
+        let profiles = self.list_panels();
+        let pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        pane.set_hexpand(true);
+        let columns = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+        columns.append(&profiles.root);
+        columns.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        columns.append(&pane);
+
+        let ui = Rc::downgrade(self);
+        let controls = Controls::new(move |choice| {
+            if let Some(ui) = ui.upgrade() {
+                ui.arrange(|placement| match choice {
+                    Choice::Size(size) => placement.size = size,
+                    Choice::Screen(screen) => placement.screen = screen,
+                });
+            }
+        });
+        let reset = gtk::Button::builder().label("Reset p_osition").use_underline(true).halign(gtk::Align::Start).build();
+        reset.set_tooltip_text(Some("Puts the panel back to the bottom right of the screen"));
+        let place = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        place.append(&controls.root);
+        place.append(&reset);
+        // An ordinary window is where the desktop puts it.
+        place.set_visible(self.floating);
+        let media = gtk::Label::builder().wrap(true).max_width_chars(24).xalign(0.0).hexpand(true).css_classes(["two-lines"]).build();
+        let players = gtk::Button::with_mnemonic("Media pla_yer…");
+        let media_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        media_row.append(&media);
+        media_row.append(&players);
+        players.set_valign(gtk::Align::Center);
+        let settings = gtk::Box::new(gtk::Orientation::Vertical, 14);
+        settings.append(&place);
+        settings.append(&media_row);
+
+        // For a draft that can't be saved: it appears when saving has failed.
+        let export = gtk::Button::builder().label("Export dra_ft…").use_underline(true).visible(false).build();
+        export.set_tooltip_text(Some("A copy of this draft as a file, which Import can add later"));
         let restore = gtk::Button::with_mnemonic("Restore _previous save");
         restore.set_tooltip_text(Some("Puts the panel from before the last save into this draft"));
-        let cancel = gtk::Button::with_mnemonic("_Cancel");
+        let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
+        let close = gtk::Button::with_mnemonic("_Close");
         let save = gtk::Button::with_mnemonic("_Save panel");
         save.add_css_class("suggested-action");
-        save.set_sensitive(false);
-        // For a draft that can't be saved: it appears when saving has failed.
-        let export = gtk::Button::builder().label("E_xport draft…").use_underline(true).visible(false).build();
-        export.set_tooltip_text(Some("A copy of this draft as a file, which Import in the list of panels can add later"));
-        let (saving, restoring, exporting) = (save.clone(), restore.clone(), export.clone());
+        let parts = [intro.upcast_ref::<gtk::Widget>(), columns.upcast_ref(), profiles.message.upcast_ref()];
+        let window = dialog(&self.app, "Edit panels", &parts, &[&quit, &export, &restore, &close, &save]);
+
+        let on = |button: &gtk::Button, act: fn(&Rc<Self>)| {
+            let ui = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(ui) = ui.upgrade() {
+                    act(&ui);
+                }
+            });
+        };
+        on(&reset, |ui| ui.arrange(|placement| *placement = Placement { size: placement.size, ..Placement::default() }));
+        on(&players, Self::open_players);
+        on(&export, Self::export_draft);
+        on(&restore, |ui| {
+            if let Some((_, editor)) = ui.draft() {
+                editor.restore();
+            }
+        });
+        on(&quit, Self::quit);
+        on(&save, |ui| ui.save(|_| {}));
+        let closing = window.clone();
+        close.connect_clicked(move |_| closing.close());
+        let ui = Rc::downgrade(self);
+        window.connect_close_request(move |window| {
+            let Some(ui) = ui.upgrade() else { return glib::Propagation::Proceed };
+            if ui.draft().is_some_and(|(_, editor)| editor.is_changed()) {
+                let question = gtk::AlertDialog::builder()
+                    .modal(true)
+                    .message("Discard your changes?")
+                    .detail("The panel stays as it was.")
+                    .buttons(["Keep editing", "Discard"])
+                    .cancel_button(0)
+                    .default_button(0)
+                    .build();
+                let (ui, closing) = (Rc::downgrade(&ui), window.clone());
+                question.choose(Some(window), gio::Cancellable::NONE, move |answer| {
+                    if answer == Ok(1)
+                        && let Some(ui) = ui.upgrade()
+                    {
+                        ui.start_draft();
+                        closing.close();
+                    }
+                });
+                return glib::Propagation::Stop;
+            }
+            // A panel from a file is added through this window, so it goes with it.
+            ui.close_review();
+            ui.editing.replace(None);
+            ui.window_closed();
+            glib::Propagation::Proceed
+        });
+        self.follow_size(&window);
+        // What the window has to say when it opens: why the saved panels aren't the ones shown, why the panel isn't as
+        // large as chosen, and why there is no deleting at one panel, or no adding at twelve.
+        let ui = Rc::downgrade(self);
+        say_when_active(&window, move || {
+            let Some(ui) = ui.upgrade() else { return String::new() };
+            let draft = ui.draft().map(|(_, editor)| editor.says()).unwrap_or_default();
+            let editing = ui.editing.borrow();
+            let Some(editing) = editing.as_ref() else { return draft };
+            [draft, editing.controls.says(), editing.profiles.message.text().into()]
+                .into_iter()
+                .find(|text| !text.is_empty())
+                .unwrap_or_default()
+        });
+        // Escape ends a move wherever the keyboard is in the window, also on the window's own buttons, before it
+        // closes anything.
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let ui = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, _| match ui.upgrade().and_then(|ui| ui.draft()) {
+            Some((_, editor)) if key == gdk::Key::Escape && editor.give_up_move() => glib::Propagation::Stop,
+            _ => glib::Propagation::Proceed,
+        });
+        window.add_controller(keys);
+        let editing =
+            Editing { window: window.clone(), profiles, pane, settings, draft: RefCell::default(), save, restore, export, controls, media };
+        self.editing.replace(Some(editing));
+        self.start_draft();
+        self.show_profiles(None);
+        self.show_players();
+        self.show_placement();
+        // The panel makes room now, if it has to.
+        self.draw();
+        if let Some(token) = token {
+            window.set_startup_id(&token);
+        }
+        window.present();
+    }
+
+    /// The draft that is open, and the window that it is in.
+    pub(super) fn draft(&self) -> Option<(gtk::ApplicationWindow, Rc<TileEditor>)> {
+        let editing = self.editing.borrow();
+        let editing = editing.as_ref()?;
+        let editor = editing.draft.borrow().clone()?;
+        Some((editing.window(), editor))
+    }
+
+    /// Whether this is still the draft that is open.
+    pub(super) fn is_draft(&self, editor: &Rc<TileEditor>) -> bool {
+        self.draft().is_some_and(|(_, now)| Rc::ptr_eq(&now, editor))
+    }
+
+    /// Puts a new draft of the panel in use into the window, in the place of the one that is there.
+    pub(super) fn start_draft(&self) {
+        let editing = self.editing.borrow();
+        let Some(editing) = editing.as_ref() else { return };
+        let (saving, restoring, exporting) = (editing.save.clone(), editing.restore.clone(), editing.export.clone());
         // While the saved file can't be read, saving what is shown is the way out, also without a change.
         let unreadable = self.unreadable.get();
         // Of this panel, which is the one of this name. A panel that was renamed since then has none to go back to.
@@ -42,102 +218,89 @@ impl Ui {
             };
             editor.say(&format!("{} This is {shown}. Save panel puts it in the file's place.", cant_read(why)));
         }
-        let window = dialog(&self.app, "Edit panel", &[editor.root.upcast_ref()], &[&export, &restore, &cancel, &save]);
-        let ui = Rc::downgrade(self);
-        export.connect_clicked(move |_| {
-            if let Some(ui) = ui.upgrade() {
-                ui.export_draft();
-            }
-        });
-        let draft = Rc::downgrade(&editor);
-        restore.connect_clicked(move |_| {
-            if let Some(editor) = draft.upgrade() {
-                editor.restore();
-            }
-        });
-        let closing = window.clone();
-        cancel.connect_clicked(move |_| closing.close());
-        // Set once the draft may go: it was saved, or the user said so.
-        let done = Rc::new(Cell::new(false));
-        let (ui, draft, closing, finished) = (Rc::downgrade(self), Rc::downgrade(&editor), window.clone(), done.clone());
-        save.connect_clicked(move |_| {
-            if let (Some(ui), Some(editor)) = (ui.upgrade(), draft.upgrade()) {
-                ui.save(&closing, &editor, &finished);
-            }
-        });
-        let (ui, draft) = (Rc::downgrade(self), Rc::downgrade(&editor));
-        window.connect_close_request(move |window| {
-            if draft.upgrade().is_some_and(|editor| editor.is_changed()) && !done.get() {
-                let question = gtk::AlertDialog::builder()
-                    .modal(true)
-                    .message("Discard your changes?")
-                    .detail("The panel stays as it was.")
-                    .buttons(["Keep editing", "Discard"])
-                    .cancel_button(0)
-                    .default_button(0)
-                    .build();
-                let (closing, done) = (window.clone(), done.clone());
-                question.choose(Some(window), gio::Cancellable::NONE, move |answer| {
-                    if answer == Ok(1) {
-                        done.set(true);
-                        closing.close();
-                    }
-                });
-                return glib::Propagation::Stop;
-            }
-            if let Some(ui) = ui.upgrade() {
-                ui.tiles_window.replace(None);
-                ui.window_closed();
-            }
-            glib::Propagation::Proceed
-        });
-        self.follow_size(&window);
-        // What the editor has to say when it opens, such as why the saved panel isn't the one shown.
-        let draft = Rc::downgrade(&editor);
-        say_when_active(&window, move || draft.upgrade().map(|editor| editor.says()).unwrap_or_default());
-        // Escape ends a move wherever the keyboard is in the window, also on the window's own buttons, before it
-        // closes anything.
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let draft = Rc::downgrade(&editor);
-        keys.connect_key_pressed(move |_, key, _, _| match draft.upgrade() {
-            Some(editor) if key == gdk::Key::Escape && editor.give_up_move() => glib::Propagation::Stop,
-            _ => glib::Propagation::Proceed,
-        });
-        window.add_controller(keys);
-        self.tiles_window.replace(Some(TilesWindow { window: window.clone(), editor, export }));
-        // The panel makes room now.
-        self.draw();
-        window.present();
+        editing.export.set_visible(false);
+        if let Some(old) = &*editing.draft.borrow() {
+            old.below.remove(&editing.settings);
+            editing.pane.remove(&old.root);
+        }
+        editor.below.append(&editing.settings);
+        editing.pane.append(&editor.root);
+        editing.draft.replace(Some(editor));
     }
 
-    /// Saves the editor's draft and makes it the panel in use.
-    pub(super) fn save(self: &Rc<Self>, window: &gtk::ApplicationWindow, editor: &Rc<TileEditor>, done: &Rc<Cell<bool>>) {
+    /// Does what would put another draft in the place of the open one. If that one has changes, the user says first what
+    /// becomes of them, and can also keep on editing: then nothing is done.
+    pub(super) fn settle_draft(self: &Rc<Self>, then: impl FnOnce(&Rc<Self>) + 'static) {
+        let Some((window, editor)) = self.draft().filter(|(_, editor)| editor.is_changed()) else {
+            then(self);
+            return;
+        };
+        let question = gtk::AlertDialog::builder()
+            .modal(true)
+            .message(format!("Save your changes to \u{201c}{}\u{201d} first?", self.profile.borrow().name()))
+            .detail("They would be lost otherwise.")
+            .cancel_button(0)
+            .default_button(0)
+            .build();
+        // A draft with something in it that can't be saved can only be finished or given up.
+        if editor.result().is_some() {
+            question.set_buttons(&["Keep editing", "Discard them", "Save them"]);
+        } else {
+            question.set_buttons(&["Keep editing", "Discard them"]);
+        }
+        let ui = Rc::downgrade(self);
+        question.choose(Some(&window), gio::Cancellable::NONE, move |answer| {
+            let Some(ui) = ui.upgrade().filter(|ui| ui.is_draft(&editor)) else { return };
+            match answer {
+                Ok(1) => {
+                    ui.start_draft();
+                    then(&ui);
+                }
+                Ok(2) => ui.save(then),
+                // The list may have another panel marked by now.
+                _ => ui.show_profiles(None),
+            }
+        });
+    }
+
+    /// Saves the draft and makes it the panel in use, and then does what was waiting for that.
+    pub(super) fn save(self: &Rc<Self>, then: impl FnOnce(&Rc<Self>) + 'static) {
+        let Some((window, editor)) = self.draft() else { return };
         let Some(profile) = editor.result() else { return };
         let next = self.stored.borrow().with_panel(profile);
-        let (open, closing, editor, done) = (window.clone(), window.clone(), editor.clone(), done.clone());
+        let (open, then) = (editor.clone(), Cell::new(Some(then)));
         let asker = Asker {
-            window: window.clone(),
+            window,
             keep: "Keep editing",
-            // An answer only counts for the draft that the question was about, in the window that is still open.
-            still: Box::new(move |ui| ui.tiles_window.borrow().as_ref().is_some_and(|now| now.window == open)),
-            then: Box::new(move |ui, wrote| match wrote {
-                Wrote::Saved | Wrote::Theirs => {
-                    let panel = ui.stored.borrow().panel().clone();
-                    ui.take_over(panel, "edit: saved");
-                    done.set(true);
-                    closing.close();
-                }
-                Wrote::Failed(why) => {
-                    // The draft doesn't have to be lost with it: the button for that is named, because it is new here.
-                    editor.say(&format!(
-                        "Saving didn't work: {why}. With Export draft you can keep the draft as a file. Your last saved panel is unchanged, and this draft is still open."
-                    ));
-                    if let Some(open) = &*ui.tiles_window.borrow() {
-                        open.export.set_visible(true);
+            // An answer only counts for the draft that the question was about.
+            still: Box::new(move |ui| ui.is_draft(&open)),
+            then: Box::new(move |ui, wrote| {
+                let theirs = matches!(wrote, Wrote::Theirs);
+                match wrote {
+                    Wrote::Saved | Wrote::Theirs => {
+                        let panel = ui.stored.borrow().panel().clone();
+                        ui.take_over(panel, "edit: saved");
+                        ui.show_profiles(None);
+                        if let Some(editing) = &*ui.editing.borrow() {
+                            aloud::say(&editing.window, if theirs { "The saved panels are in use now." } else { "Saved." });
+                        }
+                        // What was asked for was about the panels that were here. With other ones, it isn't done.
+                        if let Some(then) = then.take().filter(|_| !theirs) {
+                            then(ui);
+                        }
                     }
+                    Wrote::Failed(why) => {
+                        // The draft doesn't have to be lost with it: the button for that is named, because it is new here.
+                        editor.say(&format!(
+                            "Saving didn't work: {why}. With Export draft you can keep the draft as a file. Your last saved panel is unchanged, and this draft is still open."
+                        ));
+                        if let Some(editing) = &*ui.editing.borrow() {
+                            editing.export.set_visible(true);
+                        }
+                        ui.show_profiles(None);
+                    }
+                    Wrote::Dropped => ui.show_profiles(None),
                 }
-                Wrote::Dropped => {}
             }),
         };
         self.write(next, None, Rc::new(asker));
@@ -228,8 +391,7 @@ impl Ui {
 
     /// Ends PointSlate. A draft with changes isn't dropped without a question.
     pub(super) fn quit(self: &Rc<Self>) {
-        let open = self.tiles_window.borrow().as_ref().filter(|open| open.editor.is_changed()).map(|open| open.window.clone());
-        let Some(window) = open else {
+        let Some((window, _)) = self.draft().filter(|(_, editor)| editor.is_changed()) else {
             self.app.quit();
             return;
         };
@@ -262,7 +424,6 @@ impl Ui {
             tile.resize(size);
         }
         self.title.set_label(profile.name());
-        self.choose.update_property(&[gtk::accessible::Property::Label(&profiles::spoken(profile.name()))]);
         self.example.set(profile.buttons() == Profile::browser().buttons());
         self.tiles.replace(tiles);
         self.profile.replace(profile);
@@ -290,13 +451,13 @@ impl Ui {
         println!("layout: {}", places.collect::<Vec<_>>().join(" | "));
         drop(profile);
         self.send(Event::Replaced);
+        self.start_draft();
     }
 
     /// One of the ordinary windows closed. The panel can be armed again when all of them are.
     pub(super) fn window_closed(self: &Rc<Self>) {
-        let open = [self.editor.borrow().is_some(), self.tiles_window.borrow().is_some(), self.chooser.borrow().is_some()];
         // The desktop's window for choosing a file counts: it was opened from one of PointSlate's.
-        if !open.contains(&true) && self.profiles.borrow().is_none() && !self.choosing.get() {
+        if self.editing.borrow().is_none() && self.chooser.borrow().is_none() && !self.choosing.get() {
             self.send(Event::CloseEditor);
         } else {
             self.draw();

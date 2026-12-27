@@ -60,9 +60,9 @@ pub enum Event {
     Done(Job),
     Arm,
     Pause,
-    Collapse,
-    /// Shows the whole panel again.
-    Expand,
+    /// Takes the panel off the screen. PointSlate goes on.
+    Hide,
+    Show,
     OpenEditor,
     CloseEditor,
     /// The panel has other tiles now, or others in the same places.
@@ -104,11 +104,11 @@ pub struct Panel {
     sending: Option<Job>,
     /// The latest action.
     job: Job,
-    /// Only ever true with access, outside the editor, while the whole panel shows and the screen isn't locked.
+    /// Only ever true with access, outside the editor, while the panel shows and the screen isn't locked.
     armed: bool,
     editing: bool,
     suspended: bool,
-    collapsed: bool,
+    hidden: bool,
     /// See [`Event::Support`].
     unsupported: bool,
     tap: tap::State,
@@ -126,8 +126,8 @@ impl Panel {
         }
     }
 
-    pub fn collapsed(&self) -> bool {
-        self.collapsed
+    pub fn hidden(&self) -> bool {
+        self.hidden
     }
 
     /// Whether the desktop is asking the user about access now. The mode can be another one then, such as Editing.
@@ -207,14 +207,14 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
         }
         Event::Done(job) if panel.sending == Some(job) => panel.sending = None,
         Event::Done(_) => {}
-        Event::Arm => panel.armed = before == Mode::Ready || before == Mode::Paused && !panel.collapsed,
+        Event::Arm => panel.armed = before == Mode::Ready || before == Mode::Paused && !panel.hidden,
         Event::Pause => panel.armed = false,
-        Event::Collapse => {
-            panel.collapsed = true;
+        Event::Hide => {
+            panel.hidden = true;
             panel.armed = false;
             panel.tap.spoil();
         }
-        Event::Expand => panel.collapsed = false,
+        Event::Show => panel.hidden = false,
         Event::OpenEditor => {
             panel.editing = true;
             panel.armed = false;

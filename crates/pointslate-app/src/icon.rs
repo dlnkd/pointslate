@@ -18,7 +18,6 @@ pub const EYE: Drawing = "M2 12Q7 5.5 12 5.5T22 12Q17 18.5 12 18.5T2 12ZM9.3 12A
 pub const CLOCK: Drawing = "M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12ZM12 7V12L15.5 14";
 pub const PAUSE: Drawing = "M8 5V19M16 5V19";
 pub const CHECK: Drawing = "M4 12.5L9.5 18L20 6.5";
-pub const PENCIL: Drawing = "M4 20L5 15.5L16 4.5L19.5 8L8.5 19ZM13.5 7L17 10.5";
 pub const LOCK: Drawing = "M5 11H19V20H5ZM8 11V8A4 4 0 0 1 16 8V11";
 
 pub const fn of(icon: Icon) -> Drawing {
@@ -89,7 +88,7 @@ fn draw(drawing: Drawing, context: &cairo::Context, size: f64) {
 mod tests {
     use super::*;
 
-    const OTHERS: [Drawing; 7] = [WARNING, EYE, CLOCK, PAUSE, CHECK, PENCIL, LOCK];
+    const OTHERS: [Drawing; 6] = [WARNING, EYE, CLOCK, PAUSE, CHECK, LOCK];
 
     /// The pixels of a drawing at twice its size, with a border around it.
     fn pixels(drawing: Drawing) -> Vec<Vec<bool>> {
