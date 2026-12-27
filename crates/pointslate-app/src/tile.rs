@@ -95,7 +95,6 @@ const BARE: u8 = 50;
 
 pub struct TileView {
     pub root: gtk::Overlay,
-    fill: Behind,
     hint: gtk::Label,
     /// The hint, with the cue before it while there is trouble.
     line: gtk::Box,
@@ -139,7 +138,7 @@ impl TileView {
         if fill.show(&button.fill) || button.fill.opacity < BARE {
             root.add_css_class("bare");
         }
-        Self { root, fill, hint, line, cue }
+        Self { root, hint, line, cue }
     }
 
     /// `off` means that the panel's mode lets no tile act. `player` is the media player that the panel's media buttons
@@ -150,8 +149,7 @@ impl TileView {
         let off = off && button.action != Action::Move;
         // What is wrong with a button is seen on every one.
         self.line.set_visible(button.hint || trouble.is_some());
-        self.fill.root.set_opacity(if trouble.is_some() { 1.0 } else { f64::from(button.fill.opacity) / 100.0 });
-        for (class, wanted) in [("off", off && trouble.is_none()), ("pressed", pressed), ("blocked", trouble.is_some()), ("media", media)] {
+        for (class, wanted) in [("off", off), ("pressed", pressed), ("blocked", trouble.is_some()), ("media", media)] {
             if wanted { self.root.add_css_class(class) } else { self.root.remove_css_class(class) }
         }
         self.cue.area.set_visible(trouble.is_some());

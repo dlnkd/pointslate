@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn a_new_color_goes_before_what_has_to_win_over_it() {
         assert_eq!(STYLE.matches(AFTER).count(), 1);
-        assert!(STYLE.split_once(AFTER).is_some_and(|(_, after)| after.contains(".tile.blocked .fill {")));
+        assert!(STYLE.split_once(AFTER).is_some_and(|(_, after)| after.contains(".tile.blocked {")));
         assert!(rules(Rgb([0x12, 0xab, 0])).starts_with(".tile.own-12ab00 .fill { background: #12ab00; }\n.tile.own-12ab00 { color: #"));
     }
 }

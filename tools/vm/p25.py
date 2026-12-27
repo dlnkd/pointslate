@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|icons|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|icons|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -184,6 +184,13 @@ def pictures():
     close(); ok("the images are there", (at(got, 24, 24, "p25-images"), at(got, 8, 100, "p25-images") in ((30, 160, 90), (240, 220, 120))), ((200, 40, 40), True))
     sh("pkill -x pointslate; sleep .4"); panel(); ok("and after a new start", at(got, 24, 24, "p25-again"), (200, 40, 40)); quiet()
 
+def player():
+    """A media button without a player looks as the user made it, with dashes around it."""
+    s = begin(); l, t, r, b = s["box"]; play = (l + 288, t + 114)
+    def look(name): im = Image.open(shot(f"{OUT}/p25-{name}.png")).convert("RGB"); return im.getpixel((play[0] + 12, play[1] + 12)), len({im.getpixel((x, play[1])) for x in range(play[0] + 20, play[0] + 110)}) > 1
+    ok("its color, and dashes", look("noplayer"), ((0xff, 0xd2, 0x8d), True)); draw(); menu(); act(next(n for n in names() if n.startswith("Button 6,"))); image("button", "red.png"); store(); close(); move(400, 200); time.sleep(.5)
+    ok("its image, and dashes", look("noplayer-image"), ((200, 40, 40), True)); quiet()
+
 def through():
     """How much shows through."""
     s = begin(); got = s["box"]; menu(); act(first()); opacity("slate", 0); opacity("button", 50); shot(f"{OUT}/p25-through.png"); store(); two = panels(); close(); click(400, 200)
@@ -290,5 +297,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])
