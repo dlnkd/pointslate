@@ -73,7 +73,7 @@ impl Ui {
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).accessible_role(gtk::AccessibleRole::RadioGroup).build();
         list.update_property(&[gtk::accessible::Property::Label("Slates")]);
         let count = gtk::Label::builder().xalign(0.0).css_classes(["dim-label"]).build();
-        let name = gtk::Entry::builder().max_length(32).width_chars(12).hexpand(true).activates_default(false).build();
+        let name = gtk::Entry::builder().max_length(32).width_chars(8).hexpand(true).activates_default(false).build();
         let label = gtk::Label::with_mnemonic("_Name");
         label.set_mnemonic_widget(Some(&name));
         // Enter in the field does the same.
@@ -81,7 +81,6 @@ impl Ui {
         let naming = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         naming.append(&label);
         naming.append(&name);
-        naming.append(&rename);
         // The letters after the underscores are the ones that the button editor next to this leaves.
         let copy = gtk::Button::with_mnemonic("Duplicat_e");
         let delete = gtk::Button::with_label("Delete");
@@ -93,11 +92,12 @@ impl Ui {
         export.set_tooltip_text(Some("A copy of the marked slate as a file, to keep or to pass on"));
         let changes = gtk::Grid::builder().row_spacing(8).column_spacing(8).column_homogeneous(true).build();
         changes.attach(&blank, 0, 0, 2, 1);
-        for (place, button) in (2..).zip([&copy, &delete, &import, &export]) {
+        for (place, button) in (2..).zip([&rename, &copy, &import, &export]) {
             changes.attach(button, place % 2, place / 2, 1, 1);
         }
+        changes.attach(&delete, 0, 3, 2, 1);
         // Always there, with room for its longest text, so that the window keeps its size when there is something to say.
-        let message = gtk::Label::builder().wrap(true).max_width_chars(34).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
+        let message = gtk::Label::builder().wrap(true).max_width_chars(24).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
         // Twelve rows are higher than a small screen has room for, next to everything else.
         let rows = gtk::ScrolledWindow::builder()
             .child(&list)
@@ -181,6 +181,12 @@ impl Ui {
             }
             for (index, panel) in stored.panels().iter().enumerate() {
                 let row = gtk::CheckButton::builder().label(panel.name()).group(&profiles.group).css_classes(["choice"]).build();
+                // A long name doesn't make the list wider.
+                if let Some(name) = row.last_child().and_downcast::<gtk::Label>() {
+                    name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                    name.set_max_width_chars(16);
+                    row.set_tooltip_text(Some(panel.name()));
+                }
                 let ui = Rc::downgrade(self);
                 row.connect_toggled(move |row| {
                     if row.is_active()

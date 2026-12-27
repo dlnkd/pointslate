@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|noicon|ink|icons|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|narrow|noicon|ink|icons|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -152,7 +152,7 @@ def wide():
     """Saving keeps the selected button, a button can be as wide as wanted, and its shortcut can be hidden."""
     s = begin(); menu(); act(first()); start = now(); value("o.get_name() == 'Width'", 3); shot(f"{OUT}/p25-wide.png"); store()
     ok("three columns wide: the others made room, and the button is still selected", ([(b["slot"], b["span"]) for b in panels()["buttons"]], panels()["grid"]["columns"], "Button 1" in names()), ([(0, 3), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)], 5, True))
-    click(1170, 352); time.sleep(.4); shot(f"{OUT}/p25-nohint.png"); store(); ok("hidden, saved, and still selected", (panels()["buttons"][0].get("hint"), "Button 1" in names(), now()), ("hidden", True, start)); close()
+    click(1100, 367); time.sleep(.4); shot(f"{OUT}/p25-nohint.png"); store(); ok("hidden, saved, and still selected", (panels()["buttons"][0].get("hint"), "Button 1" in names(), now()), ("hidden", True, start)); close()
     got = box(); shot(f"{OUT}/p25-widened.png"); ok("the slate has five columns", size(got), (706, 222)); n = keys(); click(got[0] + 300, got[1] + 62); time.sleep(.5); ok("its far end works", (keys() - n, log("^tap")[-1].split(": ")[1]), (2, "Sent Ctrl+T.")); quiet()
 
 def handle():
@@ -197,6 +197,11 @@ def noicon():
     l, t, r, b = begin(allow=False)["box"]; menu(); act(first()); start = now(); act("No icon"); store(); shot(f"{OUT}/p25-noicon-edit.png"); ok("saved", (panels()["version"], panels()["buttons"][0]["icon"]), (5, "none")); ok("the window kept its size", now(), start); close(); move(400, 200); time.sleep(.5)
     im = Image.open(shot(f"{OUT}/p25-noicon.png")).convert("RGB"); im.crop((l - 10, t - 10, r + 10, b + 10)).save(f"{OUT}/p25-noicon-slate.png")
     top = lambda x: im.crop((x + 40, t + 30, x + 106, t + 44)).getcolors(1 << 12); ok("nothing where the icon was", (len(top(l)), len(top(l + 136)) > 1), (1, True)); quiet()
+
+def narrow():
+    """The list of slates takes little room, also with a long name."""
+    begin(allow=False); menu(); act(first()); start = now(); shot(f"{OUT}/p25-narrow.png"); act("Add new slate"); time.sleep(.5); key("alt", "n"); time.sleep(.3); key("ctrl", "a"); text("wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"); act("Rename"); time.sleep(.6); shot(f"{OUT}/p25-narrow-long.png")
+    ok("the whole name is saved", "w" * 32 in sh(f"cat {CONFIG}/panels.json"), True); ok("the window kept its size", now(), start); quiet()
 
 def player():
     """A media button without a player looks as the user made it, with dashes around it."""
@@ -311,5 +316,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])
