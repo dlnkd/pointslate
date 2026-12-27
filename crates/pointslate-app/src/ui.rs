@@ -10,20 +10,19 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::media::Players;
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
-use pointslate_core::placement::{Place, Placement, Size, TASKBAR};
-use pointslate_core::profile::{Action, Button, COLUMNS, Chord, Profile, ROWS};
+use pointslate_core::placement::{self, Edges, GAP, Place, Placement, TASKBAR};
+use pointslate_core::profile::{Action, Button, Chord, Profile};
 use pointslate_core::store::{self as saving, Expected, Loaded, Refused, Saved, Unreadable};
 use pointslate_core::tap::{self, Contact, Tile, Time};
 
 use crate::aloud;
-use crate::arrange::{Choice, Controls};
+use crate::arrange::Controls;
 use crate::editor::TileEditor;
-use crate::icon::{self, Picture};
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 use crate::panels::Folder;
 use crate::store;
-use crate::tile::{TileView, Trouble};
+use crate::tile::{self, Scaled, TileView, Trouble};
 use crate::tray::{self, Tray, Wish};
 
 mod access;
@@ -31,6 +30,7 @@ mod edit;
 mod export;
 mod import;
 mod media;
+mod message;
 mod place;
 mod profiles;
 
@@ -43,13 +43,6 @@ const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
 /// About the height of the smaller of these windows, for as long as their real size isn't known.
 const EDITOR_HEIGHT: i32 = 380;
-
-/// What the panel says while there is no keyboard access, depending on why.
-const NOT_ASKED: &str = "Try the buttons. Nothing is sent to other apps.";
-const REFUSED: &str = "Keyboard access is off. Press Enable to ask for it again.";
-const ENDED: &str = "Keyboard access has ended. Press Enable to ask for it again.";
-/// The same where this desktop can't give it. The setup window has the reason.
-const UNSUPPORTED: &str = "Try the buttons. Shortcuts can't be used here: press Preview only to see why.";
 
 /// What the setup window says before the desktop asks.
 const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next.\n\n\
@@ -79,15 +72,10 @@ struct Ui {
     floating: bool,
     /// Why this desktop can't give keyboard access, if it can't. The panel's rules know whether, and this is the reason.
     unsupported: RefCell<Option<String>>,
-    /// Whether the panel has the buttons of the Browser example, unchanged. Preview then says what its shortcuts do in
-    /// Firefox.
-    example: Cell<bool>,
-    header: gtk::Box,
-    slate: gtk::Box,
-    status: gtk::Button,
-    status_icon: Picture,
-    status_text: gtk::Label,
+    /// All that is in the panel's window, at the size that the user gave it.
+    scaled: Scaled,
     grid: gtk::Grid,
+    message: message::Message,
     /// The panel in use. Saving in the editor replaces it, and so does the list of panels.
     profile: RefCell<Profile>,
     /// Where the panels are kept between starts.
@@ -100,8 +88,6 @@ struct Ui {
     unreadable: Cell<Option<(Unreadable, StandIn)>>,
     /// In the order of the profile's buttons, like the numbers in [`Tile`].
     tiles: RefCell<Vec<TileView>>,
-    title: gtk::Label,
-    note: gtk::Label,
     /// As saved. The panel can be smaller, or on another screen, if this isn't possible now.
     placement: RefCell<Placement>,
     /// What is on the screen now.
@@ -122,17 +108,11 @@ struct Ui {
     panel: RefCell<Panel>,
     pointer: Cell<Pointer>,
     keyboard: RefCell<Option<(Session, Rc<Keyboard>)>>,
-    /// The result of the last tap, shown until the mode changes.
-    result: RefCell<Option<String>>,
-    /// Why there is no keyboard access, while there is none.
-    no_access: Cell<&'static str>,
     /// What pressed on the panel last, and the number of taps, for the log.
     contact: Cell<Contact>,
     taps: Cell<u32>,
     /// The shortcut that the desktop hasn't confirmed yet.
     sending: Cell<Option<(Job, Chord)>>,
-    /// Why the panel will be paused after the screen is unlocked.
-    why_paused: Cell<Option<&'static str>>,
     /// How long the computer had been asleep when this was last looked at.
     slept: Cell<Duration>,
     /// The session bus, where media players are. None until it is reached, and if it can't be.
@@ -211,7 +191,10 @@ enum Wrote {
 /// The size of the panel, the screen it is on, and where its top left is there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Spot {
-    size: Size,
+    /// In percent.
+    scale: i32,
+    /// Its width and height at that scale.
+    panel: (i32, i32),
     /// The connector, width and height. Unknown until the panel is on a screen.
     screen: Option<(String, i32, i32)>,
     at: (i32, i32),
@@ -248,6 +231,13 @@ pub fn show(app: &gtk::Application) {
     let ui = Ui::new(app, wayland && gtk4_layer_shell::is_supported());
     UI.set(Some(ui.clone()));
     ui.window.present();
+    if ui.unreadable.get().is_some() {
+        // Once the panel is on the screen, so that this is next to it.
+        let ui = ui.clone();
+        glib::timeout_add_local_once(Duration::from_secs(1), move || {
+            ui.answer("Your saved panels can't be read. Edit panels, in the tray icon's menu, can help.");
+        });
+    }
     glib::spawn_future_local(ui.clone().watch_players());
     glib::spawn_future_local(ui.clone().join_tray());
     glib::spawn_future_local(async move {
@@ -255,37 +245,8 @@ pub fn show(app: &gtk::Application) {
     });
 }
 
-/// What the Browser example's shortcuts do in Firefox.
-fn in_firefox(chord: Chord) -> Option<&'static str> {
-    Some(match chord.to_string().as_str() {
-        "Ctrl+T" => "opens a new tab",
-        // Which one depends on a setting of Firefox: the next one, or the one used before.
-        "Ctrl+Tab" => "switches to another tab",
-        "Ctrl+Shift+T" => "reopens the last closed tab",
-        "Ctrl+F" => "finds text on the page",
-        "Ctrl+L" => "goes to the address bar",
-        _ => return None,
-    })
-}
-
-/// A button for the panel. A floating panel never has the keyboard focus, so nothing on it can be focused either. Where
-/// the panel is an ordinary window, for preview only, that window has the keyboard like any other, and these buttons
-/// are the way to PointSlate's other windows with it.
-fn panel_button(content: &impl IsA<gtk::Widget>, name: &str, floating: bool) -> gtk::Button {
-    let button = gtk::Button::builder().child(content).focusable(!floating).build();
-    button.update_property(&[gtk::accessible::Property::Label(name)]);
-    button
-}
-
-/// What is on a button: an icon and a word.
-fn icon_and_text(icon: &Picture, text: &gtk::Label) -> gtk::Box {
-    let content = gtk::Box::builder().spacing(6).halign(gtk::Align::Center).build();
-    content.append(&icon.area);
-    content.append(text);
-    content
-}
-
-/// Puts a tile for each button on the grid, and something empty in the free places, so that these keep their size.
+/// Puts a tile for each button on the grid, and something empty in the free places between them, so that these keep
+/// their size.
 fn lay_out(profile: &Profile, grid: &gtk::Grid) -> Vec<TileView> {
     lay_out_as(profile, grid, gtk::AccessibleRole::Button)
 }
@@ -293,9 +254,10 @@ fn lay_out(profile: &Profile, grid: &gtk::Grid) -> Vec<TileView> {
 /// The same, with tiles that are something else for screen readers than buttons: in a picture of a panel, they do
 /// nothing.
 fn lay_out_as(profile: &Profile, grid: &gtk::Grid, role: gtk::AccessibleRole) -> Vec<TileView> {
-    let mut free: Vec<_> = (0..ROWS).flat_map(|row| (0..COLUMNS).map(move |column| (column, row))).collect();
+    let area = profile.area();
+    let mut free: Vec<_> = (0..area.rows).flat_map(|row| (0..area.columns).map(move |column| (column, row))).collect();
     let tiles = profile.buttons().iter().map(|button| {
-        let (column, row, cells) = (button.slot.column(), button.slot.row(), button.span.cells());
+        let (column, row, cells) = (button.slot.column() - area.left, button.slot.row() - area.top, button.span.cells());
         free.retain(|&(x, y)| y != row || !(column..column + cells).contains(&x));
         let tile = TileView::with_role(button, role);
         grid.attach(&tile.root, column.into(), row.into(), cells.into(), 1);
@@ -306,6 +268,12 @@ fn lay_out_as(profile: &Profile, grid: &gtk::Grid, role: gtk::AccessibleRole) ->
         grid.attach(&gtk::Box::builder().css_classes(["free"]).build(), column.into(), row.into(), 1, 1);
     }
     tiles
+}
+
+/// How many columns and rows of tiles a panel shows.
+fn grid_of(profile: &Profile) -> (u8, u8) {
+    let area = profile.area();
+    (area.columns, area.rows)
 }
 
 /// Says something to a screen reader the first time a window has the keyboard: what the window says when it opens.
@@ -435,41 +403,14 @@ impl Ui {
             if unreadable.is_some() { ", in place of a file that can't be read" } else { "" }
         );
         let profile = stored.panel().clone();
-        // It gets the space that the buttons leave, and can't make the panel wider.
-        let name = gtk::Label::builder()
-            .label(profile.name())
-            .css_classes(["title"])
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .max_width_chars(1)
-            .hexpand(true)
-            .xalign(0.0)
-            .build();
-        let (status_icon, status_text) = (Picture::new(16, icon::EYE), gtk::Label::new(None));
-        let status = panel_button(&icon_and_text(&status_icon, &status_text), "", floating);
-        status.add_css_class("status");
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        header.append(&name);
-        header.append(&status);
-
-        let grid = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(true).build();
+        let grid = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(true).column_spacing(GAP).row_spacing(GAP).build();
         let tiles = lay_out(&profile, &grid);
-        // Two lines, always, so that the panel keeps its size.
-        let note = gtk::Label::builder()
-            .css_classes(["note"])
-            .wrap(true)
-            .lines(2)
-            // No sentence of PointSlate's own is longer, but one with a player's name in it can be.
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .max_width_chars(1)
-            .valign(gtk::Align::Center)
-            .build();
-
         let slate = gtk::Box::new(gtk::Orientation::Vertical, 0);
         slate.add_css_class("slate");
-        slate.append(&header);
         slate.append(&grid);
-        slate.append(&note);
-        window.set_child(Some(&slate));
+        let scaled = Scaled::new(&slate);
+        window.set_child(Some(&scaled.root));
+        let message = message::Message::new(app, &slate, floating);
 
         let placement = store::load();
         let ui = Rc::new(Self {
@@ -477,23 +418,22 @@ impl Ui {
             window,
             floating,
             unsupported: RefCell::default(),
-            example: Cell::new(profile.buttons() == Profile::browser().buttons()),
-            header,
-            slate,
-            status,
-            status_icon,
-            status_text,
+            // The size that the widgets get below. Where the panel is, and whether that size fits there, comes later.
+            spot: RefCell::new(Spot {
+                scale: placement.scale,
+                panel: placement::size_at(placement.scale, grid_of(&profile)),
+                screen: None,
+                at: (0, 0),
+            }),
+            scaled,
             grid,
+            message,
             profile: RefCell::new(profile),
             folder,
             stored: RefCell::new(stored),
             known: RefCell::new(known),
             unreadable: Cell::new(unreadable),
             tiles: RefCell::new(tiles),
-            title: name,
-            note,
-            // The size that the widgets get below. Where the panel is, and whether that size fits there, comes later.
-            spot: RefCell::new(Spot { size: placement.size, screen: None, at: (0, 0) }),
             placement: RefCell::new(placement),
             placing: Cell::default(),
             unsaved: Cell::default(),
@@ -505,12 +445,9 @@ impl Ui {
             panel: RefCell::default(),
             pointer: Cell::new(Pointer::new(Instant::now())),
             keyboard: RefCell::default(),
-            result: RefCell::default(),
-            no_access: Cell::new(NOT_ASKED),
             contact: Cell::new(Contact::Mouse),
             taps: Cell::default(),
             sending: Cell::default(),
-            why_paused: Cell::default(),
             slept: Cell::new(time_asleep()),
             bus: RefCell::default(),
             players: RefCell::default(),
@@ -520,18 +457,7 @@ impl Ui {
             left_ready: Cell::default(),
         });
 
-        let weak = Rc::downgrade(&ui);
-        ui.status.connect_clicked(move |_| {
-            let Some(ui) = weak.upgrade() else { return };
-            let mode = ui.panel.borrow().mode();
-            match mode {
-                Mode::Preview => ui.open_setup(None),
-                Mode::Paused => ui.send(Event::Arm),
-                Mode::Ready => ui.send(Event::Pause),
-                Mode::Requesting | Mode::Editing | Mode::Suspended => {}
-            }
-        });
-
+        ui.follow_message();
         // On the window and before its widgets, so that the release of every contact is seen, wherever it ends.
         let contacts = gtk::EventControllerLegacy::new();
         contacts.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -590,10 +516,8 @@ impl Ui {
         let weak = Rc::downgrade(&ui);
         ui.window.connect_unmap(move |_| {
             if let Some(ui) = weak.upgrade() {
-                let was_ready = ui.panel.borrow().mode() == Mode::Ready;
                 ui.stop_drag();
                 ui.send(Event::Unmapped);
-                ui.say_screen_changed(was_ready);
             }
         });
         // Screens come and go, turn, and change their scale.
@@ -612,8 +536,7 @@ impl Ui {
                 ui.follow_lock(app.is_screensaver_active());
             }
         });
-        let size = ui.spot.borrow().size;
-        ui.resize(size);
+        ui.resize();
         ui.place();
         // The rest comes after the saved placement is in use: what it does must not look like a change to it.
         if !floating {
@@ -681,13 +604,14 @@ impl Ui {
         tray::Shown { hidden: self.panel.borrow().hidden(), panels, active: stored.active() }
     }
 
-    /// Shows the panel or takes it off the screen. It comes back paused, where it was.
+    /// Shows the panel or takes it off the screen. It comes back where it was.
     fn set_shown(self: &Rc<Self>, shown: bool) {
         if shown != self.panel.borrow().hidden() {
             return;
         }
         self.stop_drag();
         self.send(if shown { Event::Show } else { Event::Hide });
+        self.hush();
         if shown {
             self.place();
         }
@@ -699,29 +623,19 @@ impl Ui {
     /// stop by itself.
     fn follow_lock(self: &Rc<Self>, locked: bool) {
         println!("screen: {}", if locked { "locked" } else { "unlocked" });
-        let was_ready = self.panel.borrow().mode() == Mode::Ready;
         self.send(if locked { Event::Suspend } else { Event::Resume });
-        if was_ready {
-            self.why_paused.set(Some("Paused, because the screen was locked."));
-        }
-        if !locked && let Some(why) = self.why_paused.take() {
-            self.answer(why.to_owned());
-        }
     }
 
-    /// Disarms the panel if the computer was asleep since the last event. Nothing reports that to a sandboxed app, and
-    /// the screen isn't always locked then.
+    /// Ends a tap that the computer slept through: its release can come hours after its press. Nothing reports sleep to a
+    /// sandboxed app, and the screen isn't always locked then.
     fn notice_sleep(self: &Rc<Self>) {
         let asleep = time_asleep();
         if asleep < self.slept.replace(asleep) + Duration::from_millis(100) {
             return;
         }
         println!("the computer was asleep");
-        if self.panel.borrow().mode() == Mode::Ready {
-            self.send(Event::Suspend);
-            self.send(Event::Resume);
-            self.answer("Paused, because the computer was asleep.".to_owned());
-        }
+        self.send(Event::Suspend);
+        self.send(Event::Resume);
     }
 
     fn update_pointer(&self, change: fn(&mut Pointer, Instant)) {
@@ -763,7 +677,7 @@ impl Ui {
         let before = self.panel.borrow().mode();
         let (next, effects) = panel::update(self.panel.take(), event);
         if next.mode() != before {
-            self.result.take();
+            self.hush();
         }
         if before == Mode::Ready && next.mode() != Mode::Ready {
             self.left_ready.set(self.left_ready.get().wrapping_add(1));
@@ -781,17 +695,12 @@ impl Ui {
                 glib::spawn_future_local(self.clone().request_access(session));
                 return;
             }
-            Effect::Explain(tile) => match self.button(tile).action {
-                Action::Chord(chord) => {
-                    let what = match in_firefox(chord).filter(|_| self.example.get()) {
-                        Some(does) => format!("{chord} {does} in Firefox."),
-                        None => format!("This would send {chord}."),
-                    };
-                    let how = if self.panel.borrow().is_supported() { " To use it, press Enable." } else { "" };
-                    format!("{what} Nothing was sent.{how}")
-                }
-                Action::Media(command) => self.explain_media(command),
-            },
+            Effect::Explain(_) => {
+                // The window says what the panel needs, and asks for it.
+                self.log_tap("Nothing was sent: there is no keyboard access.");
+                self.open_setup(None);
+                return;
+            }
             Effect::Busy(_) => "Still sending the last one. This tap was ignored.".to_owned(),
             Effect::Activate(tile, session, job) => match self.button(tile).action {
                 Action::Chord(chord) => match self.activate(chord, session, job) {
@@ -826,7 +735,9 @@ impl Ui {
                     if let Some(ui) = ui.upgrade().filter(|ui| ui.panel.borrow().is_sending(job)) {
                         ui.sending.take();
                         ui.end_access(session);
-                        ui.finish(format!("Your desktop didn't confirm {chord}. Check the app, then press Enable to go on."));
+                        ui.finish(format!(
+                            "Your desktop didn't confirm {chord}. Check the app. The next press on the panel asks for the keyboard again."
+                        ));
                     }
                 });
                 None
@@ -842,19 +753,22 @@ impl Ui {
         }
     }
 
-    /// Shows how a tap ended.
-    fn finish(&self, result: String) {
+    /// Says how a tap ended, if it didn't do what its button says.
+    fn finish(self: &Rc<Self>, result: String) {
+        self.log_tap(&result);
+        self.answer(&result);
+    }
+
+    /// The same for one that did.
+    fn done(&self, result: &str) {
+        self.log_tap(result);
+        self.hush();
+    }
+
+    fn log_tap(&self, result: &str) {
         self.taps.set(self.taps.get() + 1);
         let by = if self.contact.get() == Contact::Mouse { "Mouse" } else { "Touch" };
         println!("tap {} by={by}: {result}", self.taps.get());
-        self.answer(result);
-    }
-
-    /// Puts a sentence where the answer to a tap goes, until the mode changes. A screen reader doesn't say it: Orca
-    /// only speaks for a window once that has had the keyboard, which the floating panel never has.
-    fn answer(&self, text: String) {
-        self.result.replace(Some(text));
-        self.draw();
     }
 
     fn draw(&self) {
@@ -877,7 +791,7 @@ impl Ui {
         // A window that was just opened has no size yet. For the largest one this is too little, for the moment that takes.
         let open = open.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
         let covers = spot.screen.as_ref().is_some_and(|&(_, width, height)| {
-            let panel = spot.size.panel();
+            let panel = spot.panel;
             // Along one side of the screen: whether the panel reaches into the window by more than the margin.
             let meets = |at: i32, long: i32, room: i32, window: i32| {
                 let start = (room - window) / 2 + DIALOG_MARGIN;
@@ -890,37 +804,6 @@ impl Ui {
             self.window.set_layer(layer);
         }
 
-        let (icon, label, name) = match mode {
-            Mode::Preview if !panel.is_supported() => (icon::EYE, "Preview only", "Preview only. Shortcuts can't be used here"),
-            Mode::Preview => (icon::EYE, "Preview · Enable", "Preview only. Enable shortcuts"),
-            Mode::Requesting => (icon::CLOCK, "Waiting…", "Waiting for your answer to the desktop's question"),
-            Mode::Paused => (icon::PAUSE, "Paused · Arm", "Paused. Arm the panel"),
-            Mode::Ready => (icon::CHECK, "Ready", "Ready. Pause the panel"),
-            Mode::Editing => (icon::PAUSE, "Paused", "Paused while a window of PointSlate is open"),
-            Mode::Suspended => (icon::LOCK, "Locked", "Paused while the screen is locked"),
-        };
-        self.status_icon.set(icon);
-        self.status_text.set_label(label);
-        // Not set_sensitive(): GTK 4.24 leaves bits of the old label behind when it draws an insensitive button.
-        self.status.update_state(&[gtk::accessible::State::Disabled(matches!(mode, Mode::Editing | Mode::Requesting | Mode::Suspended))]);
-        self.status.update_property(&[gtk::accessible::Property::Label(name)]);
-
-        let note = match mode {
-            Mode::Preview if !panel.is_supported() => UNSUPPORTED,
-            Mode::Preview => self.no_access.get(),
-            Mode::Requesting => "Your desktop is asking you about keyboard access.",
-            Mode::Paused => "Click the window you want to control, then Arm.",
-            Mode::Ready => "Goes to the window you clicked last.",
-            Mode::Editing => "Paused while a window of PointSlate is open.",
-            Mode::Suspended => "Paused while the screen is locked.",
-        };
-        // Until the user has done something about a saved file that can't be read, the panel says so in every mode.
-        let note = if self.unreadable.get().is_some() {
-            "Your saved panels can't be read. Edit panels, in the tray icon's menu, can help."
-        } else {
-            note
-        };
-        self.note.set_label(self.result.borrow().as_deref().unwrap_or(note));
         let off = !matches!(mode, Mode::Ready | Mode::Preview);
         let keyboard = self.keyboard.borrow().as_ref().map(|(_, keyboard)| keyboard.clone());
         let (tiles, profile) = (self.tiles.borrow(), self.profile.borrow());
@@ -931,7 +814,7 @@ impl Ui {
                 Action::Media(_) => player.clone().err(),
             };
             let pressed = panel.pressed() == Some(Tile(index as u8));
-            tile.draw(button, off, pressed, trouble.as_ref(), player.as_deref().ok(), spot.size);
+            tile.draw(button, off, pressed, trouble.as_ref(), player.as_deref().ok());
         }
     }
 }
@@ -946,7 +829,7 @@ fn cant_read(why: Unreadable) -> &'static str {
 }
 
 fn maybe_sent(chord: Chord) -> String {
-    format!("{chord} may have been sent. Check the app, then press Enable to go on.")
+    format!("{chord} may have been sent. Check the app. The next press on the panel asks for the keyboard again.")
 }
 
 /// How long the computer has been asleep since it started: one clock stops then, and the other doesn't.
@@ -956,18 +839,4 @@ fn time_asleep() -> Duration {
     // The difference comes out a little too large, by the time between the two readings: microseconds, normally.
     let awake = read(ClockId::Monotonic);
     read(ClockId::Boottime).saturating_sub(awake)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preview_says_what_every_shortcut_of_the_example_does() {
-        for button in Profile::browser().buttons() {
-            if let Action::Chord(chord) = button.action {
-                assert!(in_firefox(chord).is_some(), "{chord}");
-            }
-        }
-    }
 }

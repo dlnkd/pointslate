@@ -121,7 +121,8 @@ fn the_types_allow_exactly_what_the_schema_does() {
     assert_eq!(schema.pointer("/properties/grid/properties/columns/const"), Some(&json!(3)));
     assert_eq!(schema.pointer("/properties/grid/properties/rows/const"), Some(&json!(2)));
     assert_eq!(schema.pointer(&format!("{button}/slot/maximum")), Some(&json!(5)));
-    assert!(Slot::new(5).is_some() && Slot::new(6).is_none());
+    // And version 3 allows more.
+    assert!(Slot::new(15, 15).is_some() && Slot::new(16, 0).is_none() && Slot::new(0, 16).is_none());
 }
 
 /// Calls this with the path of every object and list in a value.
@@ -254,6 +255,7 @@ fn numbers_are_whole_and_in_range() {
 #[test]
 fn a_newer_version_is_named_whatever_else_is_in_it() {
     assert_eq!(verdict(br#"{"version":2}"#), "version");
+    assert_eq!(verdict(br#"{"version":4}"#), "version");
     assert_eq!(verdict(br#"{"version":18446744073709551615,"panels":[{"grid":[4,4]}]}"#), "version");
 }
 
@@ -306,6 +308,37 @@ fn buttons_fit_and_dont_overlap() {
     check(&[(4, 1), (3, 2)], "overlap");
     check(&[(0, 2), (2, 1), (4, 1), (1, 1)], "overlap");
     check(&[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (0, 1)], "schema");
+}
+
+#[test]
+fn version_3_has_as_many_columns_and_rows_as_it_says() {
+    let panel = |columns: i64, rows: i64, slot: i64, span: i64| {
+        let mut panel = parse("examples/valid-browser.json");
+        panel["version"] = json!(3);
+        panel["grid"] = json!({ "columns": columns, "rows": rows });
+        panel["buttons"] = json!([panel["buttons"][0]]);
+        panel["buttons"][0]["slot"] = json!(slot);
+        panel["buttons"][0]["span"] = json!(span);
+        verdict(panel.to_string().as_bytes())
+    };
+    for (columns, rows, slot, span) in [(1, 1, 0, 1), (16, 16, 255, 1), (16, 16, 254, 2), (5, 1, 3, 2), (3, 2, 5, 1)] {
+        assert_eq!(panel(columns, rows, slot, span), "ok", "{columns}x{rows}: {slot}");
+    }
+    for (columns, rows, slot) in [(0, 1, 0), (1, 0, 0), (17, 1, 0), (1, 17, 0), (-3, 2, 0), (4, 2, 8), (1, 1, 1), (16, 16, 256)] {
+        assert_eq!(panel(columns, rows, slot, 1), "schema", "{columns}x{rows}: {slot}");
+    }
+    assert_eq!((panel(4, 2, 3, 2), panel(1, 5, 2, 2)), ("row-overflow", "row-overflow"));
+}
+
+#[test]
+fn a_panel_takes_up_what_its_buttons_do() {
+    let mut buttons = Profile::browser().buttons().to_vec();
+    buttons.truncate(2);
+    buttons[0].slot = Slot::new(2, 1).expect("a place");
+    buttons[1].slot = Slot::new(3, 3).expect("a place");
+    buttons[1].span = Span::Two;
+    let area = Profile::browser().with_buttons(9, buttons).expect("a panel").area();
+    assert_eq!((area.left, area.top, area.columns, area.rows), (2, 1, 3, 3));
 }
 
 #[test]

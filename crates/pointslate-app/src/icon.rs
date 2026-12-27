@@ -1,9 +1,6 @@
 //! Simple line drawings in the color of the text next to them. They are part of the program, so they look the same with
 //! every icon theme.
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use gtk::prelude::*;
 use gtk::{cairo, gsk};
 use pointslate_core::profile::Icon;
@@ -14,11 +11,6 @@ pub type Drawing = &'static str;
 const SIZE: f64 = 24.0;
 
 pub const WARNING: Drawing = "M12 3.5L22 20.5H2ZM12 10V14.5M12 17.4V17.5";
-pub const EYE: Drawing = "M2 12Q7 5.5 12 5.5T22 12Q17 18.5 12 18.5T2 12ZM9.3 12A2.7 2.7 0 1 1 14.7 12A2.7 2.7 0 1 1 9.3 12Z";
-pub const CLOCK: Drawing = "M3 12A9 9 0 1 1 21 12A9 9 0 1 1 3 12ZM12 7V12L15.5 14";
-pub const PAUSE: Drawing = "M8 5V19M16 5V19";
-pub const CHECK: Drawing = "M4 12.5L9.5 18L20 6.5";
-pub const LOCK: Drawing = "M5 11H19V20H5ZM8 11V8A4 4 0 0 1 16 8V11";
 
 pub const fn of(icon: Icon) -> Drawing {
     match icon {
@@ -40,7 +32,6 @@ pub const fn of(icon: Icon) -> Drawing {
 /// Shows a drawing. The text next to it has to say the same, so it doesn't speak for itself.
 pub struct Picture {
     pub area: gtk::DrawingArea,
-    drawing: Rc<Cell<Drawing>>,
 }
 
 impl Picture {
@@ -52,25 +43,12 @@ impl Picture {
             .halign(gtk::Align::Center)
             .valign(gtk::Align::Center)
             .build();
-        let shared = Rc::new(Cell::new(drawing));
-        let drawing = shared.clone();
         area.set_draw_func(move |area, context, width, height| {
             let color = area.color();
             context.set_source_rgba(color.red().into(), color.green().into(), color.blue().into(), color.alpha().into());
-            draw(drawing.get(), context, width.min(height).into());
+            draw(drawing, context, width.min(height).into());
         });
-        Self { area, drawing: shared }
-    }
-
-    pub fn resize(&self, size: i32) {
-        self.area.set_content_width(size);
-        self.area.set_content_height(size);
-    }
-
-    pub fn set(&self, drawing: Drawing) {
-        if self.drawing.replace(drawing) != drawing {
-            self.area.queue_draw();
-        }
+        Self { area }
     }
 }
 
@@ -88,7 +66,7 @@ fn draw(drawing: Drawing, context: &cairo::Context, size: f64) {
 mod tests {
     use super::*;
 
-    const OTHERS: [Drawing; 6] = [WARNING, EYE, CLOCK, PAUSE, CHECK, LOCK];
+    const OTHERS: [Drawing; 1] = [WARNING];
 
     /// The pixels of a drawing at twice its size, with a border around it.
     fn pixels(drawing: Drawing) -> Vec<Vec<bool>> {

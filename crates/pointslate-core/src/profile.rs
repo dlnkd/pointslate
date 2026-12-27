@@ -1,4 +1,8 @@
-//! What is on a panel, and the strict reader for its file format, version 1 (`docs/kit/spec/panel.schema.json`).
+//! What is on a panel, and the strict reader for its file format.
+//!
+//! Version 1 is the kit's (`docs/kit/spec/panel.schema.json`): three columns and two rows. Version 3 is the same with as
+//! many of both as the panel needs, up to [`MAX_COLUMNS`] and [`MAX_ROWS`]. There is no version 2: the kit's example of a
+//! file from a newer PointSlate has that number, and is still refused as one.
 //!
 //! The types here can't hold anything that the format doesn't allow. The keyboard only takes a [`Chord`], so whatever a
 //! file says, no other keys can come out of it.
@@ -10,18 +14,32 @@ use std::io::{self, Read};
 use serde::Deserializer;
 use serde::de::{DeserializeSeed, Error, MapAccess, SeqAccess, Visitor};
 
-pub const COLUMNS: u8 = 3;
-pub const ROWS: u8 = 2;
+pub const MAX_COLUMNS: u8 = 16;
+pub const MAX_ROWS: u8 = 16;
+pub const MAX_BUTTONS: usize = 100;
+/// The columns and rows of a file of version 1.
+const FIRST_GRID: (u8, u8) = (3, 2);
 /// The largest file, in bytes.
 pub const MAX_SIZE: usize = 64 * 1024;
 /// How many lists and objects may be inside each other.
 const MAX_DEPTH: usize = 12;
 
-/// A panel: one to six buttons that don't overlap.
+/// A panel: buttons that don't overlap, at least one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     name: Text<32>,
+    /// How many places there are in a row. The rows go on for as long as there are buttons.
+    columns: u8,
     buttons: Vec<Button>,
+}
+
+/// The part of the places that the buttons of a panel take up: the smallest rectangle with all of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    pub left: u8,
+    pub top: u8,
+    pub columns: u8,
+    pub rows: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,9 +77,12 @@ pub enum Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Letter(char);
 
-/// A place on the panel, counted along the rows from the top left.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Slot(u8);
+/// A place on the panel. They are in the order that they are read in: along the rows, from the top left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Slot {
+    row: u8,
+    column: u8,
+}
 
 /// How many places a button takes, to the right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,14 +145,17 @@ impl Profile {
     }
 
     /// Checks what no button can tell by itself.
-    pub fn new(name: Text<32>, buttons: Vec<Button>) -> Result<Self, Refusal> {
-        if buttons.is_empty() || buttons.len() > usize::from(COLUMNS * ROWS) {
+    pub fn new(name: Text<32>, columns: u8, buttons: Vec<Button>) -> Result<Self, Refusal> {
+        if columns == 0 || columns > MAX_COLUMNS {
+            return Err(Reason::Schema.at("grid"));
+        }
+        if buttons.is_empty() || buttons.len() > MAX_BUTTONS {
             return Err(Reason::Schema.at("buttons"));
         }
         if name.is_blank() {
             return Err(Reason::Label.at("name"));
         }
-        let mut taken = 0u8;
+        let mut taken = [[false; MAX_COLUMNS as usize]; MAX_ROWS as usize];
         for (index, button) in buttons.iter().enumerate() {
             let refuse = |reason: Reason, field| Err(reason.at(field).on(index));
             if buttons[..index].iter().any(|other| other.id == button.id) {
@@ -140,16 +164,16 @@ impl Profile {
             if button.label.is_blank() {
                 return refuse(Reason::Label, "label");
             }
-            if button.slot.0 % COLUMNS + button.span.cells() > COLUMNS {
+            if button.slot.column + button.span.cells() > columns {
                 return refuse(Reason::RowOverflow, "span");
             }
-            let cells = ((1 << button.span.cells()) - 1) << button.slot.0;
-            if taken & cells != 0 {
-                return refuse(Reason::Overlap, "slot");
+            for column in button.slot.column..button.slot.column + button.span.cells() {
+                if std::mem::replace(&mut taken[usize::from(button.slot.row)][usize::from(column)], true) {
+                    return refuse(Reason::Overlap, "slot");
+                }
             }
-            taken |= cells;
         }
-        Ok(Self { name, buttons })
+        Ok(Self { name, columns, buttons })
     }
 
     pub fn name(&self) -> &str {
@@ -160,14 +184,27 @@ impl Profile {
         &self.buttons
     }
 
+    pub fn columns(&self) -> u8 {
+        self.columns
+    }
+
+    /// Empty places around the buttons aren't in it, and those between them are.
+    pub fn area(&self) -> Area {
+        let least = |of: fn(&Button) -> u8| self.buttons.iter().map(of).min().unwrap_or(0);
+        let most = |of: fn(&Button) -> u8| self.buttons.iter().map(of).max().unwrap_or(1);
+        let (left, top) = (least(|button| button.slot.column), least(|button| button.slot.row));
+        let columns = most(|button| button.slot.column + button.span.cells()) - left;
+        Area { left, top, columns, rows: most(|button| button.slot.row + 1) - top }
+    }
+
     /// The same panel under another name.
     pub fn with_name(&self, name: Text<32>) -> Self {
-        Self { name, buttons: self.buttons.clone() }
+        Self { name, ..self.clone() }
     }
 
     /// The same panel with other buttons, if they go together.
-    pub fn with_buttons(&self, buttons: Vec<Button>) -> Result<Self, Refusal> {
-        Self::new(self.name.clone(), buttons)
+    pub fn with_buttons(&self, columns: u8, buttons: Vec<Button>) -> Result<Self, Refusal> {
+        Self::new(self.name.clone(), columns, buttons)
     }
 
     /// Reads a file, but never more of it than one byte over the limit.
@@ -190,18 +227,23 @@ impl Profile {
             return Err(Reason::Schema.into());
         }
         // Before anything else, because a newer version may look different everywhere.
-        if tree.version().is_some_and(|version| version > 1) {
+        if tree.version().is_some_and(|version| version > 3 || version == 2) {
             return Err(Reason::Version.at("version"));
         }
         let [version, name, grid, buttons] = tree.fields(["version", "name", "grid", "buttons"]).ok_or(Reason::Schema)?;
-        version.int().filter(|&version| version == 1).ok_or(Reason::Schema.at("version"))?;
+        let version = version.int().filter(|version| [1, 3].contains(version)).ok_or(Reason::Schema.at("version"))?;
         let name = name.text().and_then(Text::new).ok_or(Reason::Schema.at("name"))?;
-        grid.fields(["columns", "rows"])
-            .filter(|[columns, rows]| columns.int() == Some(COLUMNS.into()) && rows.int() == Some(ROWS.into()))
-            .ok_or(Reason::Schema.at("grid"))?;
+        let grid = grid.fields(["columns", "rows"]).and_then(|[columns, rows]| {
+            let count = |number: Tree, most: u8| u8::try_from(number.int()?).ok().filter(|count| (1..=most).contains(count));
+            Some((count(columns, MAX_COLUMNS)?, count(rows, MAX_ROWS)?))
+        });
+        let grid = grid.filter(|&grid| version == 3 || grid == FIRST_GRID).ok_or(Reason::Schema.at("grid"))?;
         let Tree::List(buttons) = buttons else { return Err(Reason::Schema.at("buttons")) };
-        let buttons = buttons.into_iter().enumerate().map(|(index, button)| Button::from_tree(button).map_err(|e| e.on(index)));
-        Self::new(name, buttons.collect::<Result<_, _>>()?)
+        if version == 1 && buttons.len() > usize::from(FIRST_GRID.0 * FIRST_GRID.1) {
+            return Err(Reason::Schema.at("buttons"));
+        }
+        let buttons = buttons.into_iter().enumerate().map(|(index, button)| Button::from_tree(button, grid).map_err(|e| e.on(index)));
+        Self::new(name, grid.0, buttons.collect::<Result<_, _>>()?)
     }
 
     /// The panel as a file to pass on: [`Self::to_json`] with the buttons in the order of their places, so that a
@@ -210,16 +252,30 @@ impl Profile {
     /// computer.
     pub fn portable(&self) -> String {
         let mut buttons = self.buttons.clone();
-        buttons.sort_by_key(|button| button.slot.number());
-        Self { name: self.name.clone(), buttons }.to_json()
+        buttons.sort_by_key(|button| button.slot);
+        Self { buttons, ..self.clone() }.to_json()
     }
 
-    /// The panel as a file of version 1, which [`Self::from_json`] reads back as the same panel.
+    /// Whether the panel fits in a file of version 1.
+    pub(crate) fn is_first(&self) -> bool {
+        self.columns == FIRST_GRID.0 && self.rows() <= FIRST_GRID.1
+    }
+
+    /// The rows from the top to the last button.
+    fn rows(&self) -> u8 {
+        let area = self.area();
+        area.top + area.rows
+    }
+
+    /// The panel as a file, which [`Self::from_json`] reads back as the same panel. It is one of version 1 where that is
+    /// possible: PointSlate 0.1.0 can read that too.
     pub fn to_json(&self) -> String {
+        let (version, rows) = if self.is_first() { (1, FIRST_GRID.1) } else { (3, self.rows()) };
         let text = |text: &str| serde_json::Value::from(text).to_string();
         let mut json = format!(
-            "{{\n  \"version\": 1,\n  \"name\": {},\n  \"grid\": {{\n    \"columns\": {COLUMNS},\n    \"rows\": {ROWS}\n  }},\n  \"buttons\": [",
-            text(self.name())
+            "{{\n  \"version\": {version},\n  \"name\": {},\n  \"grid\": {{\n    \"columns\": {},\n    \"rows\": {rows}\n  }},\n  \"buttons\": [",
+            text(self.name()),
+            self.columns
         );
         for (index, button) in self.buttons.iter().enumerate() {
             let action = match button.action {
@@ -237,7 +293,7 @@ impl Profile {
             json += &format!(
                 "    {{\n      \"id\": {},\n      \"slot\": {},\n      \"span\": {},\n      \"label\": {},\n      \"icon\": \"{}\",\n      \"color\": \"{}\",\n      \"action\": {action}\n    }}",
                 text(button.id.as_str()),
-                button.slot.number(),
+                button.slot.number(self.columns),
                 button.span.cells(),
                 text(button.label.as_str()),
                 button.icon.name(),
@@ -249,13 +305,14 @@ impl Profile {
 }
 
 impl Button {
-    fn from_tree(tree: Tree) -> Result<Self, Refusal> {
+    /// A button on a panel with this many columns and rows.
+    fn from_tree(tree: Tree, (columns, rows): (u8, u8)) -> Result<Self, Refusal> {
         let [id, slot, span, label, icon, color, action] =
             tree.fields(["id", "slot", "span", "label", "icon", "color", "action"]).ok_or(Reason::Schema)?;
         let bad = |field| Reason::Schema.at(field);
         Ok(Self {
             id: id.text().and_then(Id::new).ok_or(bad("id"))?,
-            slot: slot.int().and_then(|slot| Slot::new(slot.try_into().ok()?)).ok_or(bad("slot"))?,
+            slot: slot.int().and_then(|slot| Slot::at(slot.try_into().ok()?, columns)).filter(|slot| slot.row < rows).ok_or(bad("slot"))?,
             span: span.int().and_then(Span::new).ok_or(bad("span"))?,
             label: label.text().and_then(Text::new).ok_or(bad("label"))?,
             icon: icon.one_of(Icon::ALL, Icon::name).ok_or(bad("icon"))?,
@@ -324,21 +381,27 @@ impl Letter {
 }
 
 impl Slot {
-    pub const fn new(slot: u8) -> Option<Self> {
-        if slot < COLUMNS * ROWS { Some(Self(slot)) } else { None }
+    pub const fn new(column: u8, row: u8) -> Option<Self> {
+        if column < MAX_COLUMNS && row < MAX_ROWS { Some(Self { row, column }) } else { None }
     }
 
-    /// Its number, counted along the rows from 0.
-    pub const fn number(self) -> u8 {
-        self.0
+    /// The place with this number on a panel with this many columns.
+    pub const fn at(number: u8, columns: u8) -> Option<Self> {
+        if columns == 0 { None } else { Self::new(number % columns, number / columns) }
+    }
+
+    /// Its number, counted along the rows from 0, on a panel with this many columns.
+    pub const fn number(self, columns: u8) -> u8 {
+        // 255 is the largest: 16 rows of 16.
+        self.row * columns + self.column
     }
 
     pub const fn column(self) -> u8 {
-        self.0 % COLUMNS
+        self.column
     }
 
     pub const fn row(self) -> u8 {
-        self.0 / COLUMNS
+        self.row
     }
 }
 
@@ -541,7 +604,7 @@ impl Tree {
         if let Self::Int(number) = self { Some(*number) } else { None }
     }
 
-    fn as_str(&self) -> Option<&str> {
+    pub(crate) fn as_str(&self) -> Option<&str> {
         if let Self::Text(text) = self { Some(text) } else { None }
     }
 

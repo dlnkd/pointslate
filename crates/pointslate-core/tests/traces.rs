@@ -33,7 +33,7 @@ fn completes_a_tap(trace: &[Step]) -> Option<Tile> {
         Event::Tap(Release(c, _) | Cancel(c), _) => c != contact,
         Event::Tap(Press(..), _) => is_echo(&earlier[..=i]),
         // Any other event interrupts, unless it changed nothing.
-        Event::Arm | Event::Show | Event::Resume | Event::CloseEditor | Event::Enable => true,
+        Event::Show | Event::Resume | Event::CloseEditor | Event::Enable => true,
         _ => false,
     }) && trace[start..].iter().all(|&(_, _, m)| m == mode);
     (undisturbed && matches!(mode, Mode::Ready | Mode::Preview)).then_some(tile)
@@ -115,23 +115,13 @@ fn contact_events() -> Vec<tap::Event> {
 }
 
 /// Everything else that can happen while there is access.
-const OTHERS: [Event; 10] = [
-    Event::Arm,
-    Event::Pause,
-    Event::Hide,
-    Event::Show,
-    Event::OpenEditor,
-    Event::CloseEditor,
-    Event::Replaced,
-    Event::Suspend,
-    Event::Resume,
-    Event::Unmapped,
-];
+const OTHERS: [Event; 8] =
+    [Event::Hide, Event::Show, Event::OpenEditor, Event::CloseEditor, Event::Replaced, Event::Suspend, Event::Resume, Event::Unmapped];
 
 fn ready() -> Panel {
     let (panel, effects) = update(Panel::default(), Event::Enable);
     let [Effect::RequestAccess(session)] = effects[..] else { panic!("{effects:?}") };
-    update(update(panel, Event::Granted(session)).0, Event::Arm).0
+    update(panel, Event::Granted(session)).0
 }
 
 #[test]
@@ -175,10 +165,10 @@ fn many_long_traces() {
         let (mut panel, mut trace, mut now) = (ready(), Vec::new(), 0);
         for _ in 0..40 {
             now += [1, 10, 60, 300, 600][random(5)];
-            // Arm more often than the events that disarm, and often lift what was just pressed.
+            // Bring the panel back more often than something stops it, and often lift what was just pressed.
             let event = match (random(12), trace.last()) {
                 (0, _) => OTHERS[random(OTHERS.len())],
-                (1 | 2, _) => Event::Arm,
+                (1 | 2, _) => [Event::Show, Event::Resume, Event::CloseEditor][random(3)],
                 (3..=7, Some(&(Event::Tap(tap::Event::Press(contact, over), _), _, _))) => {
                     Event::Tap(tap::Event::Release(contact, over), Time(now))
                 }

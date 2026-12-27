@@ -82,6 +82,7 @@ def allowed(raw, kit, rust):
     if rust == "depth" and kit in {"schema", "version"}: return "nested too deeply, and the kit looks at that last"
     if rust == "json" and kit in {"schema", "version"} and re.search(rb"\\u[dD][89a-fA-F]", raw): return "half of a character pair (\\ud800)"
     if rust == "number" and re.search(rb"\d{20}", raw) and kit in {"schema", "version"}: return "a number of 20 digits or more"
+    if kit == "version" and re.search(rb'"version": ?3\b', raw): return "version 3, which came after the kit"
     if rust == "number" and re.search(rb"-0(?![.\deE])", raw): return "minus zero (-0)"
     return None
 
@@ -95,12 +96,12 @@ for raw, rust in zip(files, rusts):
     kit = validate(raw)
     if rust.startswith("ok:"):
         again = bytes.fromhex(rust[3:]); rust = "ok"; written += 1
-        if validate(again) != "ok" or (kit == "ok" and json.loads(again) != json.loads(raw)): wrong.append(("ok for what PointSlate wrote from it, with the same content", validate(again), again))
+        if (validate(again) != "ok" and json.loads(again)["version"] != 3) or (kit == "ok" and json.loads(again) != json.loads(raw)): wrong.append(("ok for what PointSlate wrote from it, with the same content", validate(again), again))
     if kit == rust: same[kit] += 1
     elif why := allowed(raw, kit, rust): known[why + (" - THE KIT ACCEPTS IT" if kit == "ok" else "")] += 1
     else: wrong.append((kit, rust, raw))
 print(f"{len(files)} files: {sum(same.values())} with the same result ({', '.join(f'{name} {n}' for name, n in same.most_common())})")
 for why, n in known.most_common(): print(f"  {n} known differences: {why}")
-print(f"  {written} panels written again by PointSlate: the kit's checker accepts each, with the same content")
+print(f"  {written} panels written again by PointSlate: the kit's checker accepts each that is of version 1, with the same content")
 for kit, rust, raw in wrong[:5]: print(f"DIFFERENT: the kit says {kit}, PointSlate says {rust}:\n{raw.decode(errors='replace')}\n")
 if wrong: sys.exit(f"{len(wrong)} files with different results")

@@ -16,7 +16,6 @@ impl Ui {
             Ok(opened) => opened,
             Err(refusal) => {
                 println!("access refused: {refusal:?}");
-                self.no_access.set(REFUSED);
                 self.send(Event::Refused(session));
                 if refusal == Refusal::Unsupported {
                     // The desktop lost it between the check and the question. The window says so by itself then.
@@ -65,13 +64,13 @@ impl Ui {
         match notice {
             Notice::Stalled => self.send(Event::Stalled(session)),
             Notice::LayoutChanged => {
-                self.result.take();
+                self.hush();
                 self.send(Event::LayoutChanged(session));
             }
             Notice::Done(job) => {
                 self.send(Event::Done(job));
                 if let Some((_, chord)) = self.sending.take().filter(|&(sent, _)| sent == job) {
-                    self.finish(format!("Sent {chord}."));
+                    self.done(&format!("Sent {chord}."));
                 }
             }
             // Unless it was ended from here, and that already said why.
@@ -79,7 +78,7 @@ impl Ui {
                 self.end_access(session);
                 match self.sending.take() {
                     Some((_, chord)) => self.finish(maybe_sent(chord)),
-                    None => self.draw(),
+                    None => self.answer("Keyboard access has ended. The next press on the panel asks for it again."),
                 }
             }
             Notice::Lost => {}
@@ -110,7 +109,6 @@ impl Ui {
     pub(super) fn end_access(self: &Rc<Self>, session: Session) {
         if let Some(keyboard) = self.keyboard_of(session) {
             self.keyboard.take();
-            self.no_access.set(ENDED);
             keyboard.hang_up();
             glib::spawn_future_local(async move { keyboard.close().await });
         }

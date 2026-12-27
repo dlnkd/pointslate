@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use pointslate_core::edit::Draft;
-use pointslate_core::profile::{MAX_SIZE, Profile, Slot};
+use pointslate_core::profile::{MAX_BUTTONS, MAX_SIZE, Profile, Slot};
 use serde_json::{Value, json};
 
 fn spec(file: &str) -> Vec<u8> {
@@ -38,9 +38,9 @@ fn both_examples_come_back_as_they_went() {
 fn the_same_panel_is_the_same_file_however_it_was_put_together() {
     // New tab and Next tab change places. Inside, the buttons are still in the order they were made in.
     let mut draft = Draft::new(&Profile::browser());
-    draft.move_to(0, Slot::new(1).expect("a place")).expect("the two can swap");
+    draft.move_to(0, Slot::at(1, 3).expect("a place")).expect("the two can swap");
     let swapped = draft.finish().expect("a panel");
-    assert_eq!(swapped.buttons().iter().map(|button| button.slot.number()).collect::<Vec<_>>(), [1, 0, 2, 3, 4, 5]);
+    assert_eq!(swapped.buttons().iter().map(|button| button.slot.number(3)).collect::<Vec<_>>(), [1, 0, 2, 3, 4, 5]);
     let exported = swapped.portable();
     let slots: Vec<_> =
         value(exported.as_bytes())["buttons"].as_array().expect("a list").iter().map(|button| button["slot"].as_i64()).collect();
@@ -56,7 +56,7 @@ fn the_same_panel_is_the_same_file_however_it_was_put_together() {
     }
     // Swapped back, it is the Browser panel's file again.
     let mut draft = Draft::new(&read);
-    draft.move_to(0, Slot::new(1).expect("a place")).expect("the two can swap");
+    draft.move_to(0, Slot::at(1, 3).expect("a place")).expect("the two can swap");
     assert_eq!(draft.finish().expect("a panel").portable(), Profile::browser().portable());
 }
 
@@ -81,6 +81,21 @@ fn the_file_has_the_fields_of_the_format_and_no_others() {
 }
 
 #[test]
+fn a_larger_panel_is_a_file_of_version_3() {
+    let mut draft = Draft::new(&Profile::browser());
+    assert!(draft.set_columns(6));
+    let panel = draft.finish().expect("a panel");
+    let file = value(panel.portable().as_bytes());
+    assert_eq!((&file["version"], &file["grid"]), (&json!(3), &json!({ "columns": 6, "rows": 1 })));
+    assert_eq!(Profile::from_json(panel.portable().as_bytes()), Ok(panel));
+    // With a third row too.
+    let mut draft = Draft::new(&Profile::browser());
+    draft.move_to(5, Slot::new(2, 2).expect("a place")).expect("it is empty");
+    let file = value(draft.finish().expect("a panel").portable().as_bytes());
+    assert_eq!((&file["version"], &file["grid"], &file["buttons"][5]["slot"]), (&json!(3), &json!({ "columns": 3, "rows": 3 }), &json!(8)));
+}
+
+#[test]
 fn the_longest_names_and_labels_still_make_a_file_that_can_be_read() {
     let mut file = value(&spec("examples/valid-browser.json"));
     file["name"] = json!("🎵".repeat(32));
@@ -92,4 +107,15 @@ fn the_longest_names_and_labels_still_make_a_file_that_can_be_read() {
     let exported = panel.portable();
     assert!(exported.len() <= MAX_SIZE, "{} bytes", exported.len());
     assert_eq!(Profile::from_json(exported.as_bytes()), Ok(panel));
+    // And the largest panel.
+    let button = file["buttons"][1].clone();
+    let many = (0..MAX_BUTTONS).map(|at| {
+        let mut button = button.clone();
+        button["slot"] = json!(at);
+        button["id"] = json!(format!("{}{at:03}", "x".repeat(29)));
+        button
+    });
+    (file["version"], file["grid"], file["buttons"]) = (json!(3), json!({ "columns": 16, "rows": 16 }), many.collect());
+    let panel = Profile::from_json(file.to_string().as_bytes()).expect("all of it is allowed");
+    assert!(panel.portable().len() <= MAX_SIZE, "{} bytes", panel.portable().len());
 }

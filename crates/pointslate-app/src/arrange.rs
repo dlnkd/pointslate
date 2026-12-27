@@ -1,25 +1,16 @@
-//! The part of the editing window that is about the panel on the screen: its size, and which screen it is on. Where it is
-//! there, the user says by dragging it.
+//! The part of the editing window that is about the panel on the screen: which screen it is on. Where it is there and how
+//! large it is, the user says by dragging it and its edges.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use pointslate_core::placement::{Placement, Size};
+use pointslate_core::placement::Placement;
 
 use crate::aloud;
 
-const SIZES: [(Size, &str); 3] = [(Size::Compact, "Compact"), (Size::Standard, "Standard"), (Size::Large, "Large")];
-
-/// What the user chose here. Each choice counts at once.
-pub enum Choice {
-    Size(Size),
-    Screen(Option<String>),
-}
-
 pub struct Controls {
     pub root: gtk::Box,
-    sizes: Vec<gtk::ToggleButton>,
     screen_name: gtk::Label,
     screen: gtk::DropDown,
     /// The connectors in the list of screens. The first entry is the desktop's choice.
@@ -31,38 +22,15 @@ pub struct Controls {
     showing: Rc<Cell<bool>>,
 }
 
-/// Buttons of which one is always pressed.
-fn group<T: Copy + 'static>(choices: &[(T, &str)], choose: &Rc<dyn Fn(Choice)>, choice: fn(T) -> Choice) -> Vec<gtk::ToggleButton> {
-    let buttons: Vec<_> = choices.iter().map(|&(_, name)| gtk::ToggleButton::with_label(name)).collect();
-    for button in &buttons[1..] {
-        button.set_group(Some(&buttons[0]));
-    }
-    for (button, &(value, _)) in buttons.iter().zip(choices) {
-        let choose = choose.clone();
-        button.connect_toggled(move |button| {
-            if button.is_active() {
-                choose(choice(value));
-            }
-        });
-    }
-    buttons
-}
-
 fn row_name(text: &str) -> gtk::Label {
     gtk::Label::builder().label(text).xalign(0.0).build()
 }
 
 impl Controls {
-    pub fn new(choose: impl Fn(Choice) + 'static) -> Self {
+    /// `choose` gets the connector of the screen that the user chose, or None for the desktop's choice. It counts at once.
+    pub fn new(choose: impl Fn(Option<String>) + 'static) -> Self {
         let showing = Rc::new(Cell::new(false));
         let quiet = showing.clone();
-        let choose: Rc<dyn Fn(Choice)> = Rc::new(move |choice| {
-            if !quiet.get() {
-                choose(choice);
-            }
-        });
-        let sizes = group(&SIZES, &choose, Choice::Size);
-        let size_name = row_name("Size");
         let screen = gtk::DropDown::builder().hexpand(true).build();
         // The name of a screen can be long, and must not make the window wider.
         let entries = gtk::SignalListItemFactory::new();
@@ -86,29 +54,22 @@ impl Controls {
         let known = connectors.clone();
         screen.connect_selected_notify(move |screen| {
             let chosen = known.borrow().get(screen.selected() as usize).cloned();
-            if let Some(connector) = chosen {
-                choose(Choice::Screen(connector));
+            if let Some(connector) = chosen.filter(|_| !quiet.get()) {
+                choose(connector);
             }
         });
         // Below the choices, so that none of them moves under the pointer when it appears.
         let note = gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(36).lines(2).css_classes(["two-lines"]).build();
 
-        let row = gtk::Box::builder().spacing(4).homogeneous(true).build();
-        for button in &sizes {
-            row.append(button);
-        }
         let lines = gtk::Grid::builder().row_spacing(8).column_spacing(12).build();
-        lines.attach(&size_name, 0, 0, 1, 1);
-        lines.attach(&row, 1, 0, 1, 1);
-        lines.attach(&screen_name, 0, 1, 1, 1);
-        lines.attach(&screen, 1, 1, 1, 1);
+        lines.attach(&screen_name, 0, 0, 1, 1);
+        lines.attach(&screen, 1, 0, 1, 1);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
         root.append(&lines);
         root.append(&note);
         // A screen reader says these together with the buttons.
-        row.update_relation(&[gtk::accessible::Relation::LabelledBy(&[size_name.upcast_ref()])]);
         screen.update_relation(&[gtk::accessible::Relation::LabelledBy(&[screen_name.upcast_ref()])]);
-        Self { root, sizes, screen_name, screen, connectors, names: RefCell::default(), note, showing }
+        Self { root, screen_name, screen, connectors, names: RefCell::default(), note, showing }
     }
 
     /// What it says below the choices now: why the panel isn't as chosen, if so.
@@ -117,11 +78,8 @@ impl Controls {
     }
 
     /// Shows the placement as it is now. `screens` has the connector and the description of each screen.
-    pub fn show(&self, placement: &Placement, actual: Size, screens: &[(String, String)], problem: Option<&str>) {
+    pub fn show(&self, placement: &Placement, actual: i32, screens: &[(String, String)], problem: Option<&str>) {
         self.showing.set(true);
-        for (button, (size, _)) in self.sizes.iter().zip(SIZES) {
-            button.set_active(size == placement.size);
-        }
         let mut connectors = vec![None];
         let mut names = vec!["Automatic".to_owned()];
         for (connector, description) in screens {
@@ -150,12 +108,11 @@ impl Controls {
         let several = screens.len() > 1 || placement.screen.is_some();
         self.screen.set_visible(several);
         self.screen_name.set_visible(several);
-        let name = |size| SIZES.iter().find(|(other, _)| *other == size).map_or("", |(_, name)| name);
         let note = match (problem, missing) {
             (Some(problem), _) => problem.to_owned(),
             (None, Some(missing)) => format!("{missing} isn't connected. The panel goes back to it when it is."),
-            (None, None) if actual != placement.size => {
-                format!("{} doesn't fit on this screen, so the panel is {} for now.", name(placement.size), name(actual).to_lowercase())
+            (None, None) if actual < placement.scale => {
+                "This screen has no room for the panel at the size you gave it, so it is smaller for now.".to_owned()
             }
             (None, None) => String::new(),
         };
@@ -164,6 +121,8 @@ impl Controls {
             aloud::say(&self.note, &note);
         }
         self.note.set_label(&note);
+        self.note.set_visible(!note.is_empty());
+        self.root.set_visible(several || !note.is_empty());
         self.showing.set(false);
     }
 }

@@ -7,12 +7,12 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS};
-use pointslate_core::placement::Size;
-use pointslate_core::profile::{Action, COLUMNS, Chord, Color, Icon, Key, Letter, Profile, ROWS, Reason, Slot, Span};
+use pointslate_core::placement::GAP;
+use pointslate_core::profile::{Action, Chord, Color, Icon, Key, Letter, MAX_COLUMNS, MAX_ROWS, Profile, Reason, Slot, Span};
 
 use crate::aloud;
 use crate::icon::{self, Picture};
-use crate::tile::{self, TileView};
+use crate::tile::{self, Scaled, TileView};
 
 const COLORS: [(Color, &str); 6] = [
     (Color::Mint, "Mint"),
@@ -83,6 +83,9 @@ pub struct TileEditor {
     moving: Cell<Option<Slot>>,
     /// The draft, drawn like the panel. Its tiles and empty places are buttons that select.
     picture: gtk::Grid,
+    /// What the picture is in, which makes it as small as it has to be.
+    scaled: Scaled,
+    columns: gtk::SpinButton,
     picks: RefCell<Vec<Pick>>,
     /// The selected button's label from before anything was typed, for when what is typed can't be a label.
     label_before: RefCell<String>,
@@ -143,14 +146,17 @@ fn row_name(text: &str, target: Option<&gtk::Widget>) -> gtk::Label {
 }
 
 fn slot(column: u8, row: u8) -> Slot {
-    Slot::new(row * COLUMNS + column).expect("inside the panel")
+    Slot::new(column, row).expect("inside the panel")
 }
+
+const FULL: &str = "This panel has 100 buttons, which is the most it can have.";
 
 /// What to say when a button can't move to where the user wanted.
 fn move_problem(conflict: &Conflict) -> String {
     match conflict {
         Conflict::Taken(name) => format!("“{name}” is in the way, and the two can't swap places there. Nothing was moved."),
         Conflict::Edge => "A wide button doesn't fit there: it would leave its row. Nothing was moved.".to_owned(),
+        Conflict::Full => FULL.to_owned(),
     }
 }
 
@@ -159,6 +165,7 @@ fn wide_problem(conflict: &Conflict) -> String {
     match conflict {
         Conflict::Taken(name) => format!("“{name}” is in the place to the right. Move or remove it first."),
         Conflict::Edge => "This button is at the right edge, and a wide one needs the place to its right. Move it first.".to_owned(),
+        Conflict::Full => FULL.to_owned(),
     }
 }
 
@@ -173,8 +180,8 @@ fn place_words(start: Slot, cells: u8) -> String {
 fn target_words(draft: &Draft, moving: usize, start: Slot) -> String {
     let Some(button) = draft.buttons().get(moving) else { return String::new() };
     let cells = button.span.cells();
-    let mut there: Vec<usize> = (start.number()..start.number() + cells)
-        .filter_map(Slot::new)
+    let mut there: Vec<usize> = (start.column()..start.column() + cells)
+        .filter_map(|column| Slot::new(column, start.row()))
         .filter_map(|cell| draft.at(cell))
         .filter(|&other| other != moving)
         .collect();
@@ -199,34 +206,40 @@ impl TileEditor {
     pub fn new(profile: &Profile, backup: Option<Profile>, changed: impl Fn(&Self) + 'static) -> Rc<Self> {
         let draft = Draft::new(profile);
         let name = gtk::Label::builder()
-            .label(draft.name())
-            .css_classes(["title"])
+            .label("Draft")
+            .css_classes(["heading"])
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .max_width_chars(1)
             .hexpand(true)
             .xalign(0.0)
             .build();
-        let badge = gtk::Label::builder().label("Draft").css_classes(["badge"]).build();
-        let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let columns = gtk::SpinButton::with_range(1.0, MAX_COLUMNS.into(), 1.0);
+        columns.set_numeric(true);
+        columns.set_tooltip_text(Some("How many buttons are next to each other. They keep their order"));
+        let columns_name = row_name("Columns", None);
+        columns.update_relation(&[gtk::accessible::Relation::LabelledBy(&[columns_name.upcast_ref()])]);
+        let header = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         header.append(&name);
-        header.append(&badge);
+        header.append(&columns_name);
+        header.append(&columns);
         let picture = gtk::Grid::builder()
-            .row_spacing(6)
-            .column_spacing(6)
+            .row_spacing(GAP)
+            .column_spacing(GAP)
             .column_homogeneous(true)
             .row_homogeneous(true)
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
         // Said when the keyboard comes to it, before the button that it is on.
         picture.update_property(&[gtk::accessible::Property::Label("Draft of the panel")]);
-        let slate = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(6)
-            .css_classes(["slate", "compact"])
-            .halign(gtk::Align::Center)
-            .build();
-        slate.append(&header);
+        let slate = gtk::Box::builder().css_classes(["slate"]).build();
         slate.append(&picture);
+        let scaled = Scaled::new(&slate);
+        let frame = tile::picture_frame(&scaled);
+        // Always as large, so that the window doesn't change its size with the number of buttons.
+        frame.set_min_content_width(tile::PICTURE.0);
+        frame.set_min_content_height(tile::PICTURE.1);
+        scaled.root.set_halign(gtk::Align::Center);
+        scaled.root.set_valign(gtk::Align::Start);
 
         // The heading, and what is done to a button as a whole.
         // It gets the room that the buttons next to it leave, and asks for none itself: the window must not change its
@@ -305,19 +318,19 @@ impl TileEditor {
         icon_rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[icon_name.upcast_ref()])]);
 
         // The picture on the left, and what can be done with the selected place on the right.
-        slate.set_valign(gtk::Align::Start);
         let right = gtk::Box::new(gtk::Orientation::Vertical, 10);
         right.append(&top);
         right.append(&inspector);
-        let columns = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+        let halves = gtk::Box::new(gtk::Orientation::Horizontal, 24);
         let below = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        let left = gtk::Box::new(gtk::Orientation::Vertical, 20);
-        left.append(&slate);
+        let left = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        left.append(&header);
+        left.append(&frame);
         left.append(&below);
-        columns.append(&left);
-        columns.append(&right);
+        halves.append(&left);
+        halves.append(&right);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        root.append(&columns);
+        root.append(&halves);
         root.append(&problem);
         let editor = Rc::new(Self {
             root,
@@ -327,6 +340,8 @@ impl TileEditor {
             selected: Cell::default(),
             moving: Cell::default(),
             picture,
+            scaled,
+            columns,
             picks: RefCell::default(),
             label_before: RefCell::default(),
             heading,
@@ -367,6 +382,12 @@ impl TileEditor {
                 }
             }
         };
+        let weak = Rc::downgrade(&editor);
+        editor.columns.connect_value_changed(move |_| {
+            if let Some(editor) = weak.upgrade().filter(|editor| !editor.showing.get()) {
+                editor.read_columns();
+            }
+        });
         let act = on(Self::read_label);
         editor.label.connect_changed(move |_| act());
         let act = on(Self::read_preset);
@@ -440,7 +461,7 @@ impl TileEditor {
 
     /// Whether the panel from before the last save is another one than the draft.
     pub fn can_restore(&self) -> bool {
-        self.backup.as_ref().is_some_and(|backup| backup.buttons() != self.draft.borrow().buttons())
+        self.backup.as_ref().is_some_and(|backup| !self.draft.borrow().is_like(backup))
     }
 
     /// Puts the panel from before the last save into the draft, as one change that Undo takes back.
@@ -492,13 +513,14 @@ impl TileEditor {
                 }
             }
             // An action is what makes a button, so choosing one puts a button into the empty place.
-            (Selected::Empty(slot), Some(preset)) => {
-                if let Ok(button) = draft.add(slot, preset) {
+            (Selected::Empty(slot), Some(preset)) => match draft.add(slot, preset) {
+                Ok(button) => {
                     self.selected.set(Some(Selected::Button(button)));
                     self.label_before.replace(preset.name.to_owned());
                     self.say_added(&draft, button);
                 }
-            }
+                Err(conflict) => self.tell(Some(move_problem(&conflict))),
+            },
             (Selected::Empty(_), None) => {}
         }
     }
@@ -521,6 +543,23 @@ impl TileEditor {
         if let (Selected::Button(button), Some(icon)) = (selected, chosen) {
             self.draft.borrow_mut().set_icon(button, icon);
         }
+    }
+
+    /// Another number of columns. The selected button stays selected, wherever it is now.
+    fn read_columns(self: &Rc<Self>) {
+        self.moving.set(None);
+        self.note.take();
+        if let Some(Selected::Empty(_)) = self.selected.get() {
+            self.selected.set(None);
+        }
+        let columns = self.columns.value_as_int().try_into().unwrap_or(1);
+        if self.draft.borrow_mut().set_columns(columns) {
+            let draft = self.draft.borrow();
+            aloud::say(&self.picture, &format!("The buttons are in {} rows now.", draft.rows()));
+        } else {
+            self.tell(Some(format!("A panel has at most {MAX_ROWS} rows. This one has too many buttons for so few columns.")));
+        }
+        self.refresh_soon();
     }
 
     /// Move was switched on or off. On, the next place that is pressed is where the button goes.
@@ -564,21 +603,25 @@ impl TileEditor {
                     aloud::say(&self.picture, &format!("\u{201c}{label}\u{201d} was removed. Its place is empty now."));
                 }
             }
-            Selected::Empty(slot) => {
-                if let Ok(button) = draft.add(slot, &BLANK) {
+            Selected::Empty(slot) => match draft.add(slot, &BLANK) {
+                Ok(button) => {
                     self.selected.set(Some(Selected::Button(button)));
                     self.label_before.replace(BLANK.name.to_owned());
                     self.added.set(Some(std::time::Instant::now()));
                     self.say_added(&draft, button);
                 }
-            }
+                Err(conflict) => self.tell(Some(move_problem(&conflict))),
+            },
         }
     }
 
     /// Tells a screen reader about a button that was just put into an empty place.
     fn say_added(&self, draft: &Draft, button: usize) {
         if let Some(button) = draft.buttons().get(button) {
-            aloud::say(&self.picture, &format!("Button {} was added: {}.", button.slot.number() + 1, tile::spoken(button, None, None)));
+            aloud::say(
+                &self.picture,
+                &format!("Button {} was added: {}.", button.slot.number(draft.columns()) + 1, tile::spoken(button, None, None)),
+            );
         }
     }
 
@@ -662,11 +705,12 @@ impl TileEditor {
             return false;
         }
         let (column, row) = (target.column(), target.row());
+        let (columns, rows) = (self.draft.borrow().columns(), self.shown_rows());
         let next = match key {
             gdk::Key::Left | gdk::Key::KP_Left => slot(column.saturating_sub(1), row),
-            gdk::Key::Right | gdk::Key::KP_Right => slot((column + 1).min(COLUMNS - 1), row),
+            gdk::Key::Right | gdk::Key::KP_Right => slot((column + 1).min(columns - 1), row),
             gdk::Key::Up | gdk::Key::KP_Up => slot(column, row.saturating_sub(1)),
-            gdk::Key::Down | gdk::Key::KP_Down => slot(column, (row + 1).min(ROWS - 1)),
+            gdk::Key::Down | gdk::Key::KP_Down => slot(column, (row + 1).min(rows - 1)),
             gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter => {
                 self.finish_move(Some(target));
                 return true;
@@ -734,7 +778,13 @@ impl TileEditor {
     /// ends in the place that was meant.
     fn landing(&self, button: usize, to: Slot) -> Slot {
         let wide = self.draft.borrow().buttons().get(button).is_some_and(|button| button.span == Span::Two);
-        if wide && to.column() + 1 == COLUMNS { slot(to.column() - 1, to.row()) } else { to }
+        if wide && to.column() + 1 == self.draft.borrow().columns() { slot(to.column() - 1, to.row()) } else { to }
+    }
+
+    /// The rows of the picture: those with buttons, and an empty one below them for more. The panel itself only has those
+    /// with buttons.
+    fn shown_rows(&self) -> u8 {
+        (self.draft.borrow().rows() + 1).min(MAX_ROWS)
     }
 
     /// A button of the picture was dropped on a place. It is known by its id: the picture may have changed since the
@@ -782,7 +832,12 @@ impl TileEditor {
                 return;
             }
             let selected = picks.iter().find(|pick| pick.button.is_active()).map(|pick| pick.slot);
-            let at = |slot: Slot| picks.iter().find(|pick| (pick.slot.number()..pick.slot.number() + pick.cells).contains(&slot.number()));
+            let at = |slot: Slot| {
+                let covers = |pick: &&Pick| {
+                    pick.slot.row() == slot.row() && (pick.slot.column()..pick.slot.column() + pick.cells).contains(&slot.column())
+                };
+                picks.iter().find(covers)
+            };
             if let Some(pick) = to.and_then(at).or_else(|| selected.and_then(at)).or(picks.first()) {
                 pick.button.grab_focus();
             }
@@ -800,6 +855,7 @@ impl TileEditor {
         let empty = matches!(self.selected.get(), Some(Selected::Empty(_)));
         self.inspector.set_sensitive(button.is_some() || empty);
         self.undo.set_sensitive(draft.can_undo());
+        self.columns.set_value(draft.columns().into());
         // In an empty place there is nothing to change yet: an action from the list makes a button, and so does Add.
         for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref()] {
             control.set_sensitive(button.is_some());
@@ -834,7 +890,7 @@ impl TileEditor {
             }
             Some((place, button)) => {
                 // Numbered by where it is, like the picture's buttons.
-                self.heading.set_label(&format!("Button {}", button.slot.number() + 1));
+                self.heading.set_label(&format!("Button {}", button.slot.number(draft.columns()) + 1));
                 // Not while the field has something that isn't a label: the user is still typing.
                 if self.bad_label.get().is_none() && self.label.text() != button.label.as_str() {
                     self.label.set_text(button.label.as_str());
@@ -882,13 +938,16 @@ impl TileEditor {
         let target = match (self.moving.get(), self.selected.get()) {
             (Some(to), Some(Selected::Button(button))) => {
                 let cells = self.draft.borrow().buttons().get(button).map_or(1, |button| button.span.cells());
-                let start = self.landing(button, to).number();
-                start..start + cells
+                Some((self.landing(button, to), cells))
             }
-            _ => 0..0,
+            _ => None,
         };
         for pick in &*self.picks.borrow() {
-            let here = (pick.slot.number()..pick.slot.number() + pick.cells).any(|cell| target.contains(&cell));
+            let here = target.is_some_and(|(start, cells)| {
+                pick.slot.row() == start.row()
+                    && (pick.slot.column()..pick.slot.column() + pick.cells)
+                        .any(|column| (start.column()..start.column() + cells).contains(&column))
+            });
             if here { pick.button.add_css_class("target") } else { pick.button.remove_css_class("target") }
         }
     }
@@ -902,7 +961,9 @@ impl TileEditor {
         }
         let draft = self.draft.borrow();
         let mut picks: Vec<Pick> = Vec::new();
-        for place in (0..COLUMNS * ROWS).filter_map(Slot::new) {
+        let (columns, rows) = (draft.columns(), self.shown_rows());
+        self.scaled.resize(tile::picture_scale((columns, rows)), (columns, rows));
+        for place in (0..rows).flat_map(|row| (0..columns).filter_map(move |column| Slot::new(column, row))) {
             let button = draft.at(place).map(|index| (index, &draft.buttons()[index]));
             let pick = match button {
                 // A wide button's second place.
@@ -910,13 +971,12 @@ impl TileEditor {
                 Some((index, button)) => {
                     // The button around it speaks for it.
                     let tile = TileView::with_role(button, gtk::AccessibleRole::Presentation);
-                    tile.resize(Size::Compact);
                     // A draft asks no player, so it names none.
-                    tile.draw(button, false, false, None, None, Size::Compact);
+                    tile.draw(button, false, false, None, None);
                     let pick = gtk::ToggleButton::builder().child(&tile.root).css_classes(["pick"]).build();
                     pick.set_active(self.selected.get() == Some(Selected::Button(index)));
                     let wide = if button.span == Span::Two { ", wide" } else { "" };
-                    let spoken = format!("Button {}, {}{wide}", place.number() + 1, tile::spoken(button, None, None));
+                    let spoken = format!("Button {}, {}{wide}", place.number(columns) + 1, tile::spoken(button, None, None));
                     pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
                     // It can be dragged to another place.
                     let source = gtk::DragSource::builder().actions(gdk::DragAction::MOVE).build();
@@ -999,7 +1059,7 @@ mod tests {
     fn a_screen_reader_hears_where_a_button_would_go_and_what_is_there() {
         // The Browser panel: New tab, Next tab, Reopen tab in the first row, and Find, Address, Play / pause below.
         let mut draft = Draft::new(&Profile::browser());
-        let place = |n| Slot::new(n).expect("a place");
+        let place = |n| Slot::at(n, 3).expect("a place");
         assert_eq!(target_words(&draft, 0, place(0)), "Row 1, column 1. This is where it is.");
         assert_eq!(target_words(&draft, 0, place(4)), "Row 2, column 2. \u{201c}Address\u{201d} is there.");
         draft.remove(1);

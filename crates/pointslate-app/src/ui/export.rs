@@ -177,8 +177,8 @@ impl Ui {
     }
 
     /// Puts a sentence where the answer to a tap goes, for something that ended after its window was closed.
-    fn note_result(&self, message: &str) {
-        self.answer(message.to_owned());
+    fn note_result(self: &Rc<Self>, message: &str) {
+        self.answer(message);
     }
 }
 

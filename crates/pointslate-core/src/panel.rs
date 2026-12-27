@@ -1,7 +1,8 @@
 //! Whether the panel may act, and what changes that.
 //!
 //! Every change of mode spoils a tap that is in progress. Only Ready lets a tap reach another app, and the only way
-//! there is: the user asks for access, the desktop grants it, and the user arms the panel.
+//! there is: the user asks for access, and the desktop grants it. From then on the panel is ready whenever it shows,
+//! unless one of PointSlate's windows is open or the screen is locked.
 //!
 //! News about access can arrive late, so it carries the number of the request it belongs to. News about any other
 //! request than the current one is ignored.
@@ -21,15 +22,15 @@ pub struct Job(u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// There is no keyboard access. A tap only explains what it would do.
+    /// There is no keyboard access. A tap leads to the question for it.
     Preview,
     /// The desktop is asking the user for access. Taps do nothing.
     Requesting,
-    /// There is access, but taps do nothing until the user arms the panel.
-    Paused,
     /// Taps act.
     Ready,
-    /// The editor is open. Taps do nothing, and the panel can't be armed.
+    /// There is access, but the panel isn't on the screen.
+    Hidden,
+    /// The editor is open. Taps do nothing.
     Editing,
     /// The screen is locked, or the computer is going to sleep. Nothing works until that is over.
     Suspended,
@@ -58,8 +59,6 @@ pub enum Event {
     PlayerChanged,
     /// The desktop confirmed that it has everything that belongs to this action.
     Done(Job),
-    Arm,
-    Pause,
     /// Takes the panel off the screen. PointSlate goes on.
     Hide,
     Show,
@@ -81,7 +80,7 @@ pub enum Effect {
     Activate(Tile, Session, Job),
     /// Say that the last action is still under way. The tap is forgotten.
     Busy(Tile),
-    /// Say what the tile would do. Nothing may be sent.
+    /// Say what stands between this tap and the tile's action. Nothing may be sent.
     Explain(Tile),
     /// Ask the desktop for keyboard access, once.
     RequestAccess(Session),
@@ -104,8 +103,6 @@ pub struct Panel {
     sending: Option<Job>,
     /// The latest action.
     job: Job,
-    /// Only ever true with access, outside the editor, while the panel shows and the screen isn't locked.
-    armed: bool,
     editing: bool,
     suspended: bool,
     hidden: bool,
@@ -121,8 +118,8 @@ impl Panel {
             _ if self.editing => Mode::Editing,
             Access::None => Mode::Preview,
             Access::Requested => Mode::Requesting,
-            Access::Granted if self.armed => Mode::Ready,
-            Access::Granted => Mode::Paused,
+            Access::Granted if self.hidden => Mode::Hidden,
+            Access::Granted => Mode::Ready,
         }
     }
 
@@ -179,7 +176,7 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
                 }
                 Mode::Preview => effects.extend(tapped.map(Effect::Explain)),
                 // Keep track of contacts in every mode, but let none of them become a tap.
-                Mode::Requesting | Mode::Paused | Mode::Editing | Mode::Suspended => panel.tap.spoil(),
+                Mode::Requesting | Mode::Hidden | Mode::Editing | Mode::Suspended => panel.tap.spoil(),
             }
         }
         Event::Enable if panel.access == Access::None && !panel.suspended && !panel.unsupported => {
@@ -198,41 +195,23 @@ pub fn update(mut panel: Panel, event: Event) -> (Panel, Vec<Effect>) {
         Event::Granted(_) if panel.access == Access::Requested => panel.access = Access::Granted,
         Event::Refused(_) if panel.access == Access::Requested => panel.access = Access::None,
         Event::Granted(_) | Event::Refused(_) => {}
-        Event::Stalled(_) => panel.armed = false,
-        Event::LayoutChanged(_) | Event::PlayerChanged => panel.tap.spoil(),
+        Event::Stalled(_) | Event::LayoutChanged(_) | Event::PlayerChanged | Event::Replaced => panel.tap.spoil(),
         Event::Lost(_) => {
             panel.access = Access::None;
-            panel.armed = false;
             panel.sending = None;
         }
         Event::Done(job) if panel.sending == Some(job) => panel.sending = None,
         Event::Done(_) => {}
-        Event::Arm => panel.armed = before == Mode::Ready || before == Mode::Paused && !panel.hidden,
-        Event::Pause => panel.armed = false,
         Event::Hide => {
             panel.hidden = true;
-            panel.armed = false;
             panel.tap.spoil();
         }
         Event::Show => panel.hidden = false,
-        Event::OpenEditor => {
-            panel.editing = true;
-            panel.armed = false;
-        }
+        Event::OpenEditor => panel.editing = true,
         Event::CloseEditor => panel.editing = false,
-        Event::Replaced => {
-            panel.armed = false;
-            panel.tap.spoil();
-        }
-        Event::Suspend => {
-            panel.suspended = true;
-            panel.armed = false;
-        }
+        Event::Suspend => panel.suspended = true,
         Event::Resume => panel.suspended = false,
-        Event::Unmapped => {
-            panel.armed = false;
-            panel.tap = tap::State::default();
-        }
+        Event::Unmapped => panel.tap = tap::State::default(),
     }
     if panel.mode() != before {
         panel.tap.spoil();

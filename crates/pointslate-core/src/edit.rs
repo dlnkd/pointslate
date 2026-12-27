@@ -1,7 +1,9 @@
 //! Changing a panel. A draft is a copy: the panel in use stays as it is until the draft is finished and taken over, and
 //! nothing here can act.
 
-use crate::profile::{Action, Button, COLUMNS, Chord, Color, Icon, Id, Key, Letter, Media, Profile, Reason, Refusal, Slot, Span, Text};
+use crate::profile::{
+    Action, Button, Chord, Color, Icon, Id, Key, Letter, MAX_BUTTONS, MAX_COLUMNS, Media, Profile, Reason, Refusal, Slot, Span, Text,
+};
 
 /// An action with a name and a picture, to choose from a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +60,8 @@ pub enum Conflict {
     Taken(String),
     /// A wide button would stick out of its row.
     Edge,
+    /// The panel has as many buttons as it can have.
+    Full,
 }
 
 /// What a new button is when no preset was chosen for it: a shortcut for the user to set. No preset has Ctrl+B.
@@ -67,16 +71,18 @@ pub const BLANK: Preset = preset("Shortcut", Icon::Keyboard, letter(false, 'B'))
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {
     original: Profile,
+    columns: u8,
     buttons: Vec<Button>,
-    /// The buttons before each change, oldest first.
-    history: Vec<Vec<Button>>,
+    /// The columns and buttons before each change, oldest first.
+    history: Vec<(u8, Vec<Button>)>,
     /// The button whose label the last change was to. Typing a label is one change, however many letters it has.
     typing: Option<usize>,
 }
 
 impl Draft {
     pub fn new(profile: &Profile) -> Self {
-        Self { original: profile.clone(), buttons: profile.buttons().to_vec(), history: Vec::new(), typing: None }
+        let (original, columns, buttons) = (profile.clone(), profile.columns(), profile.buttons().to_vec());
+        Self { original, columns, buttons, history: Vec::new(), typing: None }
     }
 
     pub fn name(&self) -> &str {
@@ -88,7 +94,51 @@ impl Draft {
     }
 
     pub fn is_changed(&self) -> bool {
-        self.buttons != self.original.buttons()
+        !self.is_like(&self.original)
+    }
+
+    /// Whether the draft has the same buttons as this panel, in the same places.
+    pub fn is_like(&self, panel: &Profile) -> bool {
+        self.columns == panel.columns() && self.buttons == panel.buttons()
+    }
+
+    pub fn columns(&self) -> u8 {
+        self.columns
+    }
+
+    /// The rows from the top to the last button.
+    pub fn rows(&self) -> u8 {
+        self.buttons.iter().map(|button| button.slot.row() + 1).max().unwrap_or(0)
+    }
+
+    /// Changes how many places there are in a row. The buttons keep their order and fill the rows anew, without gaps. A
+    /// wide one becomes a narrow one where there is only one place. If that would take too many rows nothing changes, and
+    /// this returns false.
+    pub fn set_columns(&mut self, columns: u8) -> bool {
+        if columns == 0 || columns > MAX_COLUMNS {
+            return false;
+        }
+        if columns == self.columns {
+            return true;
+        }
+        let mut order: Vec<usize> = (0..self.buttons.len()).collect();
+        order.sort_by_key(|&button| self.buttons[button].slot);
+        let mut buttons = self.buttons.clone();
+        let (mut column, mut row) = (0, 0);
+        for button in order {
+            let button = &mut buttons[button];
+            if columns == 1 {
+                button.span = Span::One;
+            }
+            if column + button.span.cells() > columns {
+                (column, row) = (0, row + 1);
+            }
+            let Some(slot) = Slot::new(column, row) else { return false };
+            button.slot = slot;
+            column += button.span.cells();
+        }
+        self.edit(None, |now, all| (*now, *all) = (columns, buttons));
+        true
     }
 
     /// The preset that does what this button does, by its place in [`PRESETS`].
@@ -104,7 +154,7 @@ impl Draft {
         if label.is_blank() {
             return Err(Reason::Label);
         }
-        self.edit(Some(button), |buttons| {
+        self.edit(Some(button), |_, buttons| {
             if let Some(button) = buttons.get_mut(button) {
                 button.label = label;
             }
@@ -136,25 +186,24 @@ impl Draft {
 
     /// The button that has this place, or is wide and reaches into it.
     pub fn at(&self, slot: Slot) -> Option<usize> {
-        self.buttons.iter().position(|button| cells(button.slot, button.span).contains(&slot.number()))
+        self.buttons.iter().position(|button| meet(button.slot, button.span, slot, Span::One))
     }
 
     /// Moves a button to a free place, or lets it swap with the button there if that one is as wide and starts there.
     pub fn move_to(&mut self, button: usize, to: Slot) -> Result<(), Conflict> {
         let Some(moving) = self.buttons.get(button) else { return Ok(()) };
         let (from, span) = (moving.slot, moving.span);
-        if to.column() + span.cells() > COLUMNS {
+        if to.column() + span.cells() > self.columns {
             return Err(Conflict::Edge);
         }
-        let wanted = cells(to, span);
         let mut there = self.buttons.iter().enumerate().filter(|&(other, _)| other != button);
-        let mut there = there.by_ref().filter(|(_, other)| cells(other.slot, other.span).any(|cell| wanted.contains(&cell)));
+        let mut there = there.by_ref().filter(|(_, other)| meet(other.slot, other.span, to, span));
         let swap = match (there.next(), there.next()) {
             (None, _) => None,
             (Some((other, with)), None) if with.slot == to && with.span == span => Some(other),
             (Some((_, other)), _) => return Err(Conflict::Taken(other.label.as_str().to_owned())),
         };
-        self.edit(None, |buttons| {
+        self.edit(None, |_, buttons| {
             buttons[button].slot = to;
             if let Some(other) = swap {
                 buttons[other].slot = from;
@@ -167,22 +216,22 @@ impl Draft {
     pub fn set_span(&mut self, button: usize, span: Span) -> Result<(), Conflict> {
         let Some(slot) = self.buttons.get(button).map(|button| button.slot) else { return Ok(()) };
         if span == Span::Two {
-            if slot.column() + 1 >= COLUMNS {
+            if slot.column() + 1 >= self.columns {
                 return Err(Conflict::Edge);
             }
-            let neighbor = Slot::new(slot.number() + 1).and_then(|next| self.at(next)).filter(|&other| other != button);
+            let neighbor = Slot::new(slot.column() + 1, slot.row()).and_then(|next| self.at(next)).filter(|&other| other != button);
             if let Some(other) = neighbor {
                 return Err(Conflict::Taken(self.buttons[other].label.as_str().to_owned()));
             }
         }
-        self.edit(None, |buttons| buttons[button].span = span);
+        self.edit(None, |_, buttons| buttons[button].span = span);
         Ok(())
     }
 
     /// Takes a button away. Its place stays empty, and the buttons after it move up in [`Self::buttons`].
     pub fn remove(&mut self, button: usize) {
         if button < self.buttons.len() {
-            self.edit(None, |buttons| {
+            self.edit(None, |_, buttons| {
                 buttons.remove(button);
             });
         }
@@ -194,17 +243,23 @@ impl Draft {
         if let Some(other) = self.at(slot) {
             return Err(Conflict::Taken(self.buttons[other].label.as_str().to_owned()));
         }
+        if self.buttons.len() >= MAX_BUTTONS {
+            return Err(Conflict::Full);
+        }
+        if slot.column() >= self.columns {
+            return Err(Conflict::Edge);
+        }
         let id = (1..).map(|n| format!("button-{n}")).find(|id| self.buttons.iter().all(|button| button.id.as_str() != id));
         let id = id.and_then(Id::new).expect("some number is free, and the name is a fine id");
         let label = Text::new(preset.name.to_owned()).expect("a test reads them all");
         let button = Button { id, slot, span: Span::One, label, icon: preset.icon, color: Color::Slate, action: preset.action };
-        self.edit(None, |buttons| buttons.push(button));
+        self.edit(None, |_, buttons| buttons.push(button));
         Ok(self.buttons.len() - 1)
     }
 
     /// Puts another panel's buttons in the place of all of the draft's, as one change that can be taken back.
     pub fn replace(&mut self, panel: &Profile) {
-        self.edit(None, |buttons| *buttons = panel.buttons().to_vec());
+        self.edit(None, |columns, buttons| (*columns, *buttons) = (panel.columns(), panel.buttons().to_vec()));
     }
 
     pub fn can_undo(&self) -> bool {
@@ -216,7 +271,7 @@ impl Draft {
         self.typing = None;
         match self.history.pop() {
             Some(before) => {
-                self.buttons = before;
+                (self.columns, self.buttons) = before;
                 true
             }
             None => false,
@@ -225,12 +280,12 @@ impl Draft {
 
     /// The panel that the draft has become. It needs at least one button.
     pub fn finish(&self) -> Result<Profile, Refusal> {
-        self.original.with_buttons(self.buttons.clone())
+        self.original.with_buttons(self.columns, self.buttons.clone())
     }
 
     /// Changes one button, if it is there.
     fn change(&mut self, button: usize, change: impl FnOnce(&mut Button)) {
-        self.edit(None, |buttons| {
+        self.edit(None, |_, buttons| {
             if let Some(button) = buttons.get_mut(button) {
                 change(button);
             }
@@ -239,10 +294,10 @@ impl Draft {
 
     /// Makes a change, and remembers how the buttons were before it if it changed anything. `typing` says whose label
     /// it was to, if it was to a label.
-    fn edit(&mut self, typing: Option<usize>, change: impl FnOnce(&mut Vec<Button>)) {
-        let before = self.buttons.clone();
-        change(&mut self.buttons);
-        if self.buttons != before {
+    fn edit(&mut self, typing: Option<usize>, change: impl FnOnce(&mut u8, &mut Vec<Button>)) {
+        let before = (self.columns, self.buttons.clone());
+        change(&mut self.columns, &mut self.buttons);
+        if (self.columns, &self.buttons) != (before.0, &before.1) {
             if typing.is_none() || typing != self.typing {
                 self.history.push(before);
             }
@@ -251,7 +306,7 @@ impl Draft {
     }
 }
 
-/// The numbers of the places that a button takes.
-fn cells(slot: Slot, span: Span) -> std::ops::Range<u8> {
-    slot.number()..slot.number() + span.cells()
+/// Whether two buttons would share a place.
+fn meet(a: Slot, wide_a: Span, b: Slot, wide_b: Span) -> bool {
+    a.row() == b.row() && a.column() < b.column() + wide_b.cells() && b.column() < a.column() + wide_a.cells()
 }

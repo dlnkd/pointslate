@@ -154,18 +154,16 @@ impl Ui {
             .xalign(0.0)
             .build();
         // The picture, as the panel would show it. Its tiles are no buttons: the list below says what they are.
-        let grid = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(true).build();
+        let grid = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(true).column_spacing(GAP).row_spacing(GAP).build();
         for (tile, button) in lay_out_as(&panel, &grid, gtk::AccessibleRole::Presentation).iter().zip(panel.buttons()) {
-            tile.resize(Size::Compact);
-            tile.draw(button, false, false, None, None, Size::Compact);
+            tile.draw(button, false, false, None, None);
         }
-        let picture = gtk::Box::builder()
-            .css_classes(["slate", "compact"])
-            .halign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Img)
-            .build();
+        let picture = gtk::Box::builder().css_classes(["slate"]).accessible_role(gtk::AccessibleRole::Img).build();
         picture.update_property(&[gtk::accessible::Property::Label("A picture of the panel in the file")]);
         picture.append(&grid);
+        let scaled = Scaled::new(&picture);
+        scaled.resize(tile::picture_scale(grid_of(&panel)), grid_of(&panel));
+        let picture = tile::picture_frame(&scaled);
         // Whatever a label says, this is what the button does. The two are in columns of their own, so that no label
         // can pass for a part of what PointSlate says.
         let does = gtk::Grid::builder().column_spacing(16).row_spacing(4).accessible_role(gtk::AccessibleRole::List).build();
@@ -173,7 +171,7 @@ impl Ui {
         let heading = gtk::Label::builder().label("What its buttons do").xalign(0.0).css_classes(["heading"]).build();
         does.attach(&heading, 0, 0, 2, 1);
         let mut places: Vec<_> = panel.buttons().iter().collect();
-        places.sort_by_key(|button| button.slot.number());
+        places.sort_by_key(|button| button.slot);
         let mut spoken = Vec::new();
         for (row, button) in places.into_iter().enumerate() {
             let action = resolved(button.action);

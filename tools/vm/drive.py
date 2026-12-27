@@ -122,13 +122,19 @@ def end_access():
         id=$(busctl --user call $item /MenuBar com.canonical.dbusmenu GetLayout iias -- 0 -1 0 | grep -o '"submenu" [0-9]* (ia{sv}av) [0-9]*' | awk '{print $4}')
         busctl --user call $item /MenuBar com.canonical.dbusmenu Event isvu $id clicked s "" 0; done"""); time.sleep(1)
 NAMES = ["new", "next", "reopen", "find", "tile", "play"]
-def where():
-    """Where the panel's parts are on the screen. "tile" is Address. Stops if something covers the panel."""
-    l, t, r, b = box()
-    lilac = Image.open(f"{OUT}/box.png").convert("RGB").getpixel((l + 294, t + 80))
-    assert lilac in ((0x8f, 0x8a, 0xb0), (0xcd, 0xc3, 0xff)), f"something covers the panel: {lilac}"
-    tiles = {name: (l + 78 + 137*(n % 3), t + 112 + 98*(n // 3)) for n, name in enumerate(NAMES)}
-    return {"box": (l, t, r, b), "name": (l+50, t+36), "note": (l+60, b-30), "status": (r-90, t+36), **tiles}
+def where(columns=3):
+    """Where the parts of the Browser panel are on the screen, at whatever size it has. "tile" is Address, "gap" is between two buttons, and "edge" is the space around them, where the panel is dragged. Stops if something covers the panel."""
+    l, t, r, b = box(); by = (r - l) / (26 + 136 * columns)
+    at = lambda x, y: (round(l + x * by), round(t + y * by))
+    first = Image.open(f"{OUT}/box.png").convert("RGB").getpixel(at(26, 26))
+    assert first in ((0x6d, 0xa4, 0x90), (0x9c, 0xea, 0xcd)), f"something covers the panel: {first}"
+    tiles = {name: at(81 + 136 * (n % columns), 62 + 98 * (n // columns)) for n, name in enumerate(NAMES)}
+    return {"box": (l, t, r, b), "by": by, "gap": at(149, 62), "edge": at(12, 62), **tiles}
+def says():
+    """What the panel says next to it now, if anything."""
+    shown = Image.open(shot(f"{OUT}/says.png")).convert("RGB").crop((0, 0, W, H - 48)); px = shown.load()
+    if sum(px[x, y] == (0x22, 0x34, 0x4f) for y in range(0, shown.height, 3) for x in range(0, shown.width, 3)) < 100: return None
+    return (log("^message") or ["message: "])[-1].removeprefix("message: ")
 # Another program that doesn't answer would hold up every question for 15 seconds (seen on Plasma 6.6, with xdg-desktop-portal-gtk): so wait less.
 TREE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
@@ -172,8 +178,8 @@ def layouts(names):
 def layout(n):
     sh(f"busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts setLayout u {n}"); time.sleep(.6)
 def request(answer, french=False):
-    """Asks for access from the panel, and answers Plasma's dialog: allow, deny or close."""
-    s = where(); click(*s["status"]); time.sleep(1.2); shot(f"{OUT}/setup.png")
+    """Asks for access by pressing a button of the panel, and answers Plasma's dialog: allow, deny or close."""
+    s = where(); click(*s["tile"]); time.sleep(1.2); shot(f"{OUT}/setup.png")
     key("tab"); key("ret"); time.sleep(2.5); shot(f"{OUT}/dialog.png")
     ok("Plasma asks", portal("request"), 1)
     key(*{"allow": ["alt", "q" if french else "a"], "deny": ["alt", "d"], "close": ["alt", "f4"]}[answer]); time.sleep(1.8)
@@ -200,8 +206,7 @@ def names(): return [name for _, _, name in tree()]
 def slate(im, least=200):
     """Every second point of a picture that has the panel's color, without the spots that are too small to be the panel. PointSlate's icon has that
     color too, and the desktop shows it in title bars, in the taskbar, and in its tray for as long as PointSlate runs without a window (see "tray" in
-    p22.py). The smallest piece of the panel is its handle: at 100% that is close to 300 points that touch each other. The icon in the taskbar is
-    about 30 at 100%, and 115 at 200%, where the handle has 1200."""
+    p22.py). The space around the panel's buttons is far more than that: the icon in the taskbar is about 30 points at 100%, and 115 at 200%."""
     px = im.load(); left = {(x, y) for y in range(0, im.height, 2) for x in range(0, im.width, 2) if px[x, y] == SLATE}; kept = []
     while left:
         todo = [left.pop()]; spot = list(todo)

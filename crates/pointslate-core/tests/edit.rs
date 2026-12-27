@@ -108,10 +108,11 @@ fn a_button_that_is_not_there_changes_nothing() {
 
 mod arrange {
     use pointslate_core::edit::{Conflict, Draft, PRESETS};
-    use pointslate_core::profile::{Button, COLUMNS, Profile, ROWS, Slot, Span};
+    use pointslate_core::profile::{Button, MAX_BUTTONS, MAX_COLUMNS, Profile, Slot, Span};
 
+    /// A place of a panel with three columns.
     fn slot(number: u8) -> Slot {
-        Slot::new(number).expect("a place on the panel")
+        Slot::at(number, 3).expect("a place on the panel")
     }
 
     fn taken(label: &str) -> Result<(), Conflict> {
@@ -120,15 +121,15 @@ mod arrange {
 
     /// Which button is in each place, by its label. A wide one is there twice.
     fn layout(draft: &Draft) -> Vec<&str> {
-        (0..COLUMNS * ROWS).map(|number| draft.at(slot(number)).map_or("", |button| draft.buttons()[button].label.as_str())).collect()
+        (0..6).map(|number| draft.at(slot(number)).map_or("", |button| draft.buttons()[button].label.as_str())).collect()
     }
 
     /// No two buttons share a place, and none leaves its row.
-    fn is_sound(buttons: &[Button]) -> bool {
-        let mut seen = [false; (COLUMNS * ROWS) as usize];
+    fn is_sound(columns: u8, buttons: &[Button]) -> bool {
+        let mut seen = [false; 256];
         buttons.iter().all(|button| {
-            let fits = button.slot.column() + button.span.cells() <= COLUMNS;
-            fits && (0..button.span.cells()).all(|n| !std::mem::replace(&mut seen[usize::from(button.slot.number() + n)], true))
+            let fits = button.slot.column() + button.span.cells() <= columns;
+            fits && (0..button.span.cells()).all(|n| !std::mem::replace(&mut seen[usize::from(button.slot.number(columns) + n)], true))
         })
     }
 
@@ -190,6 +191,53 @@ mod arrange {
         assert_eq!(draft.move_to(0, slot(3)), Ok(()));
         assert_eq!(layout(&draft), ["", "Find", "Find", "New tab", "New tab", "Play / pause"]);
         assert_eq!(draft.move_to(0, slot(4)), taken("Play / pause"));
+    }
+
+    #[test]
+    fn other_columns_keep_the_order_of_the_buttons() {
+        let mut draft = Draft::new(&Profile::browser());
+        let rows = |draft: &Draft| -> Vec<Vec<String>> {
+            let label = |column, row| draft.at(Slot::new(column, row).expect("a place")).map_or("", |b| draft.buttons()[b].label.as_str());
+            (0..draft.rows()).map(|row| (0..draft.columns()).map(|column| label(column, row).to_owned()).collect()).collect()
+        };
+        assert!(draft.set_columns(6), "a bar");
+        assert_eq!(rows(&draft), [BROWSER]);
+        assert!(draft.set_columns(1), "a column");
+        assert_eq!(rows(&draft), BROWSER.map(|label| [label]));
+        assert!(draft.set_columns(4));
+        assert_eq!(rows(&draft), [["New tab", "Next tab", "Reopen tab", "Find"], ["Address", "Play / pause", "", ""]]);
+        assert!(!draft.set_columns(0) && !draft.set_columns(MAX_COLUMNS + 1) && draft.set_columns(4));
+        let panel = draft.finish().expect("a panel");
+        assert_eq!((panel.columns(), panel.area().columns, panel.area().rows), (4, 4, 2));
+        assert!(draft.undo() && draft.undo() && draft.undo() && !draft.undo());
+        assert_eq!((layout(&draft), draft.is_changed()), (BROWSER.to_vec(), false));
+        // A wide one goes to the next row whole. Where there is only one place in a row, it becomes a narrow one.
+        draft.remove(1);
+        draft.set_span(0, Span::Two).expect("there is room");
+        draft.move_to(0, slot(3)).expect_err("Find is there");
+        assert!(draft.set_columns(2));
+        assert_eq!(rows(&draft), [["New tab", "New tab"], ["Reopen tab", "Find"], ["Address", "Play / pause"]]);
+        assert!(draft.set_columns(1) && draft.buttons().iter().all(|button| button.span == Span::One));
+    }
+
+    #[test]
+    fn a_panel_can_have_a_hundred_buttons() {
+        let mut draft = Draft::new(&Profile::browser());
+        for number in 6..MAX_BUTTONS {
+            // The rows go on below the last one.
+            if number == 20 {
+                assert!(draft.set_columns(10));
+            }
+            let columns = draft.columns();
+            let place = Slot::at(number.try_into().expect("small"), columns).expect("a place");
+            draft.add(place, &PRESETS[number % PRESETS.len()]).expect("it is empty");
+        }
+        assert_eq!((draft.buttons().len(), draft.rows()), (MAX_BUTTONS, 10));
+        assert_eq!(draft.add(Slot::new(0, 10).expect("a place"), &PRESETS[0]), Err(Conflict::Full));
+        assert!(!draft.set_columns(6), "that would be 17 rows");
+        assert_eq!(draft.columns(), 10);
+        let panel = draft.finish().expect("a panel");
+        assert_eq!(Profile::from_json(panel.to_json().as_bytes()), Ok(panel));
     }
 
     #[test]
@@ -256,11 +304,12 @@ mod arrange {
             for _ in 0..40 {
                 let before = draft.clone();
                 let (button, place) = (next(7), slot(next(6) as u8));
-                let choice = next(7);
+                let choice = next(8);
                 let refused = match choice {
                     0 | 1 => draft.move_to(button, place).is_err(),
                     2 => draft.set_span(button, if next(2) == 0 { Span::One } else { Span::Two }).is_err(),
                     6 => draft.set_label(button, ["One", "Two", " ", "Three"][next(4)]).is_err(),
+                    7 => !draft.set_columns(next(9) as u8),
                     3 => {
                         draft.remove(button);
                         false
@@ -271,7 +320,7 @@ mod arrange {
                         false
                     }
                 };
-                assert!(is_sound(draft.buttons()), "{:?}", layout(&draft));
+                assert!(is_sound(draft.columns(), draft.buttons()), "{:?}", layout(&draft));
                 assert!(!refused || draft == before, "a refusal changed something");
                 // Moving, widening and renaming keep every button, and one Undo takes back exactly one change.
                 let ids = |draft: &Draft| {

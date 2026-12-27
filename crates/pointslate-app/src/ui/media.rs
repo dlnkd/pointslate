@@ -129,16 +129,6 @@ impl Ui {
         }
     }
 
-    /// The answer to a tap on a media button in preview.
-    pub(super) fn explain_media(&self, command: Media) -> String {
-        let what = match self.players.borrow().state() {
-            State::Ready(player) => format!("This would ask {} {}.", player.title, wish(command)),
-            _ => format!("This would ask a media player {}.", wish(command)),
-        };
-        let how = if self.panel.borrow().is_supported() { " To use it, press Enable." } else { "" };
-        format!("{what} Nothing was sent.{how}")
-    }
-
     /// Sends a command to the player that the buttons name. Returns how that ended, or None if the player still has to
     /// answer. Without a player nothing is sent, and the user is asked if there is something to choose from.
     pub(super) fn play(self: &Rc<Self>, command: Media, job: Job) -> Option<String> {
@@ -151,15 +141,18 @@ impl Ui {
             self.send(Event::Done(job));
             let (why, choice) = without(self.players.borrow().state(), self.bus.borrow().is_some());
             if choice {
+                // That window says it.
+                self.log_tap(&why);
                 self.open_players();
+                return None;
             }
             // Without the bus there are no players, so this isn't reached with one.
             return Some(if why.is_empty() { NO_BUS.to_owned() } else { why });
         };
         let (ui, left) = (Rc::downgrade(self), self.left_ready.get());
         glib::spawn_future_local(async move {
-            // The player's answers take a moment, in which the user can pause the panel or the screen can lock. Arming
-            // it again in that moment doesn't bring the tap back.
+            // The player's answers take a moment, in which the user can hide the panel or the screen can lock. Undoing
+            // that in that moment doesn't bring the tap back.
             let still = || ui.upgrade().is_some_and(|ui| ui.left_ready.get() == left && ui.panel.borrow().is_sending(job));
             let outcome = players::send(&bus, &owner, command, still).await;
             let Some(ui) = ui.upgrade() else { return };
@@ -167,7 +160,8 @@ impl Ui {
                 ui.players.borrow_mut().used(&owner);
             }
             ui.send(Event::Done(job));
-            ui.finish(said(outcome, &title, command));
+            let result = said(outcome, &title, command);
+            if outcome == Outcome::Sent { ui.done(&result) } else { ui.finish(result) }
         });
         None
     }
@@ -183,8 +177,8 @@ impl Ui {
         }
     }
 
-    /// Opens the window that asks which player the media buttons are for, or raises it. The panel is paused while it
-    /// is open.
+    /// Opens the window that asks which player the media buttons are for, or raises it. The panel's buttons do nothing
+    /// while it is open.
     pub(super) fn open_players(self: &Rc<Self>) {
         self.send(Event::OpenEditor);
         if let Some(chooser) = &*self.chooser.borrow() {
@@ -196,7 +190,7 @@ impl Ui {
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).accessible_role(gtk::AccessibleRole::RadioGroup).build();
         list.update_property(&[gtk::accessible::Property::Label("Media players")]);
         let about = gtk::Label::builder()
-            .label("PointSlate only asks the player to play, pause or change the track. The panel is paused while this window is open.")
+            .label("PointSlate only asks the player to play, pause or change the track. The panel's buttons do nothing while this window is open.")
             .wrap(true)
             .max_width_chars(48)
             .xalign(0.0)

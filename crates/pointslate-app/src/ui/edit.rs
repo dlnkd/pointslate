@@ -29,7 +29,7 @@ impl Editing {
 }
 
 impl Ui {
-    /// Opens the editing window, or raises it. The panel is paused while it is open.
+    /// Opens the editing window, or raises it. The panel's buttons do nothing while it is open.
     pub(super) fn open_editor(self: &Rc<Self>) {
         self.send(Event::OpenEditor);
         // What the desktop gave with the click that asked for this, so that the window comes to the front.
@@ -42,7 +42,9 @@ impl Ui {
             return;
         }
         let intro = gtk::Label::builder()
-            .label("The marked panel is the one on the screen, and the one you edit here. It is paused while this window is open.")
+            .label(
+                "The marked panel is the one on the screen, and the one you edit here. Its buttons do nothing while this window is open.",
+            )
             .wrap(true)
             .max_width_chars(80)
             .xalign(0.0)
@@ -56,16 +58,15 @@ impl Ui {
         columns.append(&pane);
 
         let ui = Rc::downgrade(self);
-        let controls = Controls::new(move |choice| {
+        let controls = Controls::new(move |screen| {
             if let Some(ui) = ui.upgrade() {
-                ui.arrange(|placement| match choice {
-                    Choice::Size(size) => placement.size = size,
-                    Choice::Screen(screen) => placement.screen = screen,
-                });
+                ui.arrange(|placement| placement.screen = screen);
             }
         });
-        let reset = gtk::Button::builder().label("Reset p_osition").use_underline(true).halign(gtk::Align::Start).build();
-        reset.set_tooltip_text(Some("Puts the panel back to the bottom right of the screen"));
+        let reset = gtk::Button::builder().label("Reset size and p_osition").use_underline(true).halign(gtk::Align::Start).build();
+        reset.set_tooltip_text(Some(
+            "Puts the panel back to the bottom right of the screen, at its normal size. To change both, drag the panel and its edges",
+        ));
         let place = gtk::Box::new(gtk::Orientation::Vertical, 8);
         place.append(&controls.root);
         place.append(&reset);
@@ -101,7 +102,7 @@ impl Ui {
                 }
             });
         };
-        on(&reset, |ui| ui.arrange(|placement| *placement = Placement { size: placement.size, ..Placement::default() }));
+        on(&reset, |ui| ui.arrange(|placement| *placement = Placement::default()));
         on(&players, Self::open_players);
         on(&export, Self::export_draft);
         on(&restore, |ui| {
@@ -412,27 +413,24 @@ impl Ui {
         });
     }
 
-    /// Makes a finished draft, or another panel, the panel in use. It stays paused: the tiles under the pointer may be
-    /// other ones now. `why` goes into the log.
+    /// Makes a finished draft, or another panel, the panel in use. A tap in progress ends: the tiles under the pointer may
+    /// be other ones now. `why` goes into the log.
     pub(super) fn take_over(self: &Rc<Self>, profile: Profile, why: &str) {
         while let Some(child) = self.grid.first_child() {
             self.grid.remove(&child);
         }
         let tiles = lay_out(&profile, &self.grid);
-        let size = self.spot.borrow().size;
-        for tile in &tiles {
-            tile.resize(size);
-        }
-        self.title.set_label(profile.name());
-        self.example.set(profile.buttons() == Profile::browser().buttons());
         self.tiles.replace(tiles);
         self.profile.replace(profile);
-        self.result.take();
+        // It can have more buttons, or fewer.
+        self.stop_drag();
+        self.resize();
+        self.place();
         println!("{why}");
         // What is where, for the checks: two ways of arranging have to end in the same panel.
         let profile = self.profile.borrow();
         let mut places: Vec<_> = profile.buttons().iter().collect();
-        places.sort_by_key(|button| button.slot.number());
+        places.sort_by_key(|button| button.slot);
         let places = places.iter().map(|button| {
             let action = match button.action {
                 Action::Chord(chord) => chord.to_string(),
@@ -440,7 +438,7 @@ impl Ui {
             };
             format!(
                 "{}x{} {} [{} {} {action}]",
-                button.slot.number(),
+                button.slot.number(profile.columns()),
                 button.span.cells(),
                 // Not its label, which is the user's own words.
                 button.id.as_str(),
@@ -454,7 +452,7 @@ impl Ui {
         self.start_draft();
     }
 
-    /// One of the ordinary windows closed. The panel can be armed again when all of them are.
+    /// One of the ordinary windows closed. The panel works again when all of them are.
     pub(super) fn window_closed(self: &Rc<Self>) {
         // The desktop's window for choosing a file counts: it was opened from one of PointSlate's.
         if self.editing.borrow().is_none() && self.chooser.borrow().is_none() && !self.choosing.get() {

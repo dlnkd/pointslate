@@ -2,9 +2,9 @@
 //!
 //! A tile that can't act shows that in its words, its outline and a small icon, so never in its color alone.
 
-use gtk::pango;
 use gtk::prelude::*;
-use pointslate_core::placement::Size;
+use gtk::{graphene, gsk, pango};
+use pointslate_core::placement::{full_size, size_at};
 use pointslate_core::profile::{Action, Button};
 
 use crate::chord::Problem;
@@ -31,16 +31,6 @@ impl Trouble {
             Self::ChoosePlayer => "Choose player",
         }
     }
-
-    /// The same for a compact tile, which has no room for more. Its accessible name still has all of it.
-    fn short_hint(&self) -> &'static str {
-        match self {
-            Self::Blocked(Problem::UnknownLayout | Problem::UnreportedLayout) => "Which layout?",
-            Self::Blocked(_) => "Not on layout",
-            Self::NoPlayer => "No player",
-            Self::ChoosePlayer => "Which player?",
-        }
-    }
 }
 
 /// The line under a tile's name. A media button names its player, where it is known which that is.
@@ -59,7 +49,6 @@ pub fn spoken(button: &Button, trouble: Option<&Trouble>, player: Option<&str>) 
 
 pub struct TileView {
     pub root: gtk::Box,
-    picture: Picture,
     hint: gtk::Label,
     /// The hint, with the cue before it while there is trouble.
     line: gtk::Box,
@@ -96,23 +85,12 @@ impl TileView {
         let color = format!("color-{}", button.color.name());
         let root = gtk::Box::builder().accessible_role(role).css_classes(["tile", &color]).build();
         root.append(&content);
-        Self { root, picture, hint, line, cue }
-    }
-
-    /// Changes what style.css can't.
-    pub fn resize(&self, size: Size) {
-        let (picture, cue) = match size {
-            Size::Compact => (18, 11),
-            Size::Standard => (22, 13),
-            Size::Large => (30, 16),
-        };
-        self.picture.resize(picture);
-        self.cue.resize(cue);
+        Self { root, hint, line, cue }
     }
 
     /// `off` means that the panel's mode lets no tile act. `player` is the media player that the panel's media buttons
     /// are for.
-    pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>, player: Option<&str>, size: Size) {
+    pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>, player: Option<&str>) {
         let media = matches!(button.action, Action::Media(_));
         for (class, wanted) in [("off", off && trouble.is_none()), ("pressed", pressed), ("blocked", trouble.is_some()), ("media", media)] {
             if wanted { self.root.add_css_class(class) } else { self.root.remove_css_class(class) }
@@ -135,11 +113,55 @@ impl TileView {
         // A tap on a tile that needs a player to be chosen opens that choice.
         let stuck = trouble.is_some_and(|trouble| *trouble != Trouble::ChoosePlayer);
         self.root.update_state(&[gtk::accessible::State::Disabled(off || stuck)]);
-        match trouble {
-            Some(trouble) if size == Size::Compact => self.hint.set_label(trouble.short_hint()),
-            _ => self.hint.set_label(&hint),
-        }
+        self.hint.set_label(&hint);
     }
+}
+
+/// Something that is drawn larger or smaller than it is laid out, with everything in it: a panel, or a picture of one.
+pub struct Scaled {
+    pub root: gtk::Fixed,
+    child: gtk::Box,
+}
+
+impl Scaled {
+    pub fn new(child: &gtk::Box) -> Self {
+        let root = gtk::Fixed::new();
+        root.put(child, 0.0, 0.0);
+        Self { root, child: child.clone() }
+    }
+
+    /// `grid` is how many columns and rows of tiles are in it.
+    pub fn resize(&self, scale: i32, grid: (u8, u8)) {
+        let (width, height) = full_size(grid);
+        self.child.set_size_request(width, height);
+        let factor = scale as f32 / 100.0;
+        let transform = gsk::Transform::new().translate(&graphene::Point::zero()).scale(factor, factor);
+        self.root.set_child_transform(&self.child, Some(&transform));
+        let (width, height) = size_at(scale, grid);
+        self.root.set_size_request(width, height);
+    }
+}
+
+/// The scale of a picture of a panel in a window: small, and smaller for a panel with many buttons.
+pub fn picture_scale(grid: (u8, u8)) -> i32 {
+    let (width, height) = full_size(grid);
+    77.min(PICTURE.0 * 100 / width).min(PICTURE.1 * 100 / height).max(40)
+}
+
+/// The most room that a picture takes.
+pub const PICTURE: (i32, i32) = (340, 290);
+
+/// Where a picture goes. One that is still too large scrolls.
+pub fn picture_frame(picture: &Scaled) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .child(&picture.root)
+        .propagate_natural_width(true)
+        .propagate_natural_height(true)
+        .max_content_width(PICTURE.0)
+        .max_content_height(PICTURE.1)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Start)
+        .build()
 }
 
 #[cfg(test)]
