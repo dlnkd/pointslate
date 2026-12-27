@@ -144,13 +144,13 @@ def editor():
     """The editor works on the panel in use, and leaves the others alone."""
     # By name, and not by where it is: on a screen where the list could reach the panel, the panel is behind the other windows while the list is open.
     s = begin(access=False); open_(); mark("Listening"); act("Edit this panel"); time.sleep(1.2); all_ = names()
-    ok("Edit with the list open: the list makes room for the editor", (window(), "Save panel" in all_, "Button 1, Play / pause, Media, wide" in all_), (None, True, True))
+    ok("Edit with the list open: the list makes room for the editor", (window(), "Save slate" in all_, "Button 1, Play / pause, Media, wide" in all_), (None, True, True))
     press("Button 3, Next, Media"); label("skip"); save(); data = file()
-    ok("Save panel changes the panel in use only", ([b["label"] for b in data["panels"][1]["buttons"]], [b["label"] for b in data["panels"][0]["buttons"]], kept()), (["Play / pause", "skip", "Previous"], [b.split(",")[0] for b in BROWSER], (2, 1, ["Browser", "Listening"])))
+    ok("Save slate changes the panel in use only", ([b["label"] for b in data["panels"][1]["buttons"]], [b["label"] for b in data["panels"][0]["buttons"]], kept()), (["Play / pause", "skip", "Previous"], [b.split(",")[0] for b in BROWSER], (2, 1, ["Browser", "Listening"])))
     edit(s); ok("the save before is that of this panel", usable("Restore previous save"), [True]); key("alt", "p"); time.sleep(.4); ok("and brings its button back", "Button 3, Next, Media" in names(), True); act("Cancel"); time.sleep(.5); press("Discard"); time.sleep(.5)
     open_("Listening"); mark("Browser"); close(); edit(s); ok("for another panel there is none: it wasn't changed", usable("Restore previous save"), [False]); act("Cancel"); time.sleep(.5)
     open_(); mark("Listening"); close(); edit(s); ok("going to another panel and back doesn't cost the save before", (usable("Restore previous save"), [b["label"] for b in file("panels.backup.json")["panels"][1]["buttons"]]), ([True], ["Play / pause", "Next", "Previous"])); act("Cancel"); time.sleep(.5)
-    edit(s); ok("while the editor is open, there is no way to the list", ([n for n in names() if n.endswith(". Choose a panel")], window(), "Save panel" in names()), ([], None, True)); act("Cancel"); time.sleep(.5)
+    edit(s); ok("while the editor is open, there is no way to the list", ([n for n in names() if n.endswith(". Choose a panel")], window(), "Save slate" in names()), ([], None, True)); act("Cancel"); time.sleep(.5)
 
 def failing():
     """A change that can't be saved isn't made, and a file that changed behind PointSlate's back is asked about."""

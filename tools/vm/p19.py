@@ -69,8 +69,8 @@ def examples():
     good("Listening.json", fetch("Listening.json"), "valid-listening.json"); close()
     # Back in, into a PointSlate that has never seen them.
     s = begin(access=False); open_(); choose("browser.json"); r = review()
-    ok("the exported Browser panel, imported: every button does what it did", (r["does"], r["said"]), (BROWSER_DOES, [EXISTS])); rename("round"); press("Add panel"); time.sleep(1)
-    choose("Listening.json"); r = review(); ok("and the Listening panel", (r["does"], r["said"]), (LISTENING_DOES, [EXISTS])); rename("trip"); press("Add panel"); time.sleep(1); data = file()
+    ok("the exported Browser panel, imported: every button does what it did", (r["does"], r["said"]), (BROWSER_DOES, [EXISTS])); rename("round"); press("Add slate"); time.sleep(1)
+    choose("Listening.json"); r = review(); ok("and the Listening panel", (r["does"], r["said"]), (LISTENING_DOES, [EXISTS])); rename("trip"); press("Add slate"); time.sleep(1); data = file()
     ok("added, they have the buttons of the kit's examples", ([p["name"] for p in data["panels"]], data["panels"][2]["buttons"], data["panels"][3]["buttons"]), (["Browser", "Listening", "round", "trip"], json.loads(kit("valid-browser.json"))["buttons"], json.loads(kit("valid-listening.json"))["buttons"]))
     # And out again: the same files, but for the names that they were given here.
     mark("round"); name_("Browser 9"); key("ret"); time.sleep(.8); export("again.json"); back = good("again.json", fetch("again.json")); named = back["name"]; back["name"] = "Browser"
@@ -84,7 +84,7 @@ def edited():
     ok("exported: the buttons are in the order of their places, each as it is in PointSlate", ([b["label"] for b in data["buttons"]], sorted(kept_, key=lambda b: b["slot"])), (["New tab", "Shortcut", "Reload", "Find", "Address", "Play / pause"], data["buttons"]))
     export("twice.json"); ok("the same panel is the same file, byte for byte", sum_("twice.json"), sum_("edited.json"))
     choose("edited.json"); r = review(); ok("imported again, the review says what each button does", r["does"], ["New tab: sends Ctrl+T", "Shortcut: sends Ctrl+B", "Reload: sends Ctrl+R", "Find: sends Ctrl+F", "Address: sends Ctrl+L", "Play / pause: asks a media player to play or pause"])
-    rename("mine"); press("Add panel"); time.sleep(1); ok("and the panel that comes of it has the same buttons", file()["panels"][2]["buttons"], data["buttons"]); close()
+    rename("mine"); press("Add slate"); time.sleep(1); ok("and the panel that comes of it has the same buttons", file()["panels"][2]["buttons"], data["buttons"]); close()
 
 def state():
     """Nothing of this session or this computer is in the file: the same panel is the same file whatever else has changed."""
@@ -145,9 +145,9 @@ def draft():
         save(); ok("saving fails: said, and now the draft can be exported", (len(problem()), usable("Export draft…"), digest()), (1, [True], before)); shot(f"{OUT}/p19-4-draft.png")
         ok("and the sentence about it names the button", "With Export draft you can keep the draft as a file." in problem()[0], True)
         export("draft.json", button="Export draft…"); raw = fetch("draft.json"); data = good("draft.json", raw)
-        ok("the file has the draft, with the change that couldn't be saved, and the editor says that the draft is still not saved", ([b["label"] for b in data["buttons"]][2:4], DRAFT in names(), copied("Browser") in names(), "Save panel" in names(), digest()), (["Reload", "Bookmark"], True, False, True, before))
+        ok("the file has the draft, with the change that couldn't be saved, and the editor says that the draft is still not saved", ([b["label"] for b in data["buttons"]][2:4], DRAFT in names(), copied("Browser") in names(), "Save slate" in names(), digest()), (["Reload", "Bookmark"], True, False, True, before))
     finally: sh(f"sudo chattr -i {CONFIG}/panels.json")
-    save(); ok("once the file can be written, the draft is saved as usual", (file()["revision"], labels()[3], "Save panel" in names()), (2, "Bookmark", False))
+    save(); ok("once the file can be written, the draft is saved as usual", (file()["revision"], labels()[3], "Save slate" in names()), (2, "Bookmark", False))
     open_(); choose("draft.json"); ok("and the exported draft is a panel that can be imported", (review()["does"][3], review()["said"]), ("Bookmark: sends Ctrl+D", [EXISTS])); press("Cancel"); time.sleep(.6); close()
 
 def choose_(*buttons):

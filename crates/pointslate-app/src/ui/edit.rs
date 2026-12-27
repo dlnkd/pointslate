@@ -43,7 +43,7 @@ impl Ui {
         }
         let intro = gtk::Label::builder()
             .label(
-                "The marked panel is the one on the screen, and the one you edit here. Its buttons do nothing while this window is open.",
+                "The marked slate is the one on the screen, and the one you edit here. Its buttons do nothing while this window is open.",
             )
             .wrap(true)
             .max_width_chars(80)
@@ -58,14 +58,20 @@ impl Ui {
         columns.append(&pane);
 
         let ui = Rc::downgrade(self);
-        let controls = Controls::new(move |screen| {
+        let choose = move |screen| {
             if let Some(ui) = ui.upgrade() {
                 ui.arrange(|placement| placement.screen = screen);
+            }
+        };
+        let ui = Rc::downgrade(self);
+        let controls = Controls::new(choose, move |padding| {
+            if let Some(ui) = ui.upgrade() {
+                ui.arrange(|placement| placement.padding = padding);
             }
         });
         let reset = gtk::Button::builder().label("Reset size and p_osition").use_underline(true).halign(gtk::Align::Start).build();
         reset.set_tooltip_text(Some(
-            "Puts the panel back to the bottom right of the screen, at its normal size. To change both, drag the panel, and pull a corner of it",
+            "Puts the slate back to the bottom right of the screen, at its normal size. To change both, drag the slate, and pull a corner of it",
         ));
         let place = gtk::Box::new(gtk::Orientation::Vertical, 8);
         place.append(&controls.root);
@@ -86,13 +92,13 @@ impl Ui {
         let export = gtk::Button::builder().label("Export dra_ft…").use_underline(true).visible(false).build();
         export.set_tooltip_text(Some("A copy of this draft as a file, which Import can add later"));
         let restore = gtk::Button::with_mnemonic("Restore _previous save");
-        restore.set_tooltip_text(Some("Puts the panel from before the last save into this draft"));
+        restore.set_tooltip_text(Some("Puts the slate from before the last save into this draft"));
         let quit = gtk::Button::with_mnemonic("_Quit PointSlate");
         let close = gtk::Button::with_mnemonic("_Close");
-        let save = gtk::Button::with_mnemonic("_Save panel");
+        let save = gtk::Button::with_mnemonic("_Save slate");
         save.add_css_class("suggested-action");
         let parts = [intro.upcast_ref::<gtk::Widget>(), columns.upcast_ref(), profiles.message.upcast_ref()];
-        let window = dialog(&self.app, "Edit panels", &parts, &[&quit, &export, &restore, &close, &save]);
+        let window = dialog(&self.app, "Edit slates", &parts, &[&quit, &export, &restore, &close, &save]);
 
         let on = |button: &gtk::Button, act: fn(&Rc<Self>)| {
             let ui = Rc::downgrade(self);
@@ -102,7 +108,7 @@ impl Ui {
                 }
             });
         };
-        on(&reset, |ui| ui.arrange(|placement| *placement = Placement::default()));
+        on(&reset, |ui| ui.arrange(|placement| *placement = Placement { padding: placement.padding, ..Placement::default() }));
         on(&players, Self::open_players);
         on(&export, Self::export_draft);
         on(&restore, |ui| {
@@ -121,7 +127,7 @@ impl Ui {
                 let question = gtk::AlertDialog::builder()
                     .modal(true)
                     .message("Discard your changes?")
-                    .detail("The panel stays as it was.")
+                    .detail("The slate stays as it was.")
                     .buttons(["Keep editing", "Discard"])
                     .cancel_button(0)
                     .default_button(0)
@@ -143,7 +149,6 @@ impl Ui {
             ui.window_closed();
             glib::Propagation::Proceed
         });
-        self.follow_size(&window);
         // What the window has to say when it opens: why the saved panels aren't the ones shown, why the panel isn't as
         // large as chosen, and why there is no deleting at one panel, or no adding at twelve.
         let ui = Rc::downgrade(self);
@@ -228,10 +233,10 @@ impl Ui {
         if let Some((why, shown)) = unreadable {
             let shown = match shown {
                 StandIn::Backup => "the one from before the last save",
-                StandIn::Start => "the panel that PointSlate starts with",
-                StandIn::InUse => "the panel that you were using",
+                StandIn::Start => "the slate that PointSlate starts with",
+                StandIn::InUse => "the slate that you were using",
             };
-            editor.say(&format!("{} This is {shown}. Save panel puts it in the file's place.", cant_read(why)));
+            editor.say(&format!("{} This is {shown}. Save slate puts it in the file's place.", cant_read(why)));
         }
         editing.export.set_visible(false);
         if let Some(old) = &*editing.draft.borrow() {
@@ -297,7 +302,7 @@ impl Ui {
                         ui.take_over(panel, "edit: saved");
                         ui.show_profiles(None);
                         if let Some(editing) = &*ui.editing.borrow() {
-                            aloud::say(&editing.window, if theirs { "The saved panels are in use now." } else { "Saved." });
+                            aloud::say(&editing.window, if theirs { "The saved slates are in use now." } else { "Saved." });
                         }
                         // What was asked for was about the panels that were here. With other ones, it isn't done.
                         if let Some(then) = then.take().filter(|_| !theirs) {
@@ -307,7 +312,7 @@ impl Ui {
                     Wrote::Failed(why) => {
                         // The draft doesn't have to be lost with it: the button for that is named, because it is new here.
                         editor.say(&format!(
-                            "Saving didn't work: {why}. With Export draft you can keep the draft as a file. Your last saved panel is unchanged, and this draft is still open."
+                            "Saving didn't work: {why}. With Export draft you can keep the draft as a file. Your last saved slate is unchanged, and this draft is still open."
                         ));
                         if let Some(editing) = &*ui.editing.borrow() {
                             editing.export.set_visible(true);
@@ -359,7 +364,7 @@ impl Ui {
                 println!("panels: not saved: the file is another one now, with revision {}", theirs.revision);
                 let (ui, asker) = (self.clone(), asker.clone());
                 ask(
-                    "The saved panel has changed",
+                    "The saved slate has changed",
                     "Its file isn't the one that PointSlate last read or wrote. Nothing was written. \
                      If you replace it, it is kept as the copy from before the last save.",
                     &[asker.keep, "Use the saved one", "Replace it"],
@@ -386,7 +391,7 @@ impl Ui {
                 }
                 let (ui, asker) = (self.clone(), asker.clone());
                 ask(
-                    "The saved panel can't be read",
+                    "The saved slate can't be read",
                     &format!(
                         "{} Saving puts what you have here in its place. The file that can't be read is kept next to it, under another name.",
                         cant_read(why)
@@ -414,7 +419,7 @@ impl Ui {
         let question = gtk::AlertDialog::builder()
             .modal(true)
             .message("Quit without saving?")
-            .detail("The panel stays as it was, and your changes are lost.")
+            .detail("The slate stays as it was, and your changes are lost.")
             .buttons(["Keep editing", "Quit without saving"])
             .cancel_button(0)
             .default_button(0)

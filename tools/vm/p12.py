@@ -98,7 +98,7 @@ def window():
     act(ONLY); time.sleep(1.2); all_ = names(); shot(f"{OUT}/p12-window-reason.png")
     ok("the status button gives the reason, with no way to ask", (NO_FLOATING in all_, "Close" in all_, "Try again" in all_ or "Enable shortcuts" in all_, asked(), log("^support")), (True, True, False, 0, []))
     key("alt", "f4"); time.sleep(.6); act("Edit this panel"); time.sleep(1.2); all_ = names()
-    ok("Edit works there", "Save panel" in all_, True); key("alt", "c"); time.sleep(.6); act("Panel settings"); time.sleep(1.2); all_ = names()
+    ok("Edit works there", "Save slate" in all_, True); key("alt", "c"); time.sleep(.6); act("Panel settings"); time.sleep(1.2); all_ = names()
     ok("and the grip's window has Collapse and Quit, without placement", ("Collapse" in all_, "Quit PointSlate" in all_, "Reset placement" in all_ or "Top left" in all_), (True, True, False))
     sh(f"timeout 5 {x11}"); ok("a second start leaves one copy", sh("pgrep -x -c pointslate"), "1")
     # Its Edit window is still open, and the panel's window has the keyboard after that second start.

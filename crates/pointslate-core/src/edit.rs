@@ -279,7 +279,7 @@ impl Draft {
         }
     }
 
-    /// The panel that the draft has become. It needs at least one button.
+    /// The panel that the draft has become.
     pub fn finish(&self) -> Result<Profile, Refusal> {
         self.original.with_buttons(self.columns, self.buttons.clone())
     }

@@ -4,7 +4,7 @@
 
 use gtk::prelude::*;
 use gtk::{graphene, gsk, pango};
-use pointslate_core::placement::{full_size, size_at};
+use pointslate_core::placement::{PADDING, full_size, size_at};
 use pointslate_core::profile::{Action, Button};
 
 use crate::chord::Problem;
@@ -131,21 +131,27 @@ impl Scaled {
         Self { root, child: child.clone() }
     }
 
-    /// `grid` is how many columns and rows of tiles are in it.
-    pub fn resize(&self, scale: i32, grid: (u8, u8)) {
-        let (width, height) = full_size(grid);
+    /// `grid` is how many columns and rows of tiles are in it, and `padding` the space around them all.
+    pub fn resize(&self, scale: i32, grid: (u8, u8), padding: i32) {
+        if let Some(tiles) = self.child.first_child() {
+            tiles.set_margin_top(padding);
+            tiles.set_margin_bottom(padding);
+            tiles.set_margin_start(padding);
+            tiles.set_margin_end(padding);
+        }
+        let (width, height) = full_size(grid, padding);
         self.child.set_size_request(width, height);
         let factor = scale as f32 / 100.0;
         let transform = gsk::Transform::new().translate(&graphene::Point::zero()).scale(factor, factor);
         self.root.set_child_transform(&self.child, Some(&transform));
-        let (width, height) = size_at(scale, grid);
+        let (width, height) = size_at(scale, grid, padding);
         self.root.set_size_request(width, height);
     }
 }
 
 /// The scale of a picture of a panel in a window: small, and smaller for a panel with many buttons.
 pub fn picture_scale(grid: (u8, u8)) -> i32 {
-    let (width, height) = full_size(grid);
+    let (width, height) = full_size(grid, PADDING);
     77.min(PICTURE.0 * 100 / width).min(PICTURE.1 * 100 / height).max(40)
 }
 

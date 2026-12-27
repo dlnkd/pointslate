@@ -43,7 +43,7 @@ def refusals():
     """T12: no silent overwrites, no spans across rows, and Undo restores the previous draft."""
     s, box = start(); ok("the draft has the panel's six buttons, in its order", places(), B)
     press(B[2]); key("alt", "w"); time.sleep(.4); shot(f"{OUT}/p14-1-edge.png")
-    ok("Wide at the right edge: refused, with what to do", (said(EDGE), places(), usable("Save panel"), usable("Undo")), (True, B, [False], [False]))
+    ok("Wide at the right edge: refused, with what to do", (said(EDGE), places(), usable("Save slate"), usable("Undo")), (True, B, [False], [False]))
     press(B[1]); key("alt", "w"); time.sleep(.4); ok("Wide over a neighbor: refused, and the neighbor is named", (said(taken("Reopen tab")), places(), usable("Undo")), (True, B, [False]))
     press(B[5]); key("alt", "w"); time.sleep(.4); ok("Wide in the last place: refused, not carried into nothing", (said(EDGE), places()), (True, B))
     press(B[2]); key("alt", "r"); time.sleep(.5); one = places(); ok("Remove leaves an empty place", short(one), ["New tab", "Next tab", "-", "Find", "Address", "Play / pause"])
@@ -55,11 +55,11 @@ def refusals():
     drag(cell(box, 3), cell(box, 4)); three = places(); ok("Find dropped on Address: they swap", short(three), ["New tab", "Next tab", "Address", "Find", "Play / pause"])
     key("alt", "u"); time.sleep(.4); ok("Undo: the draft before the swap", places(), two)
     key("alt", "u"); time.sleep(.4); ok("Undo: before Wide", places(), one)
-    key("alt", "u"); time.sleep(.4); ok("Undo: before Remove, and that is the panel again", (places(), usable("Undo"), usable("Save panel")), (B, [False], [False]))
+    key("alt", "u"); time.sleep(.4); ok("Undo: before Remove, and that is the panel again", (places(), usable("Undo"), usable("Save slate")), (B, [False], [False]))
     for _ in range(6): press(next(n for n in places() if n.startswith("Button"))); key("alt", "r"); time.sleep(.3)
-    ok("with every button removed, Save is off and the window says why", (short(places()), said("A panel needs at least one button."), usable("Save panel")), (["-"] * 6, True, [False]))
+    ok("with every button removed, Save is off and the window says why", (short(places()), said("A panel needs at least one button."), usable("Save slate")), (["-"] * 6, True, [False]))
     for _ in range(6): key("alt", "u"); time.sleep(.3)
-    ok("six times Undo: all back", (places(), usable("Save panel")), (B, [False])); key("alt", "c"); time.sleep(.6); ok("so Cancel has nothing to ask", "Discard your changes?" in names(), False)
+    ok("six times Undo: all back", (places(), usable("Save slate")), (B, [False])); key("alt", "c"); time.sleep(.6); ok("so Cancel has nothing to ask", "Discard your changes?" in names(), False)
 
 def pointer():
     """The panel of WANT, made with the mouse: dragging, and Move with a click on the place."""
@@ -73,7 +73,7 @@ def pointer():
     click(*cell(box, 3)); time.sleep(.3); press("Move"); ok("Move says what to do", said(HOW), True); click(*cell(box, 0)); time.sleep(.7)
     ok("a click on Address: Find and Address swap", short(places()), ["Find", "Next tab", "Play / pause", "Address", "New tab"])
     press("Move"); click(*cell(box, 3)); time.sleep(.7); ok("and back the same way", (short(places()), said(HOW)), (["Address", "Next tab", "Play / pause", "Find", "New tab"], False))
-    press("Save panel"); time.sleep(.8); ok("saved", log("^layout")[-1:], [WANT])
+    press("Save slate"); time.sleep(.8); ok("saved", log("^layout")[-1:], [WANT])
 
 def keyboard():
     """The same panel, made with the keyboard: Move with the arrow keys and Enter."""
@@ -106,13 +106,13 @@ def add():
     time.sleep(.5); key("alt", "u"); time.sleep(.4); press("Empty place, row 1, column 3")
     preset("Reload"); time.sleep(.3); ok("choosing one puts a button there", (short(places()), said("Sends Ctrl+R to the window with the keyboard.")), (["New tab", "Next tab", "Reload", "Find", "Address", "Play / pause"], True))
     new = "Button 3, Reload, Ctrl+R"; ok("it is numbered by its place, like the others", new in places(), True)
-    label("again"); act("Rose"); press("Save panel"); time.sleep(.8)
+    label("again"); act("Rose"); press("Save slate"); time.sleep(.8)
     ok("and it is a button like the others", (log("^layout")[-1].split(" | ")[2], "again, Ctrl+R" in names()), ("2x1 button-1 [rose restore Ctrl+R]", True))
 
 def in_use():
     """The panel in use follows a saved arrangement, and its taps go to the buttons where they are now."""
     s = begin(); edit(s); press(B[5]); key("alt", "r"); time.sleep(.4); press(B[2]); key("alt", "r"); time.sleep(.4); press(B[0]); key("alt", "m"); time.sleep(.3); key("down"); key("right"); key("ret"); time.sleep(.7)
-    press(the("New tab")); key("alt", "w"); time.sleep(.4); press("Save panel"); time.sleep(.8); click(400, 200); move(500, 300); time.sleep(.3); shot(f"{OUT}/p14-7-panel.png")
+    press(the("New tab")); key("alt", "w"); time.sleep(.4); press("Save slate"); time.sleep(.8); click(400, 200); move(500, 300); time.sleep(.3); shot(f"{OUT}/p14-7-panel.png")
     ok("saved: Address first, an empty place, New tab wide at the bottom", log("^layout")[-1], "layout: 0x1 address [slate globe Ctrl+L] | 1x1 next [sky next-tab Ctrl+Tab] | 3x1 find [slate search Ctrl+F] | 4x2 new [mint plus Ctrl+T]")
     l, t, r, b = s["box"]; at = lambda n: (l + 78 + 137 * (n % 3), t + 112 + 98 * (n // 3)); ok("the panel kept its size", seen(f"{OUT}/p14-7-panel.png", 600), s["box"])
     click(*s["status"]); time.sleep(.3); keys()

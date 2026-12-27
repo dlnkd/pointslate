@@ -102,8 +102,8 @@ impl Ui {
         let area = screen.as_ref().or(screens.first()).map(|screen| (screen.geometry().width(), screen.geometry().height()));
         let screen = screen.zip(area).map(|(screen, (width, height))| (screen.connector().unwrap_or_default().into(), width, height));
         let grid = grid_of(&self.profile.borrow());
-        let scale = area.map_or(placement.scale, |area| placement::fit(placement.scale, grid, area));
-        let panel = placement::size_at(scale, grid);
+        let scale = area.map_or(placement.scale, |area| placement::fit(placement.scale, grid, placement.padding, area));
+        let panel = placement::size_at(scale, grid, placement.padding);
         let at = area.map_or((0, 0), |area| placement.place.on(area, panel));
         self.window.set_margin(Edge::Left, at.0);
         self.window.set_margin(Edge::Top, at.1);
@@ -169,7 +169,10 @@ impl Ui {
         if let Some(Pull { grip, at: start, size }) = drag.pull {
             let by = |base: i32, start: i32, position: f64, grab: f64| f64::from(base - start) + position - grab;
             let by = (by(base.0, start.0, position.0, drag.grab.0), by(base.1, start.1, position.1, drag.grab.1));
-            self.pull_to(drag, grip.pull(by, grid_of(&self.profile.borrow()), start, size, self.screen_size()));
+            self.pull_to(
+                drag,
+                grip.pull(by, (grid_of(&self.profile.borrow()), self.placement.borrow().padding), start, size, self.screen_size()),
+            );
             return;
         }
         let mut to = (base.0 + (position.0 - drag.grab.0).round() as i32, base.1 + (position.1 - drag.grab.1).round() as i32);
@@ -205,7 +208,7 @@ impl Ui {
         self.drag.set(Some(drag));
         {
             let mut spot = self.spot.borrow_mut();
-            (spot.scale, spot.panel) = (scale, placement::size_at(scale, grid_of(&self.profile.borrow())));
+            (spot.scale, spot.panel) = (scale, placement::size_at(scale, grid_of(&self.profile.borrow()), self.placement.borrow().padding));
         }
         self.resize();
         self.move_to(to);
@@ -291,7 +294,7 @@ impl Ui {
 
     /// Gives the panel the size that it has in [`Ui::spot`].
     pub(super) fn resize(&self) {
-        self.scaled.resize(self.spot.borrow().scale, grid_of(&self.profile.borrow()));
+        self.scaled.resize(self.spot.borrow().scale, grid_of(&self.profile.borrow()), self.placement.borrow().padding);
     }
 
     /// Changes the placement and remembers it.
@@ -325,25 +328,5 @@ impl Ui {
             let problem = self.unsaved.get().then_some("This couldn't be saved, so it only counts until you quit.");
             editor.controls.show(&self.placement.borrow(), self.spot.borrow().scale, &screens, problem);
         }
-    }
-
-    /// Whether the panel would cover a window depends on that window's size, which follows what is in it.
-    pub(super) fn follow_size(self: &Rc<Self>, window: &gtk::ApplicationWindow) {
-        let ui = Rc::downgrade(self);
-        window.connect_realize(move |window| {
-            let Some(surface) = window.surface() else { return };
-            for size in ["width", "height"] {
-                let ui = ui.clone();
-                surface.connect_notify_local(Some(size), move |_, _| {
-                    // Once whatever changed the size is over.
-                    let ui = ui.clone();
-                    glib::idle_add_local_once(move || {
-                        if let Some(ui) = ui.upgrade() {
-                            ui.draw();
-                        }
-                    });
-                });
-            }
-        });
     }
 }

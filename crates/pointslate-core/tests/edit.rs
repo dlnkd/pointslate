@@ -263,7 +263,7 @@ mod arrange {
         for _ in 0..6 {
             draft.remove(0);
         }
-        assert!(draft.buttons().is_empty() && draft.finish().is_err());
+        assert!(draft.buttons().is_empty() && draft.finish().is_ok());
         draft.remove(0);
         for left in (0..6).rev() {
             assert!(draft.undo());
@@ -336,7 +336,7 @@ mod arrange {
                     assert!(back.undo());
                     assert_eq!(back.buttons(), before.buttons(), "Undo went somewhere else");
                 }
-                assert_eq!(draft.finish().is_ok(), !draft.buttons().is_empty());
+                assert!(draft.finish().is_ok());
             }
             while draft.undo() {}
             assert!(!draft.is_changed());

@@ -22,12 +22,6 @@ pub(super) struct Chooser {
     marked: RefCell<Option<(String, String)>>,
 }
 
-impl Chooser {
-    pub(super) fn window(&self) -> gtk::ApplicationWindow {
-        self.window.clone()
-    }
-}
-
 /// What a command asks of a player, to follow "ask Elisa".
 const fn wish(command: Media) -> &'static str {
     match command {
@@ -53,7 +47,7 @@ fn said(outcome: Outcome, player: &str, command: Media) -> String {
         Outcome::Cannot => format!("{player} can't {} right now. Nothing was sent.", deed(command)),
         Outcome::Gone => format!("{player} has closed. Nothing was sent."),
         Outcome::Silent => format!("{player} doesn't answer. Nothing was sent."),
-        Outcome::Stopped => "The panel stopped being ready before this could go out. Nothing was sent.".to_owned(),
+        Outcome::Stopped => "The slate stopped being ready before this could go out. Nothing was sent.".to_owned(),
         Outcome::Left => format!("{player} closed before it answered. It may not have done it."),
         Outcome::Unanswered => format!("{player} didn't answer. It may not have done it."),
         Outcome::Refused => format!("{player} answered with an error. It may not have done it."),
@@ -190,7 +184,7 @@ impl Ui {
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).accessible_role(gtk::AccessibleRole::RadioGroup).build();
         list.update_property(&[gtk::accessible::Property::Label("Media players")]);
         let about = gtk::Label::builder()
-            .label("PointSlate only asks the player to play, pause or change the track. The panel's buttons do nothing while this window is open.")
+            .label("PointSlate only asks the player to play, pause or change the track. The slate's buttons do nothing while this window is open.")
             .wrap(true)
             .max_width_chars(48)
             .xalign(0.0)
@@ -231,7 +225,6 @@ impl Ui {
             }
             glib::Propagation::Proceed
         });
-        self.follow_size(&window);
         // The one in use is marked, so that the window also says which it is.
         let marked = match self.players.borrow().state() {
             State::Ready(player) => Some((player.name.clone(), player.owner.clone())),

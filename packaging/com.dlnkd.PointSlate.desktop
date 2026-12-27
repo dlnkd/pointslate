@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=PointSlate
-Comment=A floating panel of shortcuts
+Comment=A floating slate of shortcuts
 Exec=pointslate
 Icon=com.dlnkd.PointSlate
 Terminal=false
 Categories=Utility;
-Keywords=shortcut;panel;touch;mouse;
+Keywords=shortcut;slate;panel;touch;mouse;

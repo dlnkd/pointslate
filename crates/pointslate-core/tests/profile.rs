@@ -457,3 +457,16 @@ fn a_refusal_says_where_and_why_without_quoting_the_file() {
     assert_eq!(example("reject-future"), "The file is for a newer version of PointSlate.");
     assert_eq!(example("reject-long-label"), "Button 1 has a value for \"label\" that isn't allowed.");
 }
+
+#[test]
+fn a_blank_panel_is_one_place_large() {
+    let blank = Profile::blank();
+    assert!(blank.buttons().is_empty());
+    assert_eq!((blank.area().columns, blank.area().rows, blank.columns()), (1, 1, 3));
+    assert_eq!(value(&blank)["version"], json!(4));
+    assert_eq!(Profile::from_json(blank.to_json().as_bytes()), Ok(blank.clone()));
+    for older in ["1", "3"] {
+        let file = blank.to_json().replace("\"version\": 4", &format!("\"version\": {older}")).replace("\"rows\": 1", "\"rows\": 2");
+        assert_eq!(Profile::from_json(file.as_bytes()).expect_err("not in this version").field, Some("buttons"), "{older}");
+    }
+}

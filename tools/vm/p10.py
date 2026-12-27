@@ -55,7 +55,7 @@ def states():
         move(400, 200); time.sleep(.2); left = corner(s, tile, shot(f"{OUT}/box.png"))[1]; button(False); time.sleep(.1); ok(f"pressing {tile} puts a white ring around it, which goes when the pointer leaves", (ring, left), ("ffffff", "18263b"))
     ok("none of that sent anything", keys(), []); click(*s["tile"]); time.sleep(.4); move(500, 300); ok("a tap is confirmed in words", (read()["note"], keys()), ("Sent Ctrl+L.", CTRL_L)); crop(s, "5-sent")
     click(*s["edit"]); time.sleep(1.2); all_ = [n for _, _, n in tree()]; crop(s, "6-editing")
-    ok("editing: the panel makes room, its grip leads back to the editor, and no tile is there to press", ("Show the editor" in all_, "Ready. Pause the panel" in all_, "Address, Ctrl+L" in all_, "Save panel" in all_), (True, False, False, True)); key("alt", "f4"); time.sleep(.8)
+    ok("editing: the panel makes room, its grip leads back to the editor, and no tile is there to press", ("Show the editor" in all_, "Ready. Pause the panel" in all_, "Address, Ctrl+L" in all_, "Save slate" in all_), (True, False, False, True)); key("alt", "f4"); time.sleep(.8)
     ok("the panel kept its size all the time", where()["box"], size)
 
 def layouts_():

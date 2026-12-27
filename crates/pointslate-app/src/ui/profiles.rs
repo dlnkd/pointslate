@@ -6,7 +6,7 @@ use pointslate_core::store::{Denied, MAX_PANELS};
 use super::*;
 
 const NO_NAME: &str = "A name needs something to read, and only characters that can be shown.";
-const TAKEN: &str = "Another panel has this name.";
+const TAKEN: &str = "Another slate has this name.";
 /// The most room that the list takes, in pixels: about six panels. With more, it scrolls.
 const LIST_HEIGHT: i32 = 220;
 
@@ -29,8 +29,7 @@ pub(super) struct Profiles {
     count: gtk::Label,
     name: gtk::Entry,
     rename: gtk::Button,
-    browser: gtk::Button,
-    listening: gtk::Button,
+    blank: gtk::Button,
     import: gtk::Button,
     copy: gtk::Button,
     delete: gtk::Button,
@@ -45,10 +44,10 @@ pub(super) struct Profiles {
 fn outcome(before: &Saved, after: &Saved) -> Option<String> {
     let (was, now) = (before.panel().name(), after.panel().name());
     match after.panels().len().cmp(&before.panels().len()) {
-        std::cmp::Ordering::Greater => Some(format!("\u{201c}{now}\u{201d} was added, and is the panel in use now.")),
-        std::cmp::Ordering::Less => Some(format!("\u{201c}{was}\u{201d} was deleted. \u{201c}{now}\u{201d} is the panel in use now.")),
+        std::cmp::Ordering::Greater => Some(format!("\u{201c}{now}\u{201d} was added, and is the slate in use now.")),
+        std::cmp::Ordering::Less => Some(format!("\u{201c}{was}\u{201d} was deleted. \u{201c}{now}\u{201d} is the slate in use now.")),
         std::cmp::Ordering::Equal if before.active() == after.active() && was != now => {
-            Some(format!("This panel is called \u{201c}{now}\u{201d} now."))
+            Some(format!("This slate is called \u{201c}{now}\u{201d} now."))
         }
         std::cmp::Ordering::Equal => None,
     }
@@ -58,12 +57,12 @@ fn outcome(before: &Saved, after: &Saved) -> Option<String> {
 pub(super) const fn why(denied: Denied) -> &'static str {
     match denied {
         Denied::Full => {
-            "PointSlate keeps up to 12 panels. To add another one, delete one first. If you want to keep it, export it to a file before that."
+            "PointSlate keeps up to 12 slates. To add another one, delete one first. If you want to keep it, export it to a file before that."
         }
-        Denied::Last => "This is the only panel, and there is always one.",
+        Denied::Last => "This is the only slate, and there is always one.",
         Denied::NoName => NO_NAME,
         Denied::Taken => TAKEN,
-        Denied::Missing => "That panel isn't there any more.",
+        Denied::Missing => "That slate isn't there any more.",
     }
 }
 
@@ -72,7 +71,7 @@ impl Ui {
     pub(super) fn list_panels(self: &Rc<Self>) -> Profiles {
         let list =
             gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(4).accessible_role(gtk::AccessibleRole::RadioGroup).build();
-        list.update_property(&[gtk::accessible::Property::Label("Panels")]);
+        list.update_property(&[gtk::accessible::Property::Label("Slates")]);
         let count = gtk::Label::builder().xalign(0.0).css_classes(["dim-label"]).build();
         let name = gtk::Entry::builder().max_length(32).width_chars(12).hexpand(true).activates_default(false).build();
         let label = gtk::Label::with_mnemonic("_Name");
@@ -86,16 +85,15 @@ impl Ui {
         // The letters after the underscores are the ones that the button editor next to this leaves.
         let copy = gtk::Button::with_mnemonic("Duplicat_e");
         let delete = gtk::Button::with_label("Delete");
-        let browser = gtk::Button::with_mnemonic("Add _Browser");
-        browser.set_tooltip_text(Some("A new panel with the browser shortcuts that PointSlate comes with"));
-        let listening = gtk::Button::with_mnemonic("Add Listenin_g");
-        listening.set_tooltip_text(Some("A new panel with the media buttons that PointSlate comes with"));
+        let blank = gtk::Button::with_label("Add new slate");
+        blank.set_tooltip_text(Some("A blank slate, for the buttons that you want"));
         let import = gtk::Button::with_mnemonic("_Import…");
-        import.set_tooltip_text(Some("A new panel from a file. You see what is in it before it is added."));
+        import.set_tooltip_text(Some("A new slate from a file. You see what is in it before it is added."));
         let export = gtk::Button::with_mnemonic("E_xport…");
-        export.set_tooltip_text(Some("A copy of the marked panel as a file, to keep or to pass on"));
+        export.set_tooltip_text(Some("A copy of the marked slate as a file, to keep or to pass on"));
         let changes = gtk::Grid::builder().row_spacing(8).column_spacing(8).column_homogeneous(true).build();
-        for (place, button) in (0..).zip([&copy, &delete, &browser, &listening, &import, &export]) {
+        changes.attach(&blank, 0, 0, 2, 1);
+        for (place, button) in (2..).zip([&copy, &delete, &import, &export]) {
             changes.attach(button, place % 2, place / 2, 1, 1);
         }
         // Always there, with room for its longest text, so that the window keeps its size when there is something to say.
@@ -108,7 +106,7 @@ impl Ui {
             .max_content_height(LIST_HEIGHT)
             .build();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        root.append(&gtk::Label::builder().label("Panels").xalign(0.0).css_classes(["heading"]).build());
+        root.append(&gtk::Label::builder().label("Slates").xalign(0.0).css_classes(["heading"]).build());
         for part in [rows.upcast_ref::<gtk::Widget>(), count.upcast_ref(), naming.upcast_ref(), changes.upcast_ref()] {
             root.append(part);
         }
@@ -121,8 +119,7 @@ impl Ui {
                 }
             });
         };
-        on(&browser, |ui| ui.change(|saved| saved.with_added(&Profile::browser())));
-        on(&listening, |ui| ui.change(|saved| saved.with_added(&Profile::listening())));
+        on(&blank, |ui| ui.change(|saved| saved.with_added(&Profile::blank())));
         on(&copy, |ui| ui.change(|saved| saved.with_copy(saved.active())));
         on(&delete, Self::ask_to_delete);
         on(&rename, Self::rename);
@@ -152,8 +149,7 @@ impl Ui {
             count,
             name,
             rename,
-            browser,
-            listening,
+            blank,
             import,
             copy,
             delete,
@@ -205,9 +201,9 @@ impl Ui {
             row.set_active(true);
         }
         let (panels, full) = (stored.panels().len(), stored.is_full());
-        profiles.count.set_label(&format!("{panels} of {MAX_PANELS} panels"));
+        profiles.count.set_label(&format!("{panels} of {MAX_PANELS} slates"));
         profiles.name.set_text(stored.panel().name());
-        for button in [&profiles.copy, &profiles.browser, &profiles.listening, &profiles.import] {
+        for button in [&profiles.copy, &profiles.blank, &profiles.import] {
             button.set_sensitive(!full);
         }
         profiles.delete.set_sensitive(panels > 1);
@@ -301,8 +297,8 @@ impl Ui {
         let (index, name) = (self.stored.borrow().active(), self.stored.borrow().panel().name().to_owned());
         let question = gtk::AlertDialog::builder()
             .modal(true)
-            .message(format!("Delete the panel \u{201c}{name}\u{201d}?"))
-            .detail("Its buttons go with it, also what you changed and didn't save. The other panels stay as they are.")
+            .message(format!("Delete the slate \u{201c}{name}\u{201d}?"))
+            .detail("Its buttons go with it, also what you changed and didn't save. The other slates stay as they are.")
             .buttons(["Keep it", "Delete it"])
             .cancel_button(0)
             .default_button(0)
@@ -388,7 +384,7 @@ impl Ui {
                     // Also when nothing was written: a row that was marked for it is no longer the one in use.
                     Wrote::Theirs | Wrote::Dropped => ui.show_profiles(None),
                     Wrote::Failed(why) => {
-                        ui.show_profiles(Some(&format!("Saving didn't work: {why}. Your panels are as they were.")));
+                        ui.show_profiles(Some(&format!("Saving didn't work: {why}. Your slates are as they were.")));
                     }
                 }
             }),
@@ -413,17 +409,17 @@ mod tests {
     fn a_screen_reader_hears_how_a_change_to_the_panels_ended() {
         let start = Saved::start();
         let added = start.with_added(&Profile::browser()).expect("there is room");
-        assert_eq!(outcome(&start, &added).as_deref(), Some("\u{201c}Browser 2\u{201d} was added, and is the panel in use now."));
+        assert_eq!(outcome(&start, &added).as_deref(), Some("\u{201c}Browser 2\u{201d} was added, and is the slate in use now."));
         let deleted = added.without(added.active()).expect("it isn't the last one");
         assert_eq!(
             outcome(&added, &deleted).as_deref(),
             Some(
-                format!("\u{201c}Browser 2\u{201d} was deleted. \u{201c}{}\u{201d} is the panel in use now.", deleted.panel().name())
+                format!("\u{201c}Browser 2\u{201d} was deleted. \u{201c}{}\u{201d} is the slate in use now.", deleted.panel().name())
                     .as_str()
             )
         );
         let renamed = start.renamed(start.active(), "Mine").expect("a name that is free");
-        assert_eq!(outcome(&start, &renamed).as_deref(), Some("This panel is called \u{201c}Mine\u{201d} now."));
+        assert_eq!(outcome(&start, &renamed).as_deref(), Some("This slate is called \u{201c}Mine\u{201d} now."));
         // The list says which panel is in use, where the keyboard is.
         let other = start.using(1).expect("there are two");
         assert_eq!(outcome(&start, &other), None);

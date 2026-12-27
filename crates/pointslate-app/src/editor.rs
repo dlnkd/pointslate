@@ -9,7 +9,7 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS};
 use pointslate_core::palette::{MOST, Palette};
-use pointslate_core::placement::GAP;
+use pointslate_core::placement::{GAP, PADDING};
 use pointslate_core::profile::{
     Action, Chord, Color, Icon, Key, Letter, MAX_COLUMNS, MAX_ROWS, Named, Paint, Profile, Reason, Rgb, Sign, Slot, Span,
 };
@@ -27,7 +27,7 @@ const COLORS: [(Color, &str); 6] = [
     (Color::Lilac, "Lilac"),
     (Color::Amber, "Amber"),
     (Color::Rose, "Rose"),
-    (Color::Slate, "Slate"),
+    (Color::Slate, "Dark blue"),
 ];
 const ICONS: [(Icon, &str); 12] = [
     (Icon::Plus, "Plus"),
@@ -184,7 +184,7 @@ fn slot(column: u8, row: u8) -> Slot {
     Slot::new(column, row).expect("inside the panel")
 }
 
-const FULL: &str = "This panel has 100 buttons, which is the most it can have.";
+const FULL: &str = "This slate has 100 buttons, which is the most it can have.";
 
 /// What to say when a button can't move to where the user wanted.
 fn move_problem(conflict: &Conflict) -> String {
@@ -282,7 +282,7 @@ impl TileEditor {
             .accessible_role(gtk::AccessibleRole::Group)
             .build();
         // Said when the keyboard comes to it, before the button that it is on.
-        picture.update_property(&[gtk::accessible::Property::Label("Draft of the panel")]);
+        picture.update_property(&[gtk::accessible::Property::Label("Draft of the slate")]);
         let slate = gtk::Box::builder().css_classes(["slate"]).build();
         slate.append(&picture);
         let scaled = Scaled::new(&slate);
@@ -580,7 +580,7 @@ impl TileEditor {
         self.selected.set(None);
         self.moving.set(None);
         self.bad_label.set(None);
-        self.tell(Some("This is the panel from before the last save. Save panel keeps it, and Undo brings back the other one.".to_owned()));
+        self.tell(Some("This is the slate from before the last save. Save slate keeps it, and Undo brings back the other one.".to_owned()));
         self.remember_label();
         self.refresh();
     }
@@ -875,7 +875,7 @@ impl TileEditor {
             let draft = self.draft.borrow();
             aloud::say(&self.picture, &format!("The buttons are in {} rows now.", draft.rows()));
         } else {
-            self.tell(Some(format!("A panel has at most {MAX_ROWS} rows. This one has too many buttons for so few columns.")));
+            self.tell(Some(format!("A slate has at most {MAX_ROWS} rows. This one has too many buttons for so few columns.")));
         }
         self.refresh_soon();
     }
@@ -1231,7 +1231,11 @@ impl TileEditor {
                     self.does.set_label("Choose an action to put a button here, or press Add for a shortcut of your own.");
                 } else {
                     self.heading.set_label("No button");
-                    self.does.set_label("Select a button above to change it. This is a draft: nothing here is sent to other apps.");
+                    self.does.set_label(if draft.buttons().is_empty() {
+                        "This slate is blank. Click an empty place in the draft to put a button there."
+                    } else {
+                        "Select a button in the draft to change it. Nothing here is sent to other apps."
+                    });
                 }
             }
             Some((place, button)) => {
@@ -1251,7 +1255,7 @@ impl TileEditor {
                     Action::Media(_) => {
                         // Not what another button had: "Custom shortcut" starts from here.
                         self.show_chord(BLANK_CHORD);
-                        self.does.set_label("Asks a media player. On the panel, the button names the player that it is for.");
+                        self.does.set_label("Asks a media player. On the slate, the button names the player that it is for.");
                     }
                 }
                 for (choice, (color, _)) in self.colors.iter().zip(COLORS) {
@@ -1265,11 +1269,10 @@ impl TileEditor {
         if recording {
             self.does.set_label(HOW_TO_RECORD);
         }
-        let nothing = draft.buttons().is_empty().then_some("A panel needs at least one button.");
         let how = self.moving.get().map(|_| HOW_TO_MOVE);
         let note = self.note.borrow();
         // What the last action led to comes first.
-        let text = note.as_deref().or(self.bad_label.get()).or(how).or(nothing).unwrap_or_default();
+        let text = note.as_deref().or(self.bad_label.get()).or(how).unwrap_or_default();
         // A screen reader says it when it is new, or when the last action led to it again.
         let fresh = self.fresh.take();
         if fresh || self.problem.text() != text {
@@ -1309,7 +1312,7 @@ impl TileEditor {
         let draft = self.draft.borrow();
         let mut picks: Vec<Pick> = Vec::new();
         let (columns, rows) = (draft.columns(), self.shown_rows());
-        self.scaled.resize(tile::picture_scale((columns, rows)), (columns, rows));
+        self.scaled.resize(tile::picture_scale((columns, rows)), (columns, rows), PADDING);
         for place in (0..rows).flat_map(|row| (0..columns).filter_map(move |column| Slot::new(column, row))) {
             let button = draft.at(place).map(|index| (index, &draft.buttons()[index]));
             let pick = match button {

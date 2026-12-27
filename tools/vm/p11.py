@@ -57,7 +57,7 @@ def corners():
             click(l + 40 * scale, row); time.sleep(1.2); key("alt", "o"); time.sleep(.7); move(W // 2, 20); time.sleep(.3); h = seen(shot(f"{OUT}/p11.png")); inside = h[0] >= 0 and h[2] <= W and h[3] <= H - TASKBAR * scale + 2
             ok(f"{scale:.0%} {corner}: the grip's window collapses the panel to a handle in the same corner", (saved()["shown"], inside, near((h[0] if "left" in corner else h[2], h[1] if "top" in corner else h[3]), (l if "left" in corner else r, t if "top" in corner else b))), ("handle", True, True))
             click((h[0] + h[2]) // 2, (h[1] + h[3]) // 2); time.sleep(.6); there(f"{scale:.0%} {corner}: the handle brings it back", corner, fits, screen, scale)
-            click(r - 40 * scale, row); time.sleep(1.2); ok(f"{scale:.0%} {corner}: Edit opens its window", "Save panel" in names(), True); key("alt", "c"); time.sleep(.6)
+            click(r - 40 * scale, row); time.sleep(1.2); ok(f"{scale:.0%} {corner}: Edit opens its window", "Save slate" in names(), True); key("alt", "c"); time.sleep(.6)
     kscreen(f"output.{ONE}.scale.1"); choose("Reset placement"); there("back at 100%, reset: the normal place", "bottom-right", "standard", (1280, 800))
 
 def sizes():

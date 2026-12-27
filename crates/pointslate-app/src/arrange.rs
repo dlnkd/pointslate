@@ -1,11 +1,12 @@
-//! The part of the editing window that is about the panel on the screen: which screen it is on. Where it is there and how
-//! large it is, the user says by dragging it and its edges.
+//! The part of the editing window that is about the panel on the screen: which screen it is on, and how much
+//! space is around its buttons. Where it is there and how
+//! large it is, the user says by dragging it and its corners.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use pointslate_core::placement::Placement;
+use pointslate_core::placement::{PADDINGS, Placement};
 
 use crate::aloud;
 
@@ -13,6 +14,7 @@ pub struct Controls {
     pub root: gtk::Box,
     screen_name: gtk::Label,
     screen: gtk::DropDown,
+    padding: gtk::SpinButton,
     /// The connectors in the list of screens. The first entry is the desktop's choice.
     connectors: Rc<RefCell<Vec<Option<String>>>>,
     names: RefCell<Vec<String>>,
@@ -27,8 +29,9 @@ fn row_name(text: &str) -> gtk::Label {
 }
 
 impl Controls {
-    /// `choose` gets the connector of the screen that the user chose, or None for the desktop's choice. It counts at once.
-    pub fn new(choose: impl Fn(Option<String>) + 'static) -> Self {
+    /// `choose` gets the connector of the screen that the user chose, or None for the desktop's choice, and `pad`
+    /// the space around the buttons. Both count at once.
+    pub fn new(choose: impl Fn(Option<String>) + 'static, pad: impl Fn(i32) + 'static) -> Self {
         let showing = Rc::new(Cell::new(false));
         let quiet = showing.clone();
         let screen = gtk::DropDown::builder().hexpand(true).build();
@@ -58,18 +61,32 @@ impl Controls {
                 choose(connector);
             }
         });
+        let padding = gtk::SpinButton::with_range((*PADDINGS.start()).into(), (*PADDINGS.end()).into(), 2.0);
+        padding.set_numeric(true);
+        padding.set_halign(gtk::Align::Start);
+        padding.set_tooltip_text(Some("The space around the buttons, in pixels. With more of it, there is more to drag the slate by"));
+        let quiet = showing.clone();
+        padding.connect_value_changed(move |padding| {
+            if !quiet.get() {
+                pad(padding.value_as_int());
+            }
+        });
         // Below the choices, so that none of them moves under the pointer when it appears.
         let note = gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(36).lines(2).css_classes(["two-lines"]).build();
 
         let lines = gtk::Grid::builder().row_spacing(8).column_spacing(12).build();
         lines.attach(&screen_name, 0, 0, 1, 1);
         lines.attach(&screen, 1, 0, 1, 1);
+        let padding_name = row_name("Edge padding");
+        lines.attach(&padding_name, 0, 1, 1, 1);
+        lines.attach(&padding, 1, 1, 1, 1);
+        padding.update_relation(&[gtk::accessible::Relation::LabelledBy(&[padding_name.upcast_ref()])]);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 8);
         root.append(&lines);
         root.append(&note);
         // A screen reader says these together with the buttons.
         screen.update_relation(&[gtk::accessible::Relation::LabelledBy(&[screen_name.upcast_ref()])]);
-        Self { root, screen_name, screen, connectors, names: RefCell::default(), note, showing }
+        Self { root, screen_name, screen, padding, connectors, names: RefCell::default(), note, showing }
     }
 
     /// What it says below the choices now: why the panel isn't as chosen, if so.
@@ -104,15 +121,16 @@ impl Controls {
             self.names.replace(names);
         }
         self.screen.set_selected(selected as u32);
+        self.padding.set_value(placement.padding.into());
         // With one screen there is nothing to choose.
         let several = screens.len() > 1 || placement.screen.is_some();
         self.screen.set_visible(several);
         self.screen_name.set_visible(several);
         let note = match (problem, missing) {
             (Some(problem), _) => problem.to_owned(),
-            (None, Some(missing)) => format!("{missing} isn't connected. The panel goes back to it when it is."),
+            (None, Some(missing)) => format!("{missing} isn't connected. The slate goes back to it when it is."),
             (None, None) if actual < placement.scale => {
-                "This screen has no room for the panel at the size you gave it, so it is smaller for now.".to_owned()
+                "This screen has no room for the slate at the size you gave it, so it is smaller for now.".to_owned()
             }
             (None, None) => String::new(),
         };
@@ -122,7 +140,6 @@ impl Controls {
         }
         self.note.set_label(&note);
         self.note.set_visible(!note.is_empty());
-        self.root.set_visible(several || !note.is_empty());
         self.showing.set(false);
     }
 }

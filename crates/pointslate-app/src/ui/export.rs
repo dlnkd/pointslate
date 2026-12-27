@@ -3,7 +3,7 @@
 
 use super::*;
 
-const UNCHANGED: &str = "PointSlate's own panels are as they were.";
+const UNCHANGED: &str = "PointSlate's own slates are as they were.";
 
 /// The sentence for a copy of a saved panel that was written.
 fn written(name: &str) -> String {
@@ -33,7 +33,7 @@ fn file_name(panel: &str) -> String {
     let kept: String = panel.chars().map(|c| if odd(c) { ' ' } else { c }).collect();
     let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
     let kept = kept.trim_start_matches(['.', ' ']).trim_end_matches(['.', ' ']);
-    format!("{}.json", if kept.is_empty() { "panel" } else { kept })
+    format!("{}.json", if kept.is_empty() { "slate" } else { kept })
 }
 
 /// Writes a file so that there is never less than before: the content goes into a new file next to it, and only when
@@ -104,7 +104,7 @@ impl Ui {
             return;
         }
         let (json, all) = (gtk::FileFilter::new(), gtk::FileFilter::new());
-        json.set_name(Some("Panels"));
+        json.set_name(Some("Slates"));
         json.add_pattern("*.json");
         json.add_pattern("*.JSON");
         all.set_name(Some("All files"));
@@ -113,7 +113,7 @@ impl Ui {
         filters.append(&json);
         filters.append(&all);
         let chooser = gtk::FileDialog::builder()
-            .title("Export a panel")
+            .title("Export a slate")
             .modal(true)
             .accept_label("_Save")
             .initial_name(file_name(panel.name()))
@@ -148,7 +148,7 @@ impl Ui {
                 println!("export: not a panel");
                 tell(
                     &ui,
-                    &format!("Exporting didn't work: PointSlate couldn't make a file of this panel. Nothing was written, and {UNCHANGED}"),
+                    &format!("Exporting didn't work: PointSlate couldn't make a file of this slate. Nothing was written, and {UNCHANGED}"),
                 );
                 return;
             }
@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(file_name("  two   words "), "two words.json");
         assert_eq!(file_name("日本 🎵"), "日本 🎵.json");
         for nothing in ["", " ", "...", "/", "\\/:", "?*"] {
-            assert_eq!(file_name(nothing), "panel.json", "{nothing:?}");
+            assert_eq!(file_name(nothing), "slate.json", "{nothing:?}");
         }
     }
 
@@ -206,7 +206,7 @@ mod tests {
     fn what_is_said_fits_what_was_exported() {
         assert_eq!(
             written("Browser"),
-            "A copy of \u{201c}Browser\u{201d} is in the file you chose. PointSlate's own panels are as they were."
+            "A copy of \u{201c}Browser\u{201d} is in the file you chose. PointSlate's own slates are as they were."
         );
         // A draft isn't the panel of that name, and it isn't saved by being exported.
         assert!(!DRAFT_WRITTEN.contains('\u{201c}') && DRAFT_WRITTEN.ends_with("still not saved."));

@@ -51,7 +51,7 @@ def review():
         if nodes[a][2] == "Import a panel":
             inside = nodes[a:b]; labels_ = [n[2] for n in inside if n[0] == "label"]; start = labels_.index("What its buttons do"); end = labels_.index("Name"); rows = labels_[start + 1:end]
             # A button's label and what it does are next to each other, in two columns.
-            return {"intro": labels_[0], "does": [f"{label}: {does}" for label, does in zip(rows[0::2], rows[1::2])], "said": [l for l in labels_[end + 1:] if l and l not in ("Cancel", "Add panel")], "add": [n[1] for n in inside if n[2] == "Add panel" and n[0] == "button"]}
+            return {"intro": labels_[0], "does": [f"{label}: {does}" for label, does in zip(rows[0::2], rows[1::2])], "said": [l for l in labels_[end + 1:] if l and l not in ("Cancel", "Add slate")], "add": [n[1] for n in inside if n[2] == "Add slate" and n[0] == "button"]}
 def rename(words):
     key("alt", "n"); time.sleep(.2); key("ctrl", "a"); key("backspace")
     for ch in words: key("shift", ch.lower()) if ch.isupper() else text(ch)
@@ -72,14 +72,14 @@ def valid():
     key("ret"); time.sleep(.5); ok("Enter in the field doesn't add it either", (review() is not None, ls()), (True, []))
     rename("Browser"); ok("another name that is taken: the same", (review()["said"], review()["add"]), ([EXISTS], [False]))
     rename(""); ok("no name: said too", (review()["said"], review()["add"]), ([NO_NAME], [False]))
-    rename("Music"); r = review(); ok("a name of its own: it can be added", (r["said"], r["add"]), ([], [True])); press("Add panel"); time.sleep(1); w = window()
-    ok("Add panel: a third panel under that name, in use", (review(), w["panels"], w["marked"], w["count"], header(), tiles(), kept()), (None, ["Browser", "Listening", "Music"], ["Music"], "3 of 12 panels", ["Panel Music. Choose a panel"], LISTENING, (1, 2, ["Browser", "Listening", "Music"])))
+    rename("Music"); r = review(); ok("a name of its own: it can be added", (r["said"], r["add"]), ([], [True])); press("Add slate"); time.sleep(1); w = window()
+    ok("Add slate: a third panel under that name, in use", (review(), w["panels"], w["marked"], w["count"], header(), tiles(), kept()), (None, ["Browser", "Listening", "Music"], ["Music"], "3 of 12 panels", ["Panel Music. Choose a panel"], LISTENING, (1, 2, ["Browser", "Listening", "Music"])))
     data = file(); ok("the two that were there are as they were", (data["panels"][0], data["panels"][1]["buttons"], data["panels"][2]["buttons"]), (json.load(open(os.path.join(KIT, "examples/valid-browser.json"))), data["panels"][2]["buttons"], json.load(open(os.path.join(KIT, "examples/valid-listening.json")))["buttons"]))
     pick("valid-browser.json"); ok("the kit's Browser example: also a name that is taken", (review()["said"], len(review()["does"])), ([EXISTS], 6)); rename("Web"); key("ret"); time.sleep(1)
     ok("Enter adds it once the name is free", (window()["panels"], window()["marked"], tiles(), kept()[0]), (["Browser", "Listening", "Music", "Web"], ["Web"], BROWSER, 2))
     pick("alike.json"); ok("a name that only looks like one that is taken counts as taken", (review()["said"], review()["add"]), ([EXISTS], [False])); press("Cancel"); time.sleep(.6)
     pick("breaks.json"); r = review(); shot(f"{OUT}/p18-5-breaks.png"); ok("a label with a line break in it is still one button, with what it does next to it", (len(r["does"]), r["does"][0].endswith(": sends Ctrl+T"), r["does"][1]), (6, True, "Next tab: sends Ctrl+Tab")); press("Cancel"); time.sleep(.6)
-    pick("mine.json"); r = review(); ok("a file with a name that is free can be added as it is", (r["said"], r["add"], r["does"][0]), ([], [True], "Mine: sends Ctrl+T")); press("Add panel"); time.sleep(1)
+    pick("mine.json"); r = review(); ok("a file with a name that is free can be added as it is", (r["said"], r["add"], r["does"][0]), ([], [True], "Mine: sends Ctrl+T")); press("Add slate"); time.sleep(1)
     ok("and is", (window()["marked"], kept()), (["Mine"], (3, 4, ["Browser", "Listening", "Music", "Web", "Mine"]))); close()
     restart(); ok("a new start has them all, with the last one in use", (header(), [p["name"] for p in file()["panels"]]), (["Panel Mine. Choose a panel"], ["Browser", "Listening", "Music", "Web", "Mine"]))
 
@@ -93,7 +93,7 @@ def honest():
     for x, y in ((560, 250), (640, 250), (720, 250), (560, 320), (640, 320), (720, 320)): click(x, y); time.sleep(.15)
     time.sleep(.4); ok("pressing the picture's tiles sends nothing, and is no tap for PointSlate either", (keys(), review() is not None, len(log("^tap "))), ([], True, 1))
     press("Cancel"); time.sleep(.8); ok("Cancel: nothing was added, written or sent", (review(), window()["panels"], ls(), keys(), tiles()), (None, ["Browser", "Listening"], [], [], BROWSER))
-    pick("honest.json"); press("Add panel"); time.sleep(1); close()
+    pick("honest.json"); press("Add slate"); time.sleep(1); close()
     ok("added: the panel has the button as it is, and waits to be armed", ("Play, Ctrl+Q" in tiles(), status(), keys()), (True, "Paused. Arm the panel", []))
     click(*s["play"]); time.sleep(.4); ok("a tap before arming sends nothing", keys(), [])
 
@@ -125,16 +125,16 @@ def limit():
     """With twelve panels there is no room for one from a file."""
     make(); s = begin(access=False); open_()
     for n in range(9): press("Add Listening"); time.sleep(.6)
-    pick("mine.json"); press("Add panel"); time.sleep(1); w = window(); ok("the twelfth can come from a file", (w["count"], w["marked"], "Import…" in w["on"], w["said"]), ("12 of 12 panels", ["Mine"], False, [FULL])); close()
+    pick("mine.json"); press("Add slate"); time.sleep(1); w = window(); ok("the twelfth can come from a file", (w["count"], w["marked"], "Import…" in w["on"], w["said"]), ("12 of 12 panels", ["Mine"], False, [FULL])); close()
 
 def failing():
     """A panel that can't be saved isn't added."""
     make(); s = begin(access=False); open_(); mark("Listening"); before = digest(); sh(f"sudo chattr +i {CONFIG}/panels.json")
     try:
-        pick("mine.json"); press("Add panel"); time.sleep(1); w = window()
+        pick("mine.json"); press("Add slate"); time.sleep(1); w = window()
         ok("the file can't be replaced: said, and nothing was added", (review(), w["panels"], w["marked"], len(w["said"]), w["said"][0].startswith("Saving didn't work: "), digest()), (None, ["Browser", "Listening"], ["Listening"], 1, True, before))
     finally: sh(f"sudo chattr -i {CONFIG}/panels.json")
-    pick("mine.json"); press("Add panel"); time.sleep(1); ok("once it can, it is", (window()["panels"], window()["said"]), (["Browser", "Listening", "Mine"], [])); close()
+    pick("mine.json"); press("Add slate"); time.sleep(1); ok("once it can, it is", (window()["panels"], window()["said"]), (["Browser", "Listening", "Mine"], [])); close()
 
 parts = {"valid": valid, "honest": honest, "reject": reject, "cancel": cancel, "limit": limit, "failing": failing}
 __all__ = exports(parts)

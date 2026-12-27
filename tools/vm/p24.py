@@ -161,7 +161,7 @@ def tasks():
     finally: no_firefox()
     # Task 4, with the panel as task 3 left it.
     drive.start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); p13.count = 0; p14.edit(s); box = p14.draft_box(); click(*p14.cell(box, 3)); time.sleep(.3); p14.press("Move"); click(*p14.cell(box, 0)); time.sleep(.7)
-    p14.press(p14.the("Find")); p14.label("search"); act("Rose"); time.sleep(.3); p14.press("Save panel"); time.sleep(.8); quit_app(s); gone = sh("pgrep -x -c pointslate"); panel(); shot(f"{OUT}/p24-4-kept.png")
+    p14.press(p14.the("Find")); p14.label("search"); act("Rose"); time.sleep(.3); p14.press("Save slate"); time.sleep(.8); quit_app(s); gone = sh("pgrep -x -c pointslate"); panel(); shot(f"{OUT}/p24-4-kept.png")
     # Where each button is: in the file by its place, and on the panel by where a screen reader is told that it is.
     kept_ = {b["label"]: (b["slot"], b["color"]) for b in file()["panels"][0]["buttons"]}; at = {t["name"]: (t["y"], t["x"]) for t in p20a.parts_("PointSlate") if t["name"] in tiles()}
     ok("task 4: a button is moved, and gets another label and color. Saved, and after Quit and a new start the change is there: in the file, and on the panel, where the button is first and the one that it changed places with is fourth",
@@ -180,7 +180,7 @@ def pictures():
         ok("the panel over a browser with a page in it, for the project page", (sorted(loaded()), s["box"][2] - s["box"][0] > 400, "Preview only. Enable shortcuts" in names()), (["one", "three", "two"], True, True))
     finally: no_firefox()
     p14.edit(s); p14.press(p14.B[2]); move(700, 120); time.sleep(.5); shot(f"{OUT}/p24-site-editor.png"); box = p14.draft_box()
-    ok("and the editor with a button selected", (box[2] - box[0] > 300, "Save panel" in names(), "Sends Ctrl+Shift+T to the window with the keyboard." in names()), (True, True, True)); key("alt", "c"); time.sleep(.6)
+    ok("and the editor with a button selected", (box[2] - box[0] > 300, "Save slate" in names(), "Sends Ctrl+Shift+T to the window with the keyboard." in names()), (True, True, True)); key("alt", "c"); time.sleep(.6)
 
 parts = {"kit": kit, "follow": follow, "minute": minute, "tasks": tasks, "pictures": pictures}
 __all__ = exports(parts)

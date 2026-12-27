@@ -10,7 +10,7 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::media::Players;
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
-use pointslate_core::placement::{self, GAP, Grip, Place, Placement, TASKBAR};
+use pointslate_core::placement::{self, GAP, Grip, Place, Placement};
 use pointslate_core::profile::{Action, Button, Chord, Profile};
 use pointslate_core::store::{self as saving, Expected, Loaded, Refused, Saved, Unreadable};
 use pointslate_core::tap::{self, Contact, Tile, Time};
@@ -41,8 +41,6 @@ const ANSWER: Duration = Duration::from_secs(1);
 /// more where the desktop's text is larger, and the editor is as wide as what it shows.
 const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
-/// About the height of the smaller of these windows, for as long as their real size isn't known.
-const EDITOR_HEIGHT: i32 = 380;
 
 /// What the setup window says before the desktop asks.
 const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next.\n\n\
@@ -52,7 +50,7 @@ const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your deskt
 /// What it says where the panel can't float: there it would take the keyboard from the app that it is meant to control.
 const NO_FLOATING: &str = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its \
                            buttons would do, but not do it.\n\nIt needs KDE Plasma 6 in a Wayland session.";
-const STILL: &str = "You can still edit and preview this panel.";
+const STILL: &str = "You can still edit and preview this slate.";
 
 pub fn load_style() {
     crate::paint::style(&gdk::Display::default().expect("GTK has started, so there is a display"));
@@ -232,7 +230,7 @@ pub fn show(app: &gtk::Application) {
         // Once the panel is on the screen, so that this is next to it.
         let ui = ui.clone();
         glib::timeout_add_local_once(Duration::from_secs(1), move || {
-            ui.answer("Your saved panels can't be read. Edit panels, in the tray icon's menu, can help.");
+            ui.answer("Your saved slates can't be read. Edit slates, in the tray icon's menu, can help.");
         });
     }
     glib::spawn_future_local(ui.clone().watch_players());
@@ -262,7 +260,12 @@ fn lay_out_as(profile: &Profile, grid: &gtk::Grid, role: gtk::AccessibleRole) ->
     });
     let tiles = tiles.collect();
     for (column, row) in free {
-        grid.attach(&gtk::Box::builder().css_classes(["free"]).build(), column.into(), row.into(), 1, 1);
+        let place = gtk::Box::builder().css_classes(["free"]).build();
+        // Something has to be there to see and to drag, and to say why nothing happens.
+        if profile.buttons().is_empty() {
+            place.append(&gtk::Label::builder().label("Blank slate").hexpand(true).css_classes(["blank"]).build());
+        }
+        grid.attach(&place, column.into(), row.into(), 1, 1);
     }
     tiles
 }
@@ -418,7 +421,7 @@ impl Ui {
             // The size that the widgets get below. Where the panel is, and whether that size fits there, comes later.
             spot: RefCell::new(Spot {
                 scale: placement.scale,
-                panel: placement::size_at(placement.scale, grid_of(&profile)),
+                panel: placement::size_at(placement.scale, grid_of(&profile), placement.padding),
                 screen: None,
                 at: (0, 0),
             }),
@@ -733,7 +736,7 @@ impl Ui {
                         ui.sending.take();
                         ui.end_access(session);
                         ui.finish(format!(
-                            "Your desktop didn't confirm {chord}. Check the app. The next press on the panel asks for the keyboard again."
+                            "Your desktop didn't confirm {chord}. Check the app. The next press on the slate asks for the keyboard again."
                         ));
                     }
                 });
@@ -776,27 +779,9 @@ impl Ui {
         let mode = panel.mode();
         // The panel must never cover the desktop's question, or the window that explains it: "Deny" could be under it.
         let asking = panel.is_asking() || self.setup.borrow().is_some();
-        // Plasma puts a new window in the middle of the screen. Where the panel would cover more of it than its margin,
-        // the panel goes behind it. That is behind all other windows, so not where there is room for both.
-        let spot = self.spot.borrow();
-        let editing = self.editing.try_borrow().ok().and_then(|open| open.as_ref().map(edit::Editing::window));
-        let chooser = self.chooser.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
-        let review = self.review.try_borrow().ok().and_then(|open| open.as_ref().map(|open| open.window()));
-        // As wide as the widest one and as high as the highest one, if several are open.
-        let sizes = [editing, chooser, review].into_iter().flatten().map(|window| (window.width(), window.height()));
-        let open = sizes.reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)));
-        // A window that was just opened has no size yet. For the largest one this is too little, for the moment that takes.
-        let open = open.filter(|&(width, height)| width > 0 && height > 0).unwrap_or((DIALOG, EDITOR_HEIGHT));
-        let covers = spot.screen.as_ref().is_some_and(|&(_, width, height)| {
-            let panel = spot.panel;
-            // Along one side of the screen: whether the panel reaches into the window by more than the margin.
-            let meets = |at: i32, long: i32, room: i32, window: i32| {
-                let start = (room - window) / 2 + DIALOG_MARGIN;
-                at + long > start && at < start + window - 2 * DIALOG_MARGIN
-            };
-            meets(spot.at.0, panel.0, width, open.0) && meets(spot.at.1, panel.1, height - TASKBAR, open.1)
-        });
-        let layer = if asking || self.choosing.get() || covers && mode == Mode::Editing { Layer::Bottom } else { Layer::Top };
+        // Nor the desktop's window for choosing a file. PointSlate's own windows it can cover: the user drags it out of
+        // the way, and it stays above all windows while they do.
+        let layer = if asking || self.choosing.get() { Layer::Bottom } else { Layer::Top };
         if self.floating && self.window.layer() != layer {
             self.window.set_layer(layer);
         }
@@ -819,14 +804,14 @@ impl Ui {
 /// What is wrong with the saved file, in a sentence.
 fn cant_read(why: Unreadable) -> &'static str {
     match why {
-        Unreadable::Damaged => "The file with your saved panel is damaged.",
-        Unreadable::Newer => "The file with your saved panel was written by a newer version of PointSlate.",
-        Unreadable::NoAccess => "The file with your saved panel can't be opened.",
+        Unreadable::Damaged => "The file with your saved slate is damaged.",
+        Unreadable::Newer => "The file with your saved slate was written by a newer version of PointSlate.",
+        Unreadable::NoAccess => "The file with your saved slate can't be opened.",
     }
 }
 
 fn maybe_sent(chord: Chord) -> String {
-    format!("{chord} may have been sent. Check the app. The next press on the panel asks for the keyboard again.")
+    format!("{chord} may have been sent. Check the app. The next press on the slate asks for the keyboard again.")
 }
 
 /// How long the computer has been asleep since it started: one clock stops then, and the other doesn't.

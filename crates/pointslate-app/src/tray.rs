@@ -135,8 +135,8 @@ impl Shown {
         let label = |label: &str| HashMap::from([("label".to_owned(), text(label))]);
         match entry {
             0 => HashMap::from([("children-display".to_owned(), text("submenu"))]),
-            TOGGLE => label(if self.hidden { "_Show panel" } else { "_Hide panel" }),
-            EDIT => label("_Edit panels…"),
+            TOGGLE => label(if self.hidden { "_Show slate" } else { "_Hide slate" }),
+            EDIT => label("_Edit slates…"),
             LINE | SECOND_LINE => HashMap::from([("type".to_owned(), text("separator"))]),
             QUIT => label("_Quit PointSlate"),
             _ => self.panel(entry).map_or_else(HashMap::new, |(index, name)| {
@@ -213,7 +213,7 @@ impl Item {
 
     #[zbus(property)]
     fn tool_tip(&self) -> (String, Pixmaps, String, String) {
-        (String::new(), Vec::new(), "PointSlate".to_owned(), "Click to show or hide the panel".to_owned())
+        (String::new(), Vec::new(), "PointSlate".to_owned(), "Click to show or hide the slate".to_owned())
     }
 
     #[zbus(property)]
@@ -420,8 +420,8 @@ mod tests {
     fn the_menu_says_what_a_click_would_do() {
         let label =
             |entry, hidden| String::try_from(shown(hidden).properties(entry).remove("label").expect("it has a label")).expect("a text");
-        assert_eq!(label(TOGGLE, false), "_Hide panel");
-        assert_eq!(label(TOGGLE, true), "_Show panel");
+        assert_eq!(label(TOGGLE, false), "_Hide slate");
+        assert_eq!(label(TOGGLE, true), "_Show slate");
         assert_eq!(label(PANELS + 1, false), "my__own", "not a letter to press");
         let wishes: Vec<_> = shown(false).entries().into_iter().map(|entry| shown(false).wish(entry)).collect();
         let panel = |name: &str| Some(Wish::Use(name.to_owned()));

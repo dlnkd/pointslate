@@ -98,17 +98,17 @@ def update():
     ok("the file from before is installed over the new one: the installed program is the one from before again", (result, program(), version()), ("exit=0", old, old_says))
     panel(); ok("started, it has what the new build saved: the panels, the one in use, and the panel's place and size", (running(), held(), shown()), (builds(old_says), after, look2))
     open_("Desk"); choose("work.json"); r = review(); ok("the copy that was exported before the update opens in it, with every button as it was made", (r["does"], r["said"], r["add"]), (WORK_DOES, [], [True]))
-    press("Add panel"); time.sleep(1); data = file(); close()
+    press("Add slate"); time.sleep(1); data = file(); close()
     ok("and is added as a panel of its own, equal to the file", ([p["name"] for p in data["panels"]], data["panels"][-1]["buttons"] == work["buttons"]), (["Browser", "Desk", "Listening", "Work"], True))
     # Where nothing is kept: the same build, and both copies, the one that it exported itself and the one that the newer build exported.
     end(); sh(f"rm -rf $HOME/.var/app/{APP}"); panel(); ok("where nothing is kept, the build from before starts with the two panels that it comes with", (header(), tiles(), ls()), ([LIST], BROWSER, []))
-    open_(); choose("work.json"); first = review(); press("Add panel"); time.sleep(1); choose("desk.json"); second = review(); press("Add panel"); time.sleep(1); data = file(); close()
+    open_(); choose("work.json"); first = review(); press("Add slate"); time.sleep(1); choose("desk.json"); second = review(); press("Add slate"); time.sleep(1); data = file(); close()
     ok("both copies are added there: its own, and the one that the newer build exported", (first["does"], second["does"], [p["name"] for p in data["panels"]], [p["buttons"] == work["buttons"] for p in data["panels"][2:]]), (WORK_DOES, WORK_DOES, ["Browser", "Listening", "Work", "Desk"], [True, True]))
     # The copy of the whole folder, put back as the page says: the folder that is there gets another name, and the copy takes its place. Everything is back, also what a panel's file doesn't have.
     end(); sh(f"mv $HOME/.var/app/{APP} {ASIDE}-1 && cp -a {KEPT} $HOME/.var/app/{APP}"); panel()
     ok("the copy of the folder, put back in the place of another one: the build from before has every panel, the one in use, and the panel's place and size", (running(), held(), shown()), (builds(old_says), before, look))
     # And the other way: the new build, where nothing is kept, with the copy that the build before exported, and then with the folder.
-    end(); sh(f"rm -rf $HOME/.var/app/{APP}"); result = put(NEW)[0]; panel(); open_(); choose("work.json"); r = review(); press("Add panel"); time.sleep(1); data = file(); close()
+    end(); sh(f"rm -rf $HOME/.var/app/{APP}"); result = put(NEW)[0]; panel(); open_(); choose("work.json"); r = review(); press("Add slate"); time.sleep(1); data = file(); close()
     ok("the new build, where nothing is kept, adds the copy that the build before exported", (result, running(), r["does"], [p["name"] for p in data["panels"]], data["panels"][2]["buttons"] == work["buttons"]), ("exit=0", builds(new["says"]), WORK_DOES, ["Browser", "Listening", "Work"], True))
     end(); sh(f"mv $HOME/.var/app/{APP} {ASIDE}-2 && cp -a {KEPT} $HOME/.var/app/{APP}"); panel(); ok("and with the copy of the folder in that one's place it has everything too", (running(), held(), shown()), (builds(new["says"]), before, look))
 
@@ -121,11 +121,11 @@ def newer():
     result = put(OLD)[0]; old_says = version(); panel(); shot(f"{OUT}/p23-3-newer.png")
     ok("the build from before finds a file of panels in a newer form: it shows the save before the last one, says so, and leaves the file as it is",
        (result, running(), "Reload, Ctrl+R" in names(), "Bookmark, Ctrl+D" in names(), p15.NOTICE in names(), p15.digest(), log("^panels")), ("exit=0", builds(old_says), True, False, True, that, ["panels: revision 1, in place of a file that can't be read"]))
-    edit(s); want = "The file with your saved panel was written by a newer version of PointSlate. This is the one from before the last save. Save panel puts it in the file's place."
+    edit(s); want = "The file with your saved panel was written by a newer version of PointSlate. This is the one from before the last save. Save slate puts it in the file's place."
     ok("Edit says that a newer version wrote it, and what can be done", said(want), True); key("alt", "c"); time.sleep(.6)
     open_(); choose("mine.json"); w = window()
     ok("a panel in a newer form is not added: it says why, the panels are as they were, and that file is as it was", (w["said"], w["panels"], sum_("mine.json"), review()), ([NEWER_FILE], ["Browser", "Listening"], mine, None))
-    # A change in the list of panels has to be saved too. It asks first, like Save panel in the editor.
+    # A change in the list of panels has to be saved too. It asks first, like Save slate in the editor.
     close(); open_(); mark("Listening", asks=True); ok("another panel is put in use: nothing is written, and a question", (CANT_READ in names(), p15.digest()), (True, that)); press("Cancel"); time.sleep(.6)
     ok("Cancel: all as before, with the file as it was", (window()["marked"], p15.digest(), ls()), (["Browser"], that, ["panels.backup.json", "panels.json"])); close(); end()
     ok("after a start, a look, a question and an end, the file of panels is still as it was, with nothing next to it but the save before", (p15.digest(), ls()), (that, ["panels.backup.json", "panels.json"]))

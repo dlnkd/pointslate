@@ -7,8 +7,8 @@ use pointslate_core::store::Denied;
 use super::*;
 
 /// The kit's words for a name that is taken, and what to do about it.
-const TAKEN: &str = "A panel with this name already exists. Give this one another name to add it.";
-const UNCHANGED: &str = "Your panels are as they were.";
+const TAKEN: &str = "A slate with this name already exists. Give this one another name to add it.";
+const UNCHANGED: &str = "Your slates are as they were.";
 
 /// The window that shows a panel from a file.
 pub(super) struct Review {
@@ -87,7 +87,7 @@ impl Ui {
             return;
         }
         let (json, all) = (gtk::FileFilter::new(), gtk::FileFilter::new());
-        json.set_name(Some("Panels"));
+        json.set_name(Some("Slates"));
         json.add_pattern("*.json");
         json.add_pattern("*.JSON");
         all.set_name(Some("All files"));
@@ -95,7 +95,7 @@ impl Ui {
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&json);
         filters.append(&all);
-        let chooser = gtk::FileDialog::builder().title("Import a panel").modal(true).accept_label("_Open").filters(&filters).build();
+        let chooser = gtk::FileDialog::builder().title("Import a slate").modal(true).accept_label("_Open").filters(&filters).build();
         // The desktop's window for choosing a file is not PointSlate's, and the panel must not lie over its buttons.
         self.choosing.set(true);
         self.draw();
@@ -129,7 +129,7 @@ impl Ui {
                 Ok(Ok(panel)) => panel,
                 Ok(Err(refusal)) => {
                     println!("import: refused: {}", refusal.reason.code());
-                    ui.show_profiles(Some(&format!("That file isn't a panel that PointSlate can add. {refusal} {UNCHANGED}")));
+                    ui.show_profiles(Some(&format!("That file isn't a slate that PointSlate can add. {refusal} {UNCHANGED}")));
                     return;
                 }
                 Err(error) => {
@@ -148,7 +148,7 @@ impl Ui {
     fn open_review(self: &Rc<Self>, parent: &gtk::ApplicationWindow, panel: Profile) {
         self.close_review();
         let intro = gtk::Label::builder()
-            .label("This is the panel in the file. Nothing of it is in use until you add it, and its buttons can't be pressed here.")
+            .label("This is the slate in the file. Nothing of it is in use until you add it, and its buttons can't be pressed here.")
             .wrap(true)
             .max_width_chars(48)
             .xalign(0.0)
@@ -159,10 +159,10 @@ impl Ui {
             tile.draw(button, false, false, None, None);
         }
         let picture = gtk::Box::builder().css_classes(["slate"]).accessible_role(gtk::AccessibleRole::Img).build();
-        picture.update_property(&[gtk::accessible::Property::Label("A picture of the panel in the file")]);
+        picture.update_property(&[gtk::accessible::Property::Label("A picture of the slate in the file")]);
         picture.append(&grid);
         let scaled = Scaled::new(&picture);
-        scaled.resize(tile::picture_scale(grid_of(&panel)), grid_of(&panel));
+        scaled.resize(tile::picture_scale(grid_of(&panel)), grid_of(&panel), placement::PADDING);
         let picture = tile::picture_frame(&scaled);
         // Whatever a label says, this is what the button does. The two are in columns of their own, so that no label
         // can pass for a part of what PointSlate says.
@@ -200,12 +200,12 @@ impl Ui {
         // Always there, with room for two lines, so that the window keeps its size when there is something to say.
         let message = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
         let cancel = gtk::Button::with_mnemonic("_Cancel");
-        let add = gtk::Button::with_mnemonic("_Add panel");
+        let add = gtk::Button::with_mnemonic("_Add slate");
         add.add_css_class("suggested-action");
         // The keyboard starts in the name. A screen reader gets what the buttons do with the button that adds them.
         add.update_property(&[gtk::accessible::Property::Description(&format!("Its buttons: {}.", spoken.join("; ")))]);
         let parts = [intro.upcast_ref::<gtk::Widget>(), picture.upcast_ref(), does.upcast_ref(), naming.upcast_ref(), message.upcast_ref()];
-        let window = dialog(&self.app, "Import a panel", &parts, &[&cancel, &add]);
+        let window = dialog(&self.app, "Import a slate", &parts, &[&cancel, &add]);
         window.set_transient_for(Some(parent));
         window.set_modal(true);
         window.set_destroy_with_parent(true);
@@ -238,7 +238,6 @@ impl Ui {
             }
             glib::Propagation::Proceed
         });
-        self.follow_size(&window);
         self.review.replace(Some(Review { window: window.clone(), name, add, message, panel }));
         self.show_review();
         window.present();

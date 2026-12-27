@@ -4,20 +4,20 @@ use pointslate_core::placement::{Corner, Grip, MAX_SIZE, Place, Placement, fit, 
 
 #[test]
 fn the_panel_is_as_large_as_its_buttons_need() {
-    assert_eq!([(1, 1), (3, 2), (6, 1), (1, 6)].map(full_size), [(162, 124), (434, 222), (842, 124), (162, 614)]);
-    assert_eq!([70, 100, 101, 300].map(|scale| size_at(scale, (3, 2))), [(304, 156), (434, 222), (439, 225), (1302, 666)]);
+    assert_eq!([(1, 1), (3, 2), (6, 1), (1, 6)].map(|grid| full_size(grid, 16)), [(162, 124), (434, 222), (842, 124), (162, 614)]);
+    assert_eq!([70, 100, 101, 300].map(|scale| size_at(scale, (3, 2), 16)), [(304, 156), (434, 222), (439, 225), (1302, 666)]);
 }
 
 #[test]
 fn a_panel_that_does_not_fit_gets_smaller() {
     let screen = (1280, 800);
-    assert_eq!([70, 100, 294].map(|scale| fit(scale, (3, 2), screen)), [70, 100, 294]);
-    assert_eq!(fit(300, (3, 2), screen), 294, "by its width");
-    assert_eq!(fit(100, (1, 16), screen), 50, "by its height, and below what the user could choose");
-    assert_eq!((fit(100, (3, 2), (100, 50)), fit(100, (3, 2), (0, 0))), (25, 25), "nothing fits here");
+    assert_eq!([70, 100, 294].map(|scale| fit(scale, (3, 2), 16, screen)), [70, 100, 294]);
+    assert_eq!(fit(300, (3, 2), 16, screen), 294, "by its width");
+    assert_eq!(fit(100, (1, 16), 16, screen), 50, "by its height, and below what the user could choose");
+    assert_eq!((fit(100, (3, 2), 16, (100, 50)), fit(100, (3, 2), 16, (0, 0))), (25, 25), "nothing fits here");
     for grid in [(1, 1), (3, 2), (16, 16), (5, 9)] {
         for scale in 25..=300 {
-            let (width, height) = size_at(fit(scale, grid, screen), grid);
+            let (width, height) = size_at(fit(scale, grid, 16, screen), grid, 16);
             assert!(width <= screen.0 && height <= screen.1, "{grid:?} at {scale}: {width}x{height}");
         }
     }
@@ -25,8 +25,8 @@ fn a_panel_that_does_not_fit_gets_smaller() {
 
 #[test]
 fn only_the_corners_resize() {
-    let size = full_size((3, 2));
-    let at = |x: i32, y: i32, scale| Grip::at((f64::from(x), f64::from(y)), scale, size_at(scale, (3, 2)));
+    let size = full_size((3, 2), 16);
+    let at = |x: i32, y: i32, scale| Grip::at((f64::from(x), f64::from(y)), scale, size_at(scale, (3, 2), 16));
     assert_eq!(at(3, 3, 100), Some(Grip { left: true, top: true }));
     assert_eq!(at(size.0 - 3, 20, 100), Some(Grip { left: false, top: true }));
     assert_eq!(at(20, size.1 - 3, 100), Some(Grip { left: true, top: false }));
@@ -42,7 +42,7 @@ fn only_the_corners_resize() {
 #[test]
 fn pulling_a_corner_keeps_the_opposite_one_where_it_is() {
     let (grid, at, size, screen) = ((3, 2), (400, 300), (434, 222), (1280, 800));
-    let pull = |left, top, by| Grip { left, top }.pull(by, grid, at, size, screen);
+    let pull = |left, top, by| Grip { left, top }.pull(by, (grid, 16), at, size, screen);
     assert_eq!(pull(false, false, (217.0, 111.0)), (150, at));
     assert_eq!(pull(true, true, (-217.0, -111.0)), (150, (834 - 651, 522 - 333)));
     assert_eq!(pull(true, false, (-217.0, 111.0)), (150, (834 - 651, 300)));
@@ -73,7 +73,7 @@ fn every_placement_comes_back_from_its_file() {
     for place in corners.chain([Place::At(0, 0), Place::At(3014, 1128)]) {
         for scale in [25, 70, 100, 137, 300] {
             for screen in [None, Some("DP-1".to_owned()), Some("odd \"name\" \\ é".to_owned())] {
-                let placement = Placement { place, scale, screen };
+                let placement = Placement { place, scale, padding: 16, screen };
                 assert_eq!(Placement::from_json(placement.to_json().as_bytes()), Some(placement));
             }
         }
@@ -84,12 +84,15 @@ fn every_placement_comes_back_from_its_file() {
 fn older_files_still_count() {
     for shown in ["panel", "handle"] {
         let file = format!("{{\"version\":1,\"corner\":\"top-left\",\"size\":\"large\",\"shown\":\"{shown}\",\"screen\":\"DP-2\"}}\n");
-        let want = Placement { place: Place::Corner(Corner::TopLeft), scale: 126, screen: Some("DP-2".to_owned()) };
+        let want = Placement { place: Place::Corner(Corner::TopLeft), scale: 126, padding: 16, screen: Some("DP-2".to_owned()) };
         assert_eq!(Placement::from_json(file.as_bytes()), Some(want));
         assert_eq!(Placement::from_json(file.replace("\"version\":1", "\"version\":2").as_bytes()), None);
     }
     let file = "{\"version\":2,\"x\":627,\"y\":140,\"size\":\"standard\",\"screen\":\"\"}\n";
-    assert_eq!(Placement::from_json(file.as_bytes()), Some(Placement { place: Place::At(627, 140), scale: 100, screen: None }));
+    assert_eq!(
+        Placement::from_json(file.as_bytes()),
+        Some(Placement { place: Place::At(627, 140), scale: 100, padding: 16, screen: None })
+    );
     let file = file.replace("\"x\":627,\"y\":140", "\"corner\":\"bottom-right\"").replace("standard", "compact");
     assert_eq!(Placement::from_json(file.as_bytes()), Some(Placement { scale: 77, ..Placement::default() }));
 }
@@ -107,9 +110,9 @@ fn anything_else_is_refused() {
         good.clone() + "{}",
         "[]".to_owned(),
         "\0".repeat(good.len()),
-        changed("\"version\":3", "\"version\":4"),
-        changed("\"version\":3", "\"version\":2"),
-        changed("\"version\":3", "\"version\":\"3\""),
+        changed("\"version\":4", "\"version\":5"),
+        changed("\"version\":4", "\"version\":3"),
+        changed("\"version\":4", "\"version\":\"4\""),
         changed("\"corner\":\"bottom-right\"", "\"x\":1"),
         changed("\"corner\":\"bottom-right\"", "\"x\":-1,\"y\":1"),
         changed("\"corner\":\"bottom-right\"", "\"x\":1.5,\"y\":1"),
@@ -129,4 +132,19 @@ fn anything_else_is_refused() {
     for file in bad {
         assert_eq!(Placement::from_json(file.as_bytes()), None, "{:?}", &file[..file.len().min(120)]);
     }
+}
+
+#[test]
+fn the_space_around_the_buttons_is_the_users_choice() {
+    assert_eq!([4, 16, 80].map(|padding| full_size((3, 2), padding)), [(410, 198), (434, 222), (562, 350)]);
+    assert_eq!(size_at(50, (3, 2), 80), (281, 175), "it gets smaller with the rest");
+    let wide = Placement { padding: 40, scale: 90, place: Place::At(5, 6), screen: None };
+    assert_eq!(wide.to_json(), "{\"version\":4,\"x\":5,\"y\":6,\"scale\":90,\"padding\":40,\"screen\":\"\"}\n");
+    assert_eq!(Placement::from_json(wide.to_json().as_bytes()), Some(wide.clone()));
+    for bad in ["3", "81", "-4", "4.5", "\"16\""] {
+        let file = wide.to_json().replace("\"padding\":40", &format!("\"padding\":{bad}"));
+        assert_eq!(Placement::from_json(file.as_bytes()), None, "{bad}");
+    }
+    let before = Placement::from_json(br#"{"version":3,"x":5,"y":6,"scale":90,"screen":""}"#);
+    assert_eq!(before, Some(Placement { padding: 16, ..wide }), "from before there was a choice");
 }

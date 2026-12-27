@@ -1,7 +1,7 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|over|blank|says|edit|many|columns|lock]...
 """
-import json, sys
+import json, re, sys
 from drive import *
 
 def saved(): return json.loads(sh(f"cat {STATE}/placement.json"))
@@ -32,10 +32,10 @@ def tray():
     click(*s["tile"]); time.sleep(.4); ok("a press where it was sends nothing", keys(), n + 2); click(400, 200)
     click(*at); time.sleep(.8); ok("another one brings it back where it was", box(), s["box"]); click(*s["tile"]); time.sleep(.4); ok("and it works", keys(), n + 4)
     click(*at, which="right"); time.sleep(1); text("e"); time.sleep(2)
-    png = shot(f"{OUT}/p25-edit.png"); ok("the menu opens the editing window", "Save panel" in names(), True)
-    key("alt", "c"); time.sleep(.8); ok("which has the keyboard: Alt+C closes it", "Save panel" in names(), False)
+    png = shot(f"{OUT}/p25-edit.png"); ok("the menu opens the editing window", "Save slate" in names(), True)
+    key("alt", "c"); time.sleep(.8); ok("which has the keyboard: Alt+C closes it", "Save slate" in names(), False)
     def pick(downs): click(*at, which="right"); time.sleep(1); shot(f"{OUT}/p25-menu.png"); [key("down") for _ in range(downs)]; key("ret"); time.sleep(1)
-    pick(3); ok("the menu has the panels: Listening is on the screen now, without a window", ("New tab, Ctrl+T" in names(), "Save panel" in names(), json.loads(sh(f"cat {CONFIG}/panels.json"))["active"]), (False, False, 1))
+    pick(3); ok("the menu has the panels: Listening is on the screen now, without a window", ("New tab, Ctrl+T" in names(), "Save slate" in names(), json.loads(sh(f"cat {CONFIG}/panels.json"))["active"]), (False, False, 1))
     click(*at); time.sleep(.8); pick(2); ok("choosing one while the panel is hidden shows it", (box(), "New tab, Ctrl+T" in names()), (s["box"], True))
     sh("systemctl --user restart plasma-plasmashell"); time.sleep(9); at = icon(); ok("after Plasma's own panel started again the icon is back", bool(at), True)
     click(*at); time.sleep(.8); ok("and works", gone(), None); sh(RUN); time.sleep(1); ok("starting PointSlate again shows the panel", box(), s["box"])
@@ -74,13 +74,13 @@ def record():
     s = begin(); menu(); act(first())
     for codes, want in ((("alt", "s"), "Alt+S"), (("meta_l", "d"), "Meta+D"), (("alt", "f4"), "Alt+F4"), (("ctrl", "alt", "shift", "pgdn"), "Ctrl+Alt+Shift+Page Down"), (("tab",), "Tab"), (("ctrl", "shift", "1"), "Ctrl+Shift+1"), (("ctrl", "esc"), "Ctrl+Escape"), (("ret",), "Enter"), (("alt", "tab"), "Alt+Tab")):
         ok(f"recorded: {want}", take(*codes), f"Button 1, New tab, {want}")
-    ok("none of them did anything else", ("Save panel" in names(), sh(f"ls {CONFIG}/panels.json 2>/dev/null; true")), (True, ""))
+    ok("none of them did anything else", ("Save slate" in names(), sh(f"ls {CONFIG}/panels.json 2>/dev/null; true")), (True, ""))
 def send():
     s = begin(); menu(); act(first()); take("alt", "tab")
     act("Record shortcut"); shot(f"{OUT}/p25-record.png"); key("esc"); time.sleep(.5); ok("Escape leaves it, and the window stays", first(), "Button 1, New tab, Alt+Tab")
     ok("Shift alone isn't one", take("shift"), "Button 1, New tab, Alt+Tab"); key("alt", "shift", "f7"); time.sleep(.5); ok("it waits for the key", first(), "Button 1, New tab, Alt+Shift+F7")
     act("Undo"); ok("Undo takes it back", first(), "Button 1, New tab, Alt+Tab"); take("alt", "shift", "f7"); shot(f"{OUT}/p25-recorded.png"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8)
-    ok("afterwards the window's own keys work: saved and closed", ("Save panel" in names(), "New tab, Alt+Shift+F7" in names()), (False, True))
+    ok("afterwards the window's own keys work: saved and closed", ("Save slate" in names(), "New tab, Alt+Shift+F7" in names()), (False, True))
     click(400, 200); n = keys(); l, t, *_ = where()["box"]; click(l + 81, t + 62); time.sleep(.5); ok("the panel sends it", (keys() - n, sh("grep -a '^down\\|^up' ps/receiver.log | tail -6").split("\n")[2:3], log("^tap")[-1].split(": ")[1]), (3, ["down F7"], "Sent Alt+Shift+F7."))
     menu(); act(first()); take("meta_l", "d"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); click(400, 200); f = focus(); click(l + 81, t + 62); time.sleep(1.5); shot(f"{OUT}/p25-desktop.png"); ok("the desktop's own too: Meta+D shows the desktop", focus() - f, 1); click(l + 81, t + 62); time.sleep(1)
 
@@ -99,6 +99,35 @@ def colors():
     sh("pkill -x pointslate; sleep .4"); globals()["panel"](); l, t, *_ = box(); got = Image.open(shot(f"{OUT}/p25-own.png")).convert("RGB").getpixel((l + 24, t + 24)); ok("after a new start", "#%02x%02x%02x" % got, color)
     menu(); act(on(3)); ok("and it is still saved", saved_ones(), [f"Saved color 1, {color}"]); ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
 
+def over():
+    """With the editing window open: the slate is above every window, wherever it is dragged, and its padding can be set."""
+    s = begin(allow=False); menu(); time.sleep(.5); l, t, r, b = s["box"]
+    def there(dx, dy):
+        im = Image.open(shot(f"{OUT}/p25-over.png")).convert("RGB"); return all(im.getpixel((l + dx + x, t + dy + y)) == (0x6d, 0xa4, 0x90) for x, y in ((24, 24), (138, 24), (24, 98)))
+    ok("over the editing window when that opens", there(0, 0), True)
+    a = (l + 60, t + 6); move(*a); time.sleep(.2); button(True); seen_there = []; at = (0, 0)
+    for to in ((-200, -100), (-500, -300), (-800, -480), (-300, -460), (-40, -200)):
+        for n in range(1, 11): move(a[0] + at[0] + (to[0] - at[0]) * n / 10, a[1] + at[1] + (to[1] - at[1]) * n / 10); time.sleep(.015)
+        at = to; time.sleep(.15); seen_there.append(there(*to))
+    button(False); time.sleep(.5); ok("and all the way while it is dragged across it", seen_there, [True] * 5); ok("and after", (there(*at), sh("pgrep -xc pointslate")), (True, "1")); shot(f"{OUT}/p25-dropped.png")
+    key("alt", "c"); time.sleep(.6)
+    def pad(count): sh(f"echo {base64.b64encode(COLUMNS.replace('COUNT', str(count)).replace('WHICH', 'o.get_value_iface().get_maximum_value() == 80').encode()).decode()} | base64 -d | timeout 20 python3 -"); time.sleep(.6)
+    for space in (60, 4):
+        menu(); pad(space); shot(f"{OUT}/p25-pad{space}.png"); key("alt", "c"); time.sleep(.7); got = box(); shot(f"{OUT}/p25-padded{space}.png"); ok(f"edge padding {space}", (size(got), saved()["padding"]), ((402 + 2 * space, 190 + 2 * space), space))
+    drag((got[0] + 200, got[1] + 1), (got[0] + 100, got[1] - 99)); now = box(); ok("a thin edge still drags", near(now, (got[0] - 100, got[1] - 100, got[2] - 100, got[3] - 100), 1) or now, True)
+    sh("pkill -x pointslate; sleep .4"); globals()["panel"](); ok("it is there after a new start", box(), now)
+    menu(); key("alt", "o"); time.sleep(.5); key("alt", "c"); time.sleep(.6); ok("Reset size and position leaves it", (saved()["padding"], size(box())), (4, (410, 198)))
+
+def blank():
+    def file(): return json.loads(sh(f"cat {CONFIG}/panels.json"))
+    begin(allow=False); menu(); shot(f"{OUT}/p25-window.png"); act("Add new slate"); time.sleep(.8); shot(f"{OUT}/p25-blank.png")
+    ok("a new slate has no buttons", (file()["panels"][2]["name"], file()["panels"][2]["buttons"], [n for n in names() if n.startswith("Button")]), ("New slate", [], []))
+    key("alt", "c"); time.sleep(.8); got = box(); shot(f"{OUT}/p25-blankone.png"); ok("it is on the screen, one place large", size(got), (162, 124)); drag((got[0] + 80, got[1] + 60), (got[0] - 220, got[1] - 40)); ok("and can be dragged anywhere", near(box()[:2], (got[0] - 300, got[1] - 100), 1), True)
+    sh("pkill -x pointslate; sleep .4"); globals()["panel"](); ok("it is there after a new start", size(box()), (162, 124))
+    menu(); act("Empty place, row 1, column 1"); act("Add"); act("Empty place, row 1, column 2"); act("Add"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); ok("two buttons: as large as those", size(box()), (298, 124))
+    menu(); act("Add new slate"); time.sleep(.8); ok("the next one gets a number", file()["panels"][3]["name"], "New slate 2"); ok("nothing says panel", [n for n in names() if re.search("panel", n, re.I)], [])
+    ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
+
 def says_():
     s = begin(allow=False); ok("nothing to say at first", says(), None); request("deny"); ok("refused: the window says so, not the panel", (says(), "Try again" in names()), (None, True)); key("esc"); time.sleep(.6)
     request("allow"); click(400, 200); n = keys(); click(*s["tile"]); time.sleep(.5); ok("it worked: nothing to say", (keys() - n, says()), (2, None))
@@ -114,16 +143,16 @@ def edit():
     def mark(name):
         """Marks the panel next to the one in use, with the keyboard: from its name back to the list, and then up or down."""
         key("alt", "n"); time.sleep(.2); key("shift", "tab"); time.sleep(.2); key("down" if name == "Listening" else "up"); time.sleep(.8)
-    begin(allow=False); menu(); ok("every panel is in the list, and the draft is of the marked one", (rows(), "Button 1, New tab, Ctrl+T" in names(), usable("Save panel")), (["Browser", "Listening"], True, [False]))
+    begin(allow=False); menu(); ok("every panel is in the list, and the draft is of the marked one", (rows(), "Button 1, New tab, Ctrl+T" in names(), usable("Save slate")), (["Browser", "Listening"], True, [False]))
     shot(f"{OUT}/p25-window.png"); mark("Listening"); ok("marking the other one: its draft, and it is on the screen", ("Button 1, New tab, Ctrl+T" in names(), any(n.startswith("Button 1,") for n in names())), (False, True))
-    first = next(n for n in names() if n.startswith("Button 1,")); act(first); act("Remove"); ok("a change can be saved", usable("Save panel"), [True])
+    first = next(n for n in names() if n.startswith("Button 1,")); act(first); act("Remove"); ok("a change can be saved", usable("Save slate"), [True])
     mark("Browser"); shot(f"{OUT}/p25-ask.png"); ok("another panel is marked now: a question first", "Save your changes to “Listening” first?" in names(), True)
-    act("Keep editing"); ok("Keep editing: the draft is still there", (first in names(), usable("Save panel")), (False, [True]))
-    mark("Browser"); act("Save them"); time.sleep(.8); ok("Save them: saved, and then the other panel", ("Button 1, New tab, Ctrl+T" in names(), usable("Save panel")), (True, [False]))
+    act("Keep editing"); ok("Keep editing: the draft is still there", (first in names(), usable("Save slate")), (False, [True]))
+    mark("Browser"); act("Save them"); time.sleep(.8); ok("Save them: saved, and then the other panel", ("Button 1, New tab, Ctrl+T" in names(), usable("Save slate")), (True, [False]))
     mark("Listening"); ok("the change is there", first in names(), False)
     act("Restore previous save"); time.sleep(.4); mark("Browser"); act("Discard them"); time.sleep(.6); mark("Listening"); ok("Discard them: gone", first in names(), False)
-    act("Add Browser"); time.sleep(.6); ok("added", rows(), ["Browser", "Listening", "Browser 2"]); act("Delete"); time.sleep(.6); act("Delete it"); time.sleep(.6); ok("deleted", rows(), ["Browser", "Listening"])
-    key("esc"); time.sleep(.8); ok("Escape closes the window", "Save panel" in names(), False)
+    act("Add new slate"); time.sleep(.6); ok("added", rows(), ["Browser", "Listening", "New slate"]); act("Delete"); time.sleep(.6); act("Delete it"); time.sleep(.6); ok("deleted", rows(), ["Browser", "Listening"])
+    key("esc"); time.sleep(.8); ok("Escape closes the window", "Save slate" in names(), False)
     # GTK says one thing itself about every window like the panel, once a program reads the windows out. It means nothing.
     ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL") if "set_a11y_properties" not in line], [])
 
@@ -138,7 +167,7 @@ def columns():
     begin(allow=False)
     def columns(count):
         """Types a number into the field for the columns: it is the stop before the draft."""
-        sh(f"echo {base64.b64encode(COLUMNS.replace('COUNT', str(count)).encode()).decode()} | base64 -d | timeout 20 python3 -"); time.sleep(.7)
+        sh(f"echo {base64.b64encode(COLUMNS.replace('COUNT', str(count)).replace('WHICH', 'o.get_value_iface().get_maximum_value() == 16').encode()).decode()} | base64 -d | timeout 20 python3 -"); time.sleep(.7)
     menu(); columns(6); shot(f"{OUT}/p25-bar.png"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); got = box(); ok("six columns: one row", (size(got), grid()), ((842, 124), (3, 6, 1, 6)))
     menu(); columns(1); shot(f"{OUT}/p25-column.png"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); got = box(); ok("one column", (grid(), size(got)), ((3, 1, 6, 6), (162, 614)))
     menu(); act("Button 1, New tab, Ctrl+T"); act("Remove"); act("Button 2, Next tab, Ctrl+Tab"); act("Remove"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); got = box(); shot(f"{OUT}/p25-four.png"); ok("fewer buttons: a smaller panel, without the empty places above", (grid()[3], size(got)), (4, (162, 418)))
@@ -158,7 +187,7 @@ desk = Atspi.get_desktop(0)
 for n in range(desk.get_child_count()):
     if desk.get_child_at_index(n).get_name() == 'pointslate':
         for o in walk(desk.get_child_at_index(n)):
-            if o.get_role_name() == 'spin button': o.get_value_iface().set_current_value(COUNT)"""
+            if o.get_role_name() == 'spin button' and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

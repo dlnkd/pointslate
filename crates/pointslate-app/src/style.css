@@ -1,7 +1,9 @@
 /* Colours from docs/kit/design/Interaction-Spec.md. The panel is laid out at one size, which pointslate_core::placement
    has too, and is drawn larger or smaller as a whole. */
 window.panel, window.message-window { background: none; }
-.slate { background: #18263b; color: #ffffff; border-radius: 16px; padding: 16px; }
+/* The space around the buttons is the user's choice, so it isn't here: see Scaled. */
+.slate { background: #18263b; color: #ffffff; border-radius: 16px; }
+.slate .blank { color: #c3ccd8; font-size: 14px; }
 .slate button { border: none; border-radius: 10px; box-shadow: none; color: #ffffff; }
 /* What the panel has to say, next to it, for a moment. */
 .message { background: #22344f; color: #ffffff; font-size: 14px; border: 1px solid #677b99; border-radius: 12px; padding: 10px 14px; }

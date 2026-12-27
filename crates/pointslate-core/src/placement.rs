@@ -19,7 +19,9 @@ named!(Corner { TopLeft = "top-left", TopRight = "top-right", BottomLeft = "bott
 /// is dragged and, at its corners, resized. The sizes in style.css are these too.
 pub const TILE: (i32, i32) = (130, 92);
 pub const GAP: i32 = 6;
+/// As much as the user wants it to be, and this much until they say. It gets larger and smaller with the rest.
 pub const PADDING: i32 = 16;
+pub const PADDINGS: std::ops::RangeInclusive<i32> = 4..=80;
 
 /// How small and how large the user can make the panel, in percent. The words on its buttons can still be read at the
 /// least.
@@ -28,21 +30,21 @@ pub const SCALES: std::ops::RangeInclusive<i32> = 70..=300;
 /// smaller than this.
 const LEAST: i32 = 25;
 
-/// The width and height of a panel with this many columns and rows, at 100%.
-pub const fn full_size((columns, rows): (u8, u8)) -> (i32, i32) {
+/// The width and height of a panel with this many columns and rows, and this much space around them, at 100%.
+pub const fn full_size((columns, rows): (u8, u8), padding: i32) -> (i32, i32) {
     let (columns, rows) = (columns as i32, rows as i32);
-    (2 * PADDING + columns * (TILE.0 + GAP) - GAP, 2 * PADDING + rows * (TILE.1 + GAP) - GAP)
+    (2 * padding + columns * (TILE.0 + GAP) - GAP, 2 * padding + rows * (TILE.1 + GAP) - GAP)
 }
 
 /// The same at another scale. Everything on the panel gets larger and smaller together.
-pub const fn size_at(scale: i32, grid: (u8, u8)) -> (i32, i32) {
-    let (width, height) = full_size(grid);
+pub const fn size_at(scale: i32, grid: (u8, u8), padding: i32) -> (i32, i32) {
+    let (width, height) = full_size(grid, padding);
     ((width * scale + 99) / 100, (height * scale + 99) / 100)
 }
 
 /// The scale up to this one at which all of a panel is on a screen.
-pub fn fit(scale: i32, grid: (u8, u8), (width, height): (i32, i32)) -> i32 {
-    let full = full_size(grid);
+pub fn fit(scale: i32, grid: (u8, u8), padding: i32, (width, height): (i32, i32)) -> i32 {
+    let full = full_size(grid, padding);
     scale.min(width * 100 / full.0).min(height * 100 / full.1).max(LEAST)
 }
 
@@ -66,8 +68,15 @@ impl Grip {
 
     /// The scale and the place of a panel after this corner was pulled by this much. The opposite corner stays where it is,
     /// and all of the panel stays on its screen. `at` and `size` are from before.
-    pub fn pull(self, by: (f64, f64), grid: (u8, u8), at: (i32, i32), size: (i32, i32), screen: (i32, i32)) -> (i32, (i32, i32)) {
-        let full = full_size(grid);
+    pub fn pull(
+        self,
+        by: (f64, f64),
+        (grid, padding): ((u8, u8), i32),
+        at: (i32, i32),
+        size: (i32, i32),
+        screen: (i32, i32),
+    ) -> (i32, (i32, i32)) {
+        let full = full_size(grid, padding);
         let pulled = |size: i32, by: f64, back: bool| f64::from(size) + if back { -by } else { by };
         let (width, height) = (pulled(size.0, by.0, self.left), pulled(size.1, by.1, self.top));
         let (w, h) = (f64::from(full.0), f64::from(full.1));
@@ -76,8 +85,8 @@ impl Grip {
         let end = (at.0 + size.0, at.1 + size.1);
         let room = (if self.left { end.0 } else { screen.0 - at.0 }, if self.top { end.1 } else { screen.1 - at.1 });
         let scale = ((wanted * 100.0).round() as i32).clamp(*SCALES.start(), *SCALES.end());
-        let scale = fit(scale, grid, room);
-        let size = size_at(scale, grid);
+        let scale = fit(scale, grid, padding, room);
+        let size = size_at(scale, grid, padding);
         (scale, (if self.left { end.0 - size.0 } else { at.0 }, if self.top { end.1 - size.1 } else { at.1 }))
     }
 
@@ -101,6 +110,8 @@ pub struct Placement {
     pub place: Place,
     /// In percent, as the user left it. On a small screen the panel can be smaller: see [`fit`].
     pub scale: i32,
+    /// The space around the buttons, in pixels at 100%.
+    pub padding: i32,
     /// The connector of the screen that the user chose, such as "DP-1". Without one, the desktop decides. The name stays
     /// while that screen is unplugged, so that the panel goes back to it later.
     pub screen: Option<String>,
@@ -108,7 +119,7 @@ pub struct Placement {
 
 impl Default for Placement {
     fn default() -> Self {
-        Self { place: Place::Corner(Corner::BottomRight), scale: 100, screen: None }
+        Self { place: Place::Corner(Corner::BottomRight), scale: 100, padding: PADDING, screen: None }
     }
 }
 
@@ -144,7 +155,7 @@ impl Placement {
             Place::Corner(corner) => format!("\"corner\":\"{}\"", corner.name()),
             Place::At(x, y) => format!("\"x\":{x},\"y\":{y}"),
         };
-        format!("{{\"version\":3,{place},\"scale\":{},\"screen\":{screen}}}\n", self.scale)
+        format!("{{\"version\":4,{place},\"scale\":{},\"padding\":{},\"screen\":{screen}}}\n", self.scale, self.padding)
     }
 
     /// Returns None for anything that no version of PointSlate writes. The panel then goes to its normal place.
@@ -156,12 +167,22 @@ impl Placement {
         let is = |version: &Tree, wanted: i64| version.int() == Some(wanted);
         let build = |place: Place, scale: i32, screen: Tree| {
             let screen = Some(screen.text()?).filter(|name| !name.is_empty());
-            Some(Self { place, scale, screen })
+            Some(Self { place, scale, padding: PADDING, screen })
         };
         let scale = |scale: &Tree| scale.int().and_then(|n| i32::try_from(n).ok()).filter(|n| (LEAST..=*SCALES.end()).contains(n));
         let corner = |corner: Tree| corner.one_of(Corner::ALL, Corner::name).map(Place::Corner);
         // Nobody has a screen that is larger. What doesn't fit on this one is put right by [`Place::on`].
         let part = |number: &Tree| number.int().and_then(|n| i32::try_from(n).ok()).filter(|n| (0..=100_000).contains(n));
+        let padding = |padding: &Tree| padding.int().and_then(|n| i32::try_from(n).ok()).filter(|n| PADDINGS.contains(n));
+        if let Some([version, x, y, size, space, screen]) = tree()?.fields(["version", "x", "y", "scale", "padding", "screen"]) {
+            let placement = is(&version, 4).then(|| build(Place::At(part(&x)?, part(&y)?), scale(&size)?, screen))??;
+            return Some(Self { padding: padding(&space)?, ..placement });
+        }
+        if let Some([version, place, size, space, screen]) = tree()?.fields(["version", "corner", "scale", "padding", "screen"]) {
+            let placement = is(&version, 4).then(|| build(corner(place)?, scale(&size)?, screen))??;
+            return Some(Self { padding: padding(&space)?, ..placement });
+        }
+        // From a test build before 0.2.0, where the space around the buttons was always the same.
         if let Some([version, x, y, size, screen]) = tree()?.fields(["version", "x", "y", "scale", "screen"]) {
             return is(&version, 3).then(|| build(Place::At(part(&x)?, part(&y)?), scale(&size)?, screen))?;
         }

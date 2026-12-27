@@ -78,7 +78,7 @@ impl Ui {
                 self.end_access(session);
                 match self.sending.take() {
                     Some((_, chord)) => self.finish(maybe_sent(chord)),
-                    None => self.answer("Keyboard access has ended. The next press on the panel asks for it again."),
+                    None => self.answer("Keyboard access has ended. The next press on the slate asks for it again."),
                 }
             }
             Notice::Lost => {}

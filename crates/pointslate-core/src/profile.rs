@@ -25,7 +25,7 @@ pub const MAX_SIZE: usize = 64 * 1024;
 /// How many lists and objects may be inside each other.
 const MAX_DEPTH: usize = 12;
 
-/// A panel: buttons that don't overlap, at least one.
+/// A panel: buttons that don't overlap. A new one has none yet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Profile {
     name: Text<32>,
@@ -197,12 +197,18 @@ impl Profile {
         Self::from_json(include_bytes!("../presets/listening.json")).expect("a test reads it")
     }
 
+    /// A panel without buttons, for the user to put some on it.
+    pub fn blank() -> Self {
+        let name = Text::new("New slate".to_owned()).expect("it is short");
+        Self::new(name, FIRST_GRID.0, Vec::new()).expect("nothing is in the way of anything")
+    }
+
     /// Checks what no button can tell by itself.
     pub fn new(name: Text<32>, columns: u8, buttons: Vec<Button>) -> Result<Self, Refusal> {
         if columns == 0 || columns > MAX_COLUMNS {
             return Err(Reason::Schema.at("grid"));
         }
-        if buttons.is_empty() || buttons.len() > MAX_BUTTONS {
+        if buttons.len() > MAX_BUTTONS {
             return Err(Reason::Schema.at("buttons"));
         }
         if name.is_blank() {
@@ -292,12 +298,12 @@ impl Profile {
         });
         let grid = grid.filter(|&grid| version > 1 || grid == FIRST_GRID).ok_or(Reason::Schema.at("grid"))?;
         let Tree::List(buttons) = buttons else { return Err(Reason::Schema.at("buttons")) };
-        if version == 1 && buttons.len() > usize::from(FIRST_GRID.0 * FIRST_GRID.1) {
+        // Every version only has what it had when it was made: here, a panel without buttons.
+        if version < 4 && buttons.is_empty() || version == 1 && buttons.len() > usize::from(FIRST_GRID.0 * FIRST_GRID.1) {
             return Err(Reason::Schema.at("buttons"));
         }
         let read = |(index, button)| {
             let button = Button::from_tree(button, grid).map_err(|e| e.on(index))?;
-            // Every version only has what it had when it was made.
             let field = if version == 4 { None } else { button.newer() };
             field.map_or(Ok(button), |field| Err(Reason::Schema.at(field).on(index)))
         };
@@ -317,7 +323,7 @@ impl Profile {
 
     /// The first version of the format that has everything in this panel.
     pub(crate) fn format(&self) -> u8 {
-        if self.buttons.iter().any(|button| button.newer().is_some()) {
+        if self.buttons.is_empty() || self.buttons.iter().any(|button| button.newer().is_some()) {
             4
         } else if self.columns == FIRST_GRID.0 && self.rows() <= FIRST_GRID.1 {
             1

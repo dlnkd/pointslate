@@ -155,7 +155,7 @@ def order():
     for k in ("right", "down", "left", "up"): key(k); time.sleep(.25); way.append(focused().split("|", 1)[1])
     ok("in the draft the arrow keys go to the button on that side", way, [B[1], B[4], B[3], B[0]])
     key("spc"); time.sleep(.3); to("Rose"); key("spc"); time.sleep(.4)
-    whole = B + ["Move", "Wide", "Remove", "Undo", "Label", "Action", "Shift +", "Shortcut"] + SWATCHES + GLYPHS + ["Cancel", "Save panel"]
+    whole = B + ["Move", "Wide", "Remove", "Undo", "Label", "Action", "Shift +", "Shortcut"] + SWATCHES + GLYPHS + ["Cancel", "Save slate"]
     ok("with a button selected and changed: the draft, what is done to the button as a whole, its fields from top to bottom, and the window's buttons", turns(around(), whole), "this round")
     to(B[1]); time.sleep(.3); box = p14.draft_box(); x, y = p14.cell(box, 1); px = Image.open(f"{OUT}/p14.png").convert("RGB").load(); ring = (0xb3, 0xd9, 0xfe)
     ok("the draft's button that has the keyboard has a ring around it, and the one before it has none", ([ring in [px[x - 50 - d, y] for d in range(2, 8)], ring in [px[x - 106 - 50 - d, y] for d in range(2, 8)]]), [True, False])
@@ -165,7 +165,7 @@ def order():
     ok("the list of panels: the list, the name, what is done with a panel, and Close", (focused(), turns(around(), ["Browser", "Name", "Duplicate", "Delete", "Export…", "Add Browser", "Add Listening", "Import…", "Close"])), ("radio button|Browser", "this round"))
     key("alt", "e"); time.sleep(1); ok("its question starts on the answer that keeps the panel", (focused(), turns(around(), ["Keep it", "Delete it"])), ("button|Keep it", "this round")); key("esc"); time.sleep(.8)
     pick("valid-browser.json"); ok("a panel from a file, under a name that is taken: the name, and Cancel", (focused(), turns(around(), ["Name", "Cancel"])), ("text|Name", "this round"))
-    rename("Other"); ok("with a name that is free, Add panel comes last", turns(around(), ["Name", "Cancel", "Add panel"]), "this round"); key("esc"); time.sleep(.8); ok("Escape closes it without adding", (frames(), window()["panels"]), (["PointSlate", "Panels"], ["Browser", "Listening"]))
+    rename("Other"); ok("with a name that is free, Add slate comes last", turns(around(), ["Name", "Cancel", "Add slate"]), "this round"); key("esc"); time.sleep(.8); ok("Escape closes it without adding", (frames(), window()["panels"]), (["PointSlate", "Panels"], ["Browser", "Listening"]))
     key("esc"); time.sleep(.8); again(); key("alt", "m"); time.sleep(1.2)
     ok("the media players, with none open: the keyboard starts on Cancel, which is all there is to press", (focused(), around()), ("button|Cancel", ["Cancel"]))
     p17.player("One"); p17.player("Two"); key("shift", "tab"); time.sleep(.3)
@@ -195,7 +195,7 @@ def says(name, *wanted, wait=1.3):
     open(f"{OUT}/p20a-orca.txt", "a").write(f"{name}\n    {' / '.join(piece for piece in got if piece != '<cut>')}\n")
     ok(name, (missing or cut) and (missing, cut, " / ".join(got)), [])
 DENIED = "Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks. You can still edit and preview this panel."
-DAMAGED = "The file with your saved panel is damaged. This is the panel that PointSlate starts with. Save panel puts it in the file's place."
+DAMAGED = "The file with your saved panel is damaged. This is the panel that PointSlate starts with. Save slate puts it in the file's place."
 NO_NAME = "A name needs something to read, and only characters that can be shown."
 def reader():
     """T17, a screen reader: what Orca says while PointSlate's windows are used with the keyboard. What is only shown, such as why something was refused, has to be said too, and Orca must not stop it for what it says next."""
@@ -238,7 +238,7 @@ def reader():
         key("ctrl", "a"); type_("Listening"); heard()
         pick("text.json"); says("a file that isn't a panel: so, and why", "That file isn't a panel that PointSlate can add. The file isn't complete, valid JSON. Your panels are as they were.", wait=1.8)
         pick("valid-browser.json"); says("a panel from a file: its name, and that the name is taken", "Name", "A panel with this name already exists. Give this one another name to add it.", wait=1.8)
-        key("ctrl", "a"); key("backspace"); says("in that window: no name, so", NO_NAME); type_("Other"); heard(); to("Add panel"); says("the button that adds it says what each of its buttons really does", "Add panel", BROWSER_SAYS); key("esc"); time.sleep(.6); heard()
+        key("ctrl", "a"); key("backspace"); says("in that window: no name, so", NO_NAME); type_("Other"); heard(); to("Add slate"); says("the button that adds it says what each of its buttons really does", "Add slate", BROWSER_SAYS); key("esc"); time.sleep(.6); heard()
         key("alt", "e"); time.sleep(1.2); key("tab"); key("ret"); says("the last panel but one deleted: that, and why this one can't be", "“Listening” was deleted. “Browser” is the panel in use now.", "This is the only panel, and there is always one.", wait=1.8)
         key("esc"); time.sleep(.6); again(); heard(); key("alt", "p"); says("the list opened with one panel: that sentence comes with it", "Panels", "This is the only panel, and there is always one.", wait=1.8); key("esc"); heard()
         again(); heard(); key("alt", "m"); says("no media player: the keyboard starts on Cancel, and the window's line comes with it", "Media player", "Cancel", "No media player is open. Open one, and it will be listed here.", wait=1.8)
@@ -254,7 +254,7 @@ def reader():
     finally:
         orca(False); p17.stop(); sh(f"pkill -x pointslate; rm -f {CONFIG}/panels.json {STATE}/placement.json")
 
-BOTTOM = {"Panel": ["Collapse", "Quit PointSlate", "Close"], "Edit panel": ["Cancel", "Save panel"], "Panels": ["Close"], "Set up shortcuts": ["Not now", "Enable shortcuts"], "Media player": ["Cancel", "Use this player"], "Import a panel": ["Cancel", "Add panel"]}
+BOTTOM = {"Panel": ["Collapse", "Quit PointSlate", "Close"], "Edit panel": ["Cancel", "Save slate"], "Panels": ["Close"], "Set up shortcuts": ["Not now", "Enable shortcuts"], "Media player": ["Cancel", "Use this player"], "Import a panel": ["Cancel", "Add slate"]}
 TITLE = 26
 def fits(window, screen):
     """Whether a window is on the screen whole: no larger than the room above the taskbar and below its own title, with the buttons at its bottom inside it. Returns that, and its size."""
@@ -381,8 +381,8 @@ def touch():
     on("Button 2, Next tab, Ctrl+Tab"); on("Remove", "button"); ok("a tap on another button and on Remove takes it away", p14.short(p14.places())[1], "-")
     on("Button 1, Reopen tab, Ctrl+Shift+T"); on("Wide", "check box"); wide = p14.short(p14.places()); on("Undo", "button"); back = p14.short(p14.places()); on("Wide", "check box")
     ok("Wide, Undo and Wide again", (wide, back), (["Reopen tab", "New tab", "Find", "Address", "Play / pause"], ["Reopen tab", "-", "New tab", "Find", "Address", "Play / pause"])); shot(f"{OUT}/p20a-3-touch.png")
-    on("Save panel", "button"); time.sleep(.6)
-    ok("Save panel", (log("^layout")[-1:], frames()), (["layout: 0x2 restore [rose restore Ctrl+Shift+T] | 2x1 new [mint plus Ctrl+T] | 3x1 find [slate search Ctrl+F] | 4x1 address [slate globe Ctrl+L] | 5x1 toggle [amber play play_pause]"], ["PointSlate"]))
+    on("Save slate", "button"); time.sleep(.6)
+    ok("Save slate", (log("^layout")[-1:], frames()), (["layout: 0x2 restore [rose restore Ctrl+Shift+T] | 2x1 new [mint plus Ctrl+T] | 3x1 find [slate search Ctrl+F] | 4x1 address [slate globe Ctrl+L] | 5x1 toggle [amber play play_pause]"], ["PointSlate"]))
     tap(s["find"]); time.sleep(.7); ok("and the panel itself answers a finger", [line.split(":")[0] for line in tapped()], ["tap 1 by=Touch"])
 
 def still():
