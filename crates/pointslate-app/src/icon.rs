@@ -16,7 +16,9 @@ const SIZE: f64 = 24.0;
 pub const WARNING: Drawing = "M12 3.5L22 20.5H2ZM12 10V14.5M12 17.4V17.5";
 
 /// PointSlate's own pictures, each with what it is called and its drawing. More come from Lucide.
-const OWN: [(Icon, &str, Drawing); 12] = [
+const OWN: [(Icon, &str, Drawing); 13] = [
+    // Only for the list to choose from: a button with this one shows no picture.
+    (Icon::Nothing, "No icon", "M4 8V4H8M11 4H13M16 4H20V8M20 11V13M20 16V20H16M13 20H11M8 20H4V16M4 13V11"),
     (Icon::Plus, "Plus", "M12 4V20M4 12H20"),
     (Icon::NextTab, "Arrow", "M3 8.5H13V4L21 12L13 20V15.5H3"),
     (Icon::Restore, "Turn back", "M4.6 4V9H9.6M4.6 9A8 8 0 1 1 4.6 15"),

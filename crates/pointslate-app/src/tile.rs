@@ -5,7 +5,7 @@
 use gtk::prelude::*;
 use gtk::{graphene, gsk, pango};
 use pointslate_core::placement::{PADDING, full_size, size_at};
-use pointslate_core::profile::{Action, Backdrop, Button};
+use pointslate_core::profile::{Action, Backdrop, Button, Icon};
 
 use crate::chord::Problem;
 use crate::icon::{self, Picture};
@@ -128,8 +128,9 @@ impl TileView {
             .valign(gtk::Align::Center)
             .css_classes(["words"])
             .build();
-        let picture = Picture::new(22, icon::of(button.icon));
-        content.append(&picture.area);
+        if button.icon != Icon::Nothing {
+            content.append(&Picture::new(22, icon::of(button.icon)).area);
+        }
         content.append(&name);
         content.append(&line);
         let color = paint::class(button.color);

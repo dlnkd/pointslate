@@ -57,6 +57,8 @@ FIRST = """    Plus = "plus",
     Star = "star",
     Keyboard = "keyboard",
 """
+# For a button with only words. It has a picture too, for the list to choose from.
+NOTHING = '    Nothing = "none",\n'
 
 def number(text): return f"{float(text):g}"
 
@@ -94,7 +96,7 @@ def main():
         drawing = "".join(absolute(outline(shape)) for shape in xml.parse(folder / f"{name}.svg").getroot())
         icons.append(("".join(part.capitalize() for part in name.split("-")), name, shown or name.replace("-", " ").capitalize(), drawing))
     head = "// Written by tools/icons.py, which says where these come from. Change its list and not this file.\n\n"
-    core = head + "use super::named;\n\nnamed!(Icon {\n" + FIRST + "".join(f'    {v} = "{n}",\n' for v, n, _, _ in icons) + "});\n"
+    core = head + "use super::named;\n\nnamed!(Icon {\n" + FIRST + NOTHING + "".join(f'    {v} = "{n}",\n' for v, n, _, _ in icons) + "});\n"
     (ROOT / "crates/pointslate-core/src/profile/icons.rs").write_text(core)
     rows = "".join(f"    (Icon::{v}, {s!r}, {d!r}),\n".replace("'", '"') for v, _, s, d in icons)
     app = head + "use pointslate_core::profile::Icon;\n\n/// Each picture with what it is called and its drawing.\npub const LUCIDE: &[(Icon, &str, &str)] = &[\n" + rows + "];\n"

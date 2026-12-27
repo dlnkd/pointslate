@@ -15,6 +15,7 @@ named!(Icon {
     Redo = "redo",
     Star = "star",
     Keyboard = "keyboard",
+    Nothing = "none",
     Move = "move",
     Minus = "minus",
     X = "x",

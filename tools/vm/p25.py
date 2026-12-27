@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|ink|icons|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|noicon|ink|icons|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -192,6 +192,12 @@ def ink():
     choose(2); shot(f"{OUT}/p25-inked.png"); store(); one = panels()["buttons"][0].get("text"); close(); light = (255, 255, 255) in words(); menu(); act(first()); choose(1); store(); two = panels()["buttons"][0].get("text"); choose(0); store(); three = panels()["buttons"][0].get("text"); ok("light, dark, automatic", (one, light, two, three), ("light", True, "dark", None))
     ok("the window kept its size", now(), start); key("meta_l", "left"); time.sleep(1.5); shot(f"{OUT}/p25-half.png"); half = now(); ok("half of the screen", half != start and int(half.split()[0]) < 800 or half, True); key("meta_l", "pgup"); time.sleep(1.5); shot(f"{OUT}/p25-max.png"); big = now(); ok("all of it", int(big.split()[0]) >= 1270 or big, True); quiet()
 
+def noicon():
+    """A button with only its words."""
+    l, t, r, b = begin(allow=False)["box"]; menu(); act(first()); start = now(); act("No icon"); store(); shot(f"{OUT}/p25-noicon-edit.png"); ok("saved", (panels()["version"], panels()["buttons"][0]["icon"]), (5, "none")); ok("the window kept its size", now(), start); close(); move(400, 200); time.sleep(.5)
+    im = Image.open(shot(f"{OUT}/p25-noicon.png")).convert("RGB"); im.crop((l - 10, t - 10, r + 10, b + 10)).save(f"{OUT}/p25-noicon-slate.png")
+    top = lambda x: im.crop((x + 40, t + 30, x + 106, t + 44)).getcolors(1 << 12); ok("nothing where the icon was", (len(top(l)), len(top(l + 136)) > 1), (1, True)); quiet()
+
 def player():
     """A media button without a player looks as the user made it, with dashes around it."""
     s = begin(); l, t, r, b = s["box"]; play = (l + 288, t + 114)
@@ -305,5 +311,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])
