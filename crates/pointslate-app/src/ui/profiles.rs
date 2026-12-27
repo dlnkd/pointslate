@@ -97,7 +97,7 @@ impl Ui {
             changes.attach(button, place % 2, place / 2, 1, 1);
         }
         // Always there, with room for its longest text, so that the window keeps its size when there is something to say.
-        let message = gtk::Label::builder().wrap(true).max_width_chars(80).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
+        let message = gtk::Label::builder().wrap(true).max_width_chars(34).xalign(0.0).yalign(0.0).css_classes(["two-lines"]).build();
         // Twelve rows are higher than a small screen has room for, next to everything else.
         let rows = gtk::ScrolledWindow::builder()
             .child(&list)
@@ -110,6 +110,7 @@ impl Ui {
         for part in [rows.upcast_ref::<gtk::Widget>(), count.upcast_ref(), naming.upcast_ref(), changes.upcast_ref()] {
             root.append(part);
         }
+        root.append(&message);
 
         let on = |button: &gtk::Button, act: fn(&Rc<Self>)| {
             let ui = Rc::downgrade(self);

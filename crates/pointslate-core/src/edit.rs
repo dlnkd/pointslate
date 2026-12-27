@@ -2,8 +2,8 @@
 //! nothing here can act.
 
 use crate::profile::{
-    Action, Backdrop, Button, Chord, Color, Icon, Id, Image, Key, Letter, MAX_BUTTONS, MAX_COLUMNS, Media, Paint, Profile, Reason, Refusal,
-    Slot, Span, Text,
+    Action, Backdrop, Button, Chord, Color, Icon, Id, Image, Ink, Key, Letter, MAX_BUTTONS, MAX_COLUMNS, Media, Paint, Profile, Reason,
+    Refusal, Slot, Span, Text,
 };
 
 /// An action with a name and a picture, to choose from a list.
@@ -157,6 +157,11 @@ impl Draft {
                 backdrop.opacity = opacity.min(100);
             }
         });
+    }
+
+    /// Makes the words and the icon dark or light, or leaves that to PointSlate.
+    pub fn set_ink(&mut self, button: usize, ink: Option<Ink>) {
+        self.change(button, |button| button.ink = ink);
     }
 
     /// Shows or hides the line under the name.
@@ -331,6 +336,7 @@ impl Draft {
             color: Color::Slate.into(),
             action: preset.action,
             hint: true,
+            ink: None,
             fill: Backdrop::default(),
         };
         self.edit(None, |now| now.buttons.push(button));

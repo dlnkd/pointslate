@@ -9,8 +9,12 @@ use pointslate_core::placement::{MAX_SIZE, Placement};
 
 /// In a Flatpak, this is inside `~/.var/app/com.dlnkd.PointSlate`.
 fn path() -> PathBuf {
+    path_of("placement.json")
+}
+
+fn path_of(name: &str) -> PathBuf {
     let folder = std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|folder| folder.is_absolute());
-    folder.unwrap_or_else(|| glib::home_dir().join(".local/state")).join("pointslate").join("placement.json")
+    folder.unwrap_or_else(|| glib::home_dir().join(".local/state")).join("pointslate").join(name)
 }
 
 /// The saved placement, or the normal one if there is none, or none that can be read.
@@ -49,11 +53,44 @@ fn save_to(path: &Path, placement: &Placement) -> io::Result<()> {
     fs::rename(&new, path)
 }
 
+const WINDOW: &str = "window-size";
+
+/// How large the user made the editing window, if they did.
+pub fn window_size() -> Option<(i32, i32)> {
+    size_from(&fs::read_to_string(path_of(WINDOW)).ok()?)
+}
+
+fn size_from(text: &str) -> Option<(i32, i32)> {
+    let (width, height) = text.trim().split_once(' ')?;
+    let side = |text: &str| text.parse().ok().filter(|side| (200..=20_000).contains(side));
+    Some((side(width)?, side(height)?))
+}
+
+/// Nothing depends on it, so it does no harm if this doesn't work.
+pub fn save_window_size((width, height): (i32, i32)) {
+    let path = path_of(WINDOW);
+    let text = format!("{width} {height}\n");
+    if size_from(&text).is_some() && window_size() != Some((width, height)) {
+        let folder = path.parent().expect("it is in a folder");
+        if let Err(error) = fs::create_dir_all(folder).and_then(|()| fs::write(&path, text)) {
+            println!("edit: can't save the window's size: {error}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use pointslate_core::placement::{Corner, Place};
 
     use super::*;
+
+    #[test]
+    fn only_a_size_that_a_window_can_have_is_used() {
+        assert_eq!(size_from("1300 900\n"), Some((1300, 900)));
+        for bad in ["", "1300", "1300 0", "-1 -1", "9 9", "1300 900 1", "99999999999 900", "wide high"] {
+            assert_eq!(size_from(bad), None, "{bad:?}");
+        }
+    }
 
     #[test]
     fn a_placement_survives_a_restart_and_a_broken_file_does_no_harm() {

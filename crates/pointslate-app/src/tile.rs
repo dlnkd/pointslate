@@ -138,6 +138,9 @@ impl TileView {
         if fill.show(&button.fill) || button.fill.opacity < BARE {
             root.add_css_class("bare");
         }
+        if let Some(ink) = button.ink {
+            root.add_css_class(&format!("ink-{}", ink.name()));
+        }
         Self { root, hint, line, cue }
     }
 

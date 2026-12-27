@@ -11,8 +11,8 @@ use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS, Part};
 use pointslate_core::palette::{MOST, Palette};
 use pointslate_core::placement::{GAP, PADDING};
 use pointslate_core::profile::{
-    Action, Backdrop, Chord, Color, Icon, Id, Image, Key, Letter, MAX_COLUMNS, MAX_ROWS, Named, Paint, Profile, Reason, Rgb, Sign, Slot,
-    Span,
+    Action, Backdrop, Chord, Color, Icon, Id, Image, Ink, Key, Letter, MAX_COLUMNS, MAX_ROWS, Named, Paint, Profile, Reason, Rgb, Sign,
+    Slot, Span,
 };
 
 use crate::aloud;
@@ -30,10 +30,13 @@ const COLORS: [(Color, &str); 6] = [
     (Color::Rose, "Rose"),
     (Color::Slate, "Dark blue"),
 ];
-/// How many icons are next to each other, how many rows are in sight, and how much room each one takes.
+/// How many icons are at least next to each other, how many rows are in sight at least and if there is room, and how much
+/// room each one takes. In a larger window there are more of both.
 const ICONS_ACROSS: usize = 10;
-const ICONS_DOWN: i32 = 2;
-const ICON_PLACE: i32 = 38;
+const ICONS_DOWN: (i32, i32) = (3, 7);
+const ICON_PLACE: i32 = ICON_SIDE + ICON_GAP;
+const ICON_SIDE: i32 = 36;
+const ICON_GAP: i32 = 4;
 /// The key that the controls show for a button without a shortcut. No preset has Ctrl+B, so the list of actions stays
 /// on "Custom shortcut" when such a button gets one.
 const BLANK_KEY: u32 = 1;
@@ -175,6 +178,8 @@ pub struct TileEditor {
     search: gtk::SearchEntry,
     icon_rows: gtk::Grid,
     icon_view: gtk::ScrolledWindow,
+    /// How many icons are next to each other now.
+    across: Cell<usize>,
     no_icons: gtk::Label,
     /// The icon that was brought into sight last.
     icon_seen: Cell<Option<Icon>>,
@@ -183,6 +188,8 @@ pub struct TileEditor {
     mover: gtk::ToggleButton,
     width: gtk::SpinButton,
     hint: gtk::CheckButton,
+    /// Whose choice the color of the words is: PointSlate's, or dark, or light.
+    ink: gtk::DropDown,
     remove: gtk::Button,
     problem: gtk::Label,
     /// Why the text in the label field can't be a label, while it can't. The draft keeps the label from before.
@@ -396,7 +403,7 @@ impl TileEditor {
             color_row.append(button);
         }
         let own = gtk::ToggleButton::builder().css_classes(["swatch"]).group(&colors[0]).visible(false).build();
-        let custom = gtk::Button::builder().label("Custom…").tooltip_text("Choose any color").build();
+        let custom = gtk::Button::builder().label("Custom…").tooltip_text("Choose any color").hexpand(true).halign(gtk::Align::End).build();
         // The room for it is always there, so that nothing moves when it comes and goes. The same goes for every color that
         // can be saved, below.
         let own_place = gtk::Box::builder().width_request(SWATCH).height_request(SWATCH).build();
@@ -414,6 +421,8 @@ impl TileEditor {
         saved_place.append(&none_saved);
         saved_place.append(&saved_rows);
         saved_row.append(&saved_place);
+        keep.set_hexpand(true);
+        keep.set_halign(gtk::Align::End);
         saved_row.append(&keep);
         let buttons = choices(icon::all().map(|(_, name, _)| name), "glyph");
         let icons: Vec<_> = buttons
@@ -424,7 +433,7 @@ impl TileEditor {
                 (icon, button, format!("{} {}", name.to_lowercase(), icon.name().replace('-', " ")))
             })
             .collect();
-        let gap = ICON_PLACE - 34;
+        let gap = ICON_GAP;
         let icon_rows =
             gtk::Grid::builder().row_spacing(gap).column_spacing(gap).halign(gtk::Align::Start).valign(gtk::Align::Start).build();
         icon_rows.set_accessible_role(gtk::AccessibleRole::Group);
@@ -432,12 +441,16 @@ impl TileEditor {
         let icon_list = gtk::Box::new(gtk::Orientation::Vertical, 0);
         icon_list.append(&icon_rows);
         icon_list.append(&no_icons);
-        // Always as large, whatever is searched for. A part of one more row says that it scrolls.
+        // Whatever is searched for doesn't change its size. A part of one more row says that it scrolls.
         let icon_view = gtk::ScrolledWindow::builder()
             .child(&icon_list)
-            .hscrollbar_policy(gtk::PolicyType::Never)
+            // It never scrolls sideways: the rows get longer or shorter. With this the window can also get narrower again.
+            .hscrollbar_policy(gtk::PolicyType::External)
             .overlay_scrolling(false)
-            .height_request(ICONS_DOWN * ICON_PLACE + ICON_PLACE / 3)
+            .propagate_natural_height(true)
+            .min_content_height(ICONS_DOWN.0 * ICON_PLACE + ICON_PLACE / 3)
+            .max_content_height(ICONS_DOWN.1 * ICON_PLACE + ICON_PLACE / 3)
+            .vexpand(true)
             .width_request(ICONS_ACROSS as i32 * ICON_PLACE + 16)
             .build();
         let search = gtk::SearchEntry::builder().placeholder_text("Find an icon").build();
@@ -460,7 +473,12 @@ impl TileEditor {
         record.set_hexpand(true);
         let record_row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         record_row.append(&record);
-        record_row.append(&hint);
+        let ink = gtk::DropDown::from_strings(&["Automatic", "Dark", "Light"]);
+        ink.set_tooltip_text(Some("The color of the words and the icon on the button"));
+        ink.set_hexpand(true);
+        let text_row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        text_row.append(&ink);
+        text_row.append(&hint);
         let fill = BackdropControls::new("button", "Puts an image on the button, in the place of its color");
         let background = BackdropControls::new("slate", "Puts an image behind all the buttons");
         let fill_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -477,10 +495,10 @@ impl TileEditor {
         back_rows.attach(&background.opacity, 1, 1, 2, 1);
         // Always two lines high, so that the window doesn't grow when there is something to say.
         let problem =
-            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(44).css_classes(["error", "two-lines"]).build();
+            gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(36).css_classes(["error", "two-lines"]).build();
 
         let inspector = gtk::Grid::builder().row_spacing(8).column_spacing(12).build();
-        let (color_name, icon_name) = (row_name("Color", None), row_name("_Icon", Some(search.upcast_ref())));
+        let (color_name, icon_name) = (row_name("Color", None), row_name("Icon", Some(search.upcast_ref())));
         icon_name.set_valign(gtk::Align::Start);
         icon_name.set_margin_top(7);
         inspector.attach(&row_name("_Label", Some(label.upcast_ref())), 0, 1, 1, 1);
@@ -494,6 +512,8 @@ impl TileEditor {
         let saved_name = row_name("Saved", None);
         saved_name.set_valign(gtk::Align::Start);
         saved_name.set_margin_top(7);
+        inspector.attach(&row_name("Text color", Some(ink.upcast_ref())), 0, 6, 1, 1);
+        inspector.attach(&text_row, 1, 6, 1, 1);
         inspector.attach(&color_name, 0, 7, 1, 1);
         inspector.attach(&color_row, 1, 7, 1, 1);
         inspector.attach(&saved_name, 0, 8, 1, 1);
@@ -517,11 +537,14 @@ impl TileEditor {
         left.append(&frame);
         left.append(&back_rows);
         left.append(&below);
+        // Here is room for it, and the list of icons gets all of the height.
+        left.append(&problem);
+        // More width is for the controls.
+        left.set_hexpand(false);
         halves.append(&left);
         halves.append(&right);
         let root = gtk::Box::new(gtk::Orientation::Vertical, 10);
         root.append(&halves);
-        root.append(&problem);
         let editor = Rc::new(Self {
             root,
             below,
@@ -559,6 +582,7 @@ impl TileEditor {
             search,
             icon_rows,
             icon_view,
+            across: Cell::new(ICONS_ACROSS),
             no_icons,
             icon_seen: Cell::default(),
             fill,
@@ -566,6 +590,7 @@ impl TileEditor {
             mover,
             width,
             hint,
+            ink,
             remove,
             problem,
             bad_label: Cell::default(),
@@ -652,6 +677,21 @@ impl TileEditor {
         editor.width.connect_value_changed(move |_| act());
         let act = on(|editor, button| editor.draft.borrow_mut().set_hint(button, editor.hint.is_active()));
         editor.hint.connect_toggled(move |_| act());
+        let act = on(|editor, button| {
+            let ink = (editor.ink.selected() as usize).checked_sub(1).and_then(|place| Ink::ALL.get(place)).copied();
+            editor.draft.borrow_mut().set_ink(button, ink);
+        });
+        editor.ink.connect_selected_notify(move |_| act());
+        let weak = Rc::downgrade(&editor);
+        editor.icon_view.hadjustment().connect_page_size_notify(move |_| {
+            // Not while GTK is still giving everything its place.
+            let weak = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(editor) = weak.upgrade() {
+                    editor.fit_icons();
+                }
+            });
+        });
         let act = on(|editor, button| editor.draft.borrow_mut().set_opacity(Part::Button(button), editor.fill.percent()));
         editor.fill.opacity.connect_value_changed(move |_| act());
         let act = on(|editor, button| editor.draft.borrow_mut().set_image(Part::Button(button), None));
@@ -1040,13 +1080,26 @@ impl TileEditor {
         }
         let text = self.search.text().to_lowercase();
         let found = self.icons.iter().filter(|(_, _, names)| text.split_whitespace().all(|word| names.contains(word)));
-        let mut count = 0;
+        let (across, mut count) = (self.across.get(), 0);
         for (place, (_, button, _)) in found.enumerate() {
-            self.icon_rows.attach(button, (place % ICONS_ACROSS) as i32, (place / ICONS_ACROSS) as i32, 1, 1);
+            self.icon_rows.attach(button, (place % across) as i32, (place / across) as i32, 1, 1);
             count += 1;
         }
         self.no_icons.set_visible(count == 0);
         self.icon_view.vadjustment().set_value(0.0);
+    }
+
+    /// Puts as many icons next to each other as there is room for.
+    fn fit_icons(&self) {
+        // The last one needs no gap after it.
+        let across = (self.icon_view.hadjustment().page_size() as i32 + ICON_GAP) / ICON_PLACE;
+        let across = usize::try_from(across).unwrap_or(0).max(ICONS_ACROSS);
+        if self.across.replace(across) != across {
+            self.fill_icons();
+            if let Some(icon) = self.icon_seen.take() {
+                self.find_icon(icon);
+            }
+        }
     }
 
     /// Scrolls to the icon of a button that was just selected.
@@ -1055,7 +1108,7 @@ impl TileEditor {
             return;
         }
         let place = self.icons.iter().position(|&(other, _, _)| other == icon).unwrap_or(0);
-        let (row, view) = ((place / ICONS_ACROSS) as i32, self.icon_view.clone());
+        let (row, view) = ((place / self.across.get()) as i32, self.icon_view.clone());
         // Once it has its size, for the first one.
         glib::idle_add_local_once(move || {
             let list = view.vadjustment();
@@ -1408,6 +1461,7 @@ impl TileEditor {
             self.mover.upcast_ref(),
             self.width.upcast_ref(),
             self.hint.upcast_ref(),
+            self.ink.upcast_ref(),
             self.remove.upcast_ref(),
         ] {
             control.set_sensitive(button.is_some());
@@ -1439,6 +1493,7 @@ impl TileEditor {
                 self.preset.set_selected(0);
                 self.width.set_value(1.0);
                 self.hint.set_active(true);
+                self.ink.set_selected(0);
                 self.heading.set_label("No button");
                 self.does.set_label(if draft.buttons().is_empty() {
                     "This slate is blank. Click an empty place in the draft to add a button."
@@ -1456,6 +1511,8 @@ impl TileEditor {
                 self.preset.set_selected(draft.preset(place).map_or(0, |preset| preset as u32 + 1));
                 self.width.set_value(button.span.cells().into());
                 self.hint.set_active(button.hint);
+                let ink = button.ink.and_then(|ink| Ink::ALL.iter().position(|&other| other == ink));
+                self.ink.set_selected(ink.map_or(0, |place| place as u32 + 1));
                 match button.action {
                     Action::Chord(chord) => {
                         self.show_chord(chord);

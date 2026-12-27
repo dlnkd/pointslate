@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|icons|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|ink|icons|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -152,7 +152,7 @@ def wide():
     """Saving keeps the selected button, a button can be as wide as wanted, and its shortcut can be hidden."""
     s = begin(); menu(); act(first()); start = now(); value("o.get_name() == 'Width'", 3); shot(f"{OUT}/p25-wide.png"); store()
     ok("three columns wide: the others made room, and the button is still selected", ([(b["slot"], b["span"]) for b in panels()["buttons"]], panels()["grid"]["columns"], "Button 1" in names()), ([(0, 3), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)], 5, True))
-    click(1170, 275); time.sleep(.4); shot(f"{OUT}/p25-nohint.png"); store(); ok("hidden, saved, and still selected", (panels()["buttons"][0].get("hint"), "Button 1" in names(), now()), ("hidden", True, start)); close()
+    click(1170, 352); time.sleep(.4); shot(f"{OUT}/p25-nohint.png"); store(); ok("hidden, saved, and still selected", (panels()["buttons"][0].get("hint"), "Button 1" in names(), now()), ("hidden", True, start)); close()
     got = box(); shot(f"{OUT}/p25-widened.png"); ok("the slate has five columns", size(got), (706, 222)); n = keys(); click(got[0] + 300, got[1] + 62); time.sleep(.5); ok("its far end works", (keys() - n, log("^tap")[-1].split(": ")[1]), (2, "Sent Ctrl+T.")); quiet()
 
 def handle():
@@ -184,6 +184,14 @@ def pictures():
     close(); ok("the images are there", (at(got, 24, 24, "p25-images"), at(got, 8, 100, "p25-images") in ((30, 160, 90), (240, 220, 120))), ((200, 40, 40), True))
     sh("pkill -x pointslate; sleep .4"); panel(); ok("and after a new start", at(got, 24, 24, "p25-again"), (200, 40, 40)); quiet()
 
+def ink():
+    """The color of the words, and an editing window that can be resized."""
+    got = begin(allow=False)["box"]; menu(); act(first()); start = now()
+    def choose(downs): click(1000, 367); time.sleep(.5); key("home"); [key("down") for _ in range(downs)]; key("ret"); time.sleep(.6)
+    def words(): im = Image.open(shot(f"{OUT}/p25-ink.png")).convert("RGB").crop((got[0] + 30, got[1] + 58, got[0] + 130, got[1] + 78)); return {c for _, c in im.getcolors(1 << 16)}
+    choose(2); shot(f"{OUT}/p25-inked.png"); store(); one = panels()["buttons"][0].get("text"); close(); light = (255, 255, 255) in words(); menu(); act(first()); choose(1); store(); two = panels()["buttons"][0].get("text"); choose(0); store(); three = panels()["buttons"][0].get("text"); ok("light, dark, automatic", (one, light, two, three), ("light", True, "dark", None))
+    ok("the window kept its size", now(), start); key("meta_l", "left"); time.sleep(1.5); shot(f"{OUT}/p25-half.png"); half = now(); ok("half of the screen", half != start and int(half.split()[0]) < 800 or half, True); key("meta_l", "pgup"); time.sleep(1.5); shot(f"{OUT}/p25-max.png"); big = now(); ok("all of it", int(big.split()[0]) >= 1270 or big, True); quiet()
+
 def player():
     """A media button without a player looks as the user made it, with dashes around it."""
     s = begin(); l, t, r, b = s["box"]; play = (l + 288, t + 114)
@@ -202,7 +210,7 @@ def through():
 def icons():
     begin(allow=False); menu(); act(first()); start = now(); act("Speaker"); shot(f"{OUT}/p25-icons.png"); store(); ok("an icon from the new ones", (panels()["version"], panels()["buttons"][0]["icon"]), (5, "volume"))
     act("Rocket"); shot(f"{OUT}/p25-icon.png"); act(next(n for n in names() if n.startswith("Button 2,"))); act(first()); shot(f"{OUT}/p25-icon2.png"); ok("the window kept its size", now(), start)
-    key("alt", "i"); time.sleep(.2); text("arrow left"); time.sleep(.8); shot(f"{OUT}/p25-search.png"); ok("the search leaves what has the words", {"Arrow left", "Arrow left right"} <= set(names()) and "Rocket" not in names(), True)
+    click(1100, 587); time.sleep(.3); text("arrow left"); time.sleep(.8); shot(f"{OUT}/p25-search.png"); ok("the search leaves what has the words", {"Arrow left", "Arrow left right"} <= set(names()) and "Rocket" not in names(), True)
     text("zz"); time.sleep(.8); ok("or says that there is none", "No icon has that name." in names(), True); quiet()
 
 def over():
@@ -297,5 +305,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

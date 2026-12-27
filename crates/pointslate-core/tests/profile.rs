@@ -483,6 +483,8 @@ fn version_5_has_how_a_panel_looks() {
     let fine = [
         ("span", json!(3)),
         ("hint", json!("hidden")),
+        ("text", json!("dark")),
+        ("text", json!("light")),
         ("image", json!(image)),
         ("opacity", json!(0)),
         ("opacity", json!(99)),
@@ -504,6 +506,8 @@ fn version_5_has_how_a_panel_looks() {
     }
     let bad = [
         ("hint", json!("shown")),
+        ("text", json!("automatic")),
+        ("text", json!(1)),
         ("hint", json!(false)),
         ("image", json!("../../../etc/passwd/0123456789ab")),
         ("image", json!(image.to_uppercase())),

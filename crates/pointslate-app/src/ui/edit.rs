@@ -2,6 +2,7 @@
 //! like. Also saving, and what happens to a draft when PointSlate quits.
 
 use super::*;
+use pointslate_core::profile::Ink;
 
 /// The one window that changes anything about the panels. It is an ordinary window, which takes the keyboard focus.
 pub(super) struct Editing {
@@ -53,6 +54,8 @@ impl Ui {
         let pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
         pane.set_hexpand(true);
         let columns = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+        // More width is for the draft and its controls.
+        profiles.root.set_hexpand(false);
         columns.append(&profiles.root);
         columns.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         columns.append(&pane);
@@ -97,8 +100,22 @@ impl Ui {
         let close = gtk::Button::with_mnemonic("_Close");
         let save = gtk::Button::with_mnemonic("_Save slate");
         save.add_css_class("suggested-action");
-        let parts = [intro.upcast_ref::<gtk::Widget>(), columns.upcast_ref(), profiles.message.upcast_ref()];
+        let parts = [intro.upcast_ref::<gtk::Widget>(), columns.upcast_ref()];
         let window = dialog(&self.app, "Edit slates", &parts, &[&quit, &export, &restore, &close, &save]);
+        // It has lists that are better with more room. It opens as large as the user left it.
+        window.set_resizable(true);
+        if let Some((width, height)) = store::window_size() {
+            window.set_default_size(width, height);
+        }
+        // Only a size that the user gave it is kept: the one that it gets by itself can differ the next time.
+        let opened = Rc::new(Cell::new(None));
+        let first = opened.clone();
+        window.connect_map(move |window| {
+            let (window, first) = (window.downgrade(), first.clone());
+            glib::timeout_add_local_once(Duration::from_millis(500), move || {
+                first.set(window.upgrade().map(|window| window.default_size()))
+            });
+        });
 
         let on = |button: &gtk::Button, act: fn(&Rc<Self>)| {
             let ui = Rc::downgrade(self);
@@ -142,6 +159,9 @@ impl Ui {
                     }
                 });
                 return glib::Propagation::Stop;
+            }
+            if opened.get().is_some_and(|size| size != window.default_size()) {
+                store::save_window_size(window.default_size());
             }
             // A panel from a file is added through this window, so it goes with it.
             ui.close_review();
@@ -485,7 +505,8 @@ impl Ui {
                 Action::Move => "move".to_owned(),
             };
             let fill = &button.fill;
-            let looks = [(!button.hint).then_some(" no-hint"), fill.image.as_ref().map(|_| " image")];
+            let ink = button.ink.map(|ink| if ink == Ink::Dark { " dark-text" } else { " light-text" });
+            let looks = [(!button.hint).then_some(" no-hint"), ink, fill.image.as_ref().map(|_| " image")];
             let looks: String = looks.into_iter().flatten().collect();
             let through = if fill.opacity < 100 { format!(" {}%", fill.opacity) } else { String::new() };
             format!(

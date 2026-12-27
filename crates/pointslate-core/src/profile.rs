@@ -78,6 +78,8 @@ pub struct Button {
     pub action: Action,
     /// Whether the line under the name says what the button does.
     pub hint: bool,
+    /// The color of its words and its icon. None if PointSlate chooses what can be read best.
+    pub ink: Option<Ink>,
     pub fill: Backdrop,
 }
 
@@ -196,6 +198,7 @@ named!(Named {
     F11 = "F11",
     F12 = "F12",
 });
+named!(Ink { Dark = "dark", Light = "light" });
 named!(Media { PlayPause = "play_pause", Next = "next", Previous = "previous" });
 
 impl Profile {
@@ -405,7 +408,8 @@ impl Profile {
                 Action::Move => "{\n        \"type\": \"move\"\n      }".to_owned(),
             };
             let hidden = (!button.hint).then(|| "\"hint\": \"hidden\"".to_owned());
-            let more: String = hidden.into_iter().chain(button.fill.fields()).map(|field| format!("{field},\n      ")).collect();
+            let ink = button.ink.map(|ink| format!("\"text\": \"{}\"", ink.name()));
+            let more: String = hidden.into_iter().chain(ink).chain(button.fill.fields()).map(|field| format!("{field},\n      ")).collect();
             json += if index == 0 { "\n" } else { ",\n" };
             json += &format!(
                 "    {{\n      \"id\": {},\n      \"slot\": {},\n      \"span\": {},\n      \"label\": {},\n      \"icon\": \"{}\",\n      \"color\": \"{}\",\n      {more}\"action\": {action}\n    }}",
@@ -426,6 +430,7 @@ impl Button {
     fn from_tree(mut tree: Tree, (columns, rows): (u8, u8)) -> Result<Self, Refusal> {
         // What is as usual isn't in the file, so that there is one way to write each panel.
         let hint = tree.take("hint");
+        let ink = tree.take("text").map(|ink| ink.one_of(Ink::ALL, Ink::name).ok_or(Reason::Schema.at("text"))).transpose();
         let fill = Backdrop::take(&mut tree);
         let [id, slot, span, label, icon, color, action] =
             tree.fields(["id", "slot", "span", "label", "icon", "color", "action"]).ok_or(Reason::Schema)?;
@@ -442,6 +447,7 @@ impl Button {
             color: color.as_str().and_then(Paint::new).ok_or(bad("color"))?,
             action: Action::from_tree(action).ok_or(bad("action"))?,
             hint: hint.is_none(),
+            ink: ink?,
             fill: fill.map_err(bad)?,
         })
     }
@@ -451,6 +457,7 @@ impl Button {
         match self {
             Self { span: Span(3..), .. } => Some((5, "span")),
             Self { hint: false, .. } => Some((5, "hint")),
+            Self { ink: Some(_), .. } => Some((5, "text")),
             Self { fill: Backdrop { image: Some(_), .. }, .. } => Some((5, "image")),
             Self { fill: Backdrop { opacity: ..100, .. }, .. } => Some((5, "opacity")),
             Self { action: Action::Move, .. } => Some((5, "action")),
