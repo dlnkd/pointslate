@@ -95,7 +95,7 @@ def colors():
     act(on(2)); act(f"Saved color 1, {color}"); act(on(3)); act("Custom…"); time.sleep(.6); act("White"); act("Select"); time.sleep(.6); act("Undo"); ok("Undo takes a color back", any(n.startswith("This button's own") for n in names()), False)
     act("Custom…"); time.sleep(.6); act("White"); act("Cancel"); time.sleep(.5); act(on(2)); shot(f"{OUT}/p25-colors.png"); key("alt", "s"); time.sleep(.8)
     panel = file("panels")["panels"][0]; ok("the panel has them", (panel["version"], [b["color"] for b in panel["buttons"]][:3]), (4, [color, color, "lilac"]))
-    act("Forget color"); ok("forgotten: the button keeps it", (saved_ones(), any(color in n for n in names()), file("colors")["colors"]), ([], True, [])); act("Save color"); key("alt", "c"); time.sleep(.8)
+    act(on(2)); act("Forget color"); ok("forgotten: the button keeps it", (saved_ones(), any(color in n for n in names()), file("colors")["colors"]), ([], True, [])); act("Save color"); key("alt", "c"); time.sleep(.8)
     sh("pkill -x pointslate; sleep .4"); globals()["panel"](); l, t, *_ = box(); got = Image.open(shot(f"{OUT}/p25-own.png")).convert("RGB").getpixel((l + 24, t + 24)); ok("after a new start", "#%02x%02x%02x" % got, color)
     menu(); act(on(3)); ok("and it is still saved", saved_ones(), [f"Saved color 1, {color}"]); ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
 
