@@ -92,7 +92,7 @@ fn the_browser_example_is_read_correctly() {
     let next = Action::Chord(Chord::ctrl(false, Key::TAB));
     assert_eq!(actions, [chord(false, 'T'), next, chord(true, 'T'), chord(false, 'F'), chord(false, 'L'), Action::Media(Media::PlayPause)]);
     let places: Vec<_> = buttons.iter().map(|button| (button.slot.column(), button.slot.row(), button.span)).collect();
-    assert_eq!(places, [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)].map(|(column, row)| (column, row, Span::One)));
+    assert_eq!(places, [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)].map(|(column, row)| (column, row, Span::ONE)));
     assert_eq!((buttons[2].id.as_str(), buttons[2].icon, buttons[2].color), ("restore", Icon::Restore, Color::Lilac.into()));
 }
 
@@ -104,7 +104,7 @@ fn the_types_allow_exactly_what_the_schema_does() {
         values.iter().map(|value| value.as_str().expect("a name").to_owned()).collect()
     };
     let button = "/properties/buttons/items/properties";
-    assert_eq!(list(&format!("{button}/icon/enum")), Icon::ALL.iter().map(|icon| icon.name()).collect::<Vec<_>>());
+    assert_eq!(list(&format!("{button}/icon/enum")), Icon::ALL[..12].iter().map(|icon| icon.name()).collect::<Vec<_>>());
     assert_eq!(list(&format!("{button}/color/enum")), Color::ALL.iter().map(|color| color.name()).collect::<Vec<_>>());
     let action = format!("{button}/action/oneOf");
     assert_eq!(list(&format!("{action}/1/properties/command/enum")), Media::ALL.iter().map(|media| media.name()).collect::<Vec<_>>());
@@ -306,7 +306,7 @@ fn numbers_are_whole_and_in_range() {
 #[test]
 fn a_newer_version_is_named_whatever_else_is_in_it() {
     assert_eq!(verdict(br#"{"version":2}"#), "version");
-    assert_eq!(verdict(br#"{"version":5}"#), "version");
+    assert_eq!(verdict(br#"{"version":6}"#), "version");
     assert_eq!(verdict(br#"{"version":18446744073709551615,"panels":[{"grid":[4,4]}]}"#), "version");
 }
 
@@ -387,7 +387,7 @@ fn a_panel_takes_up_what_its_buttons_do() {
     buttons.truncate(2);
     buttons[0].slot = Slot::new(2, 1).expect("a place");
     buttons[1].slot = Slot::new(3, 3).expect("a place");
-    buttons[1].span = Span::Two;
+    buttons[1].span = Span::TWO;
     let area = Profile::browser().with_buttons(9, buttons).expect("a panel").area();
     assert_eq!((area.left, area.top, area.columns, area.rows), (2, 1, 3, 3));
 }
@@ -468,5 +468,72 @@ fn a_blank_panel_is_one_place_large() {
     for older in ["1", "3"] {
         let file = blank.to_json().replace("\"version\": 4", &format!("\"version\": {older}")).replace("\"rows\": 1", "\"rows\": 2");
         assert_eq!(Profile::from_json(file.as_bytes()).expect_err("not in this version").field, Some("buttons"), "{older}");
+    }
+}
+
+#[test]
+fn version_5_has_how_a_panel_looks() {
+    let image = "0123456789abcdef".repeat(2);
+    let with = |version: i64, field: &str, value: Value| {
+        let mut panel = browser();
+        panel["version"] = json!(version);
+        panel["buttons"][0][field] = value;
+        panel
+    };
+    let fine = [
+        ("span", json!(3)),
+        ("hint", json!("hidden")),
+        ("image", json!(image)),
+        ("opacity", json!(0)),
+        ("opacity", json!(99)),
+        ("action", json!({ "type": "move" })),
+        ("icon", json!("volume-2")),
+    ];
+    for (field, content) in fine {
+        let mut file = with(5, field, content.clone());
+        // Room for the wide one.
+        for other in 1..3 {
+            file["buttons"][other]["slot"] = json!(5 + other);
+        }
+        file["grid"]["rows"] = json!(3);
+        let panel = Profile::from_json(file.to_string().as_bytes()).unwrap_or_else(|why| panic!("{field}: {why}"));
+        assert_eq!((&value(&panel)["version"], &value(&panel)["buttons"][0][field]), (&json!(5), &content));
+        assert_eq!(Profile::from_json(panel.to_json().as_bytes()), Ok(panel), "{field}");
+        file["version"] = json!(4);
+        assert_eq!(refusal(&file).field, Some(field), "it isn't in version 4");
+    }
+    let bad = [
+        ("hint", json!("shown")),
+        ("hint", json!(false)),
+        ("image", json!("../../../etc/passwd/0123456789ab")),
+        ("image", json!(image.to_uppercase())),
+        ("image", json!("")),
+        ("opacity", json!(100)),
+        ("opacity", json!(-1)),
+        ("action", json!({ "type": "move", "keys": [] })),
+        ("span", json!(17)),
+        ("span", json!(0)),
+    ];
+    for (field, content) in bad {
+        assert_eq!(
+            refusal(&with(5, field, content.clone())),
+            Refusal { reason: Reason::Schema, button: Some(0), field: Some(field) },
+            "{content}"
+        );
+    }
+    let behind = |version: i64, background: Value| {
+        let mut panel = browser();
+        (panel["version"], panel["background"]) = (json!(version), background);
+        panel
+    };
+    for background in [json!({ "image": image }), json!({ "opacity": 30 }), json!({ "image": image, "opacity": 30 })] {
+        let panel = Profile::from_json(behind(5, background.clone()).to_string().as_bytes()).expect("a panel");
+        assert_eq!((&value(&panel)["version"], &value(&panel)["background"]), (&json!(5), &background));
+        assert_eq!(verdict(behind(4, background).to_string().as_bytes()), "schema");
+        // Images stay on this computer.
+        assert!(!panel.portable().contains("image"));
+    }
+    for background in [json!({}), json!({ "opacity": 100 }), json!({ "opacity": 30, "color": "mint" }), json!(null), json!("sky")] {
+        assert_eq!(refusal(&behind(5, background.clone())).field, Some("background"), "{background}");
     }
 }

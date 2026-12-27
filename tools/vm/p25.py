@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|icons|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -68,6 +68,9 @@ def resize():
     ok("nothing sent, and the app kept the keyboard", (keys() - n, focus() - f), (2, 0)); want = box()
     sh("pkill -x pointslate; sleep .4"); panel(); ok("it has that size after a new start", near(box(), want, 1), True)
 
+def preset():
+    """Chooses the last action of the list, with the keyboard."""
+    key("alt", "a"); time.sleep(.3); key("spc"); time.sleep(.5); key("end"); key("ret"); time.sleep(.6)
 def first(): return next(n for n in names() if n.startswith("Button 1,"))
 def take(*codes): act("Record shortcut"); key(*codes); time.sleep(.5); return first()
 def record():
@@ -99,7 +102,7 @@ def colors():
     sh("pkill -x pointslate; sleep .4"); globals()["panel"](); l, t, *_ = box(); got = Image.open(shot(f"{OUT}/p25-own.png")).convert("RGB").getpixel((l + 24, t + 24)); ok("after a new start", "#%02x%02x%02x" % got, color)
     menu(); act(on(3)); ok("and it is still saved", saved_ones(), [f"Saved color 1, {color}"]); ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
 
-SIZE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+SIZE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 desk = Atspi.get_desktop(0)
 for n in range(desk.get_child_count()):
     app = desk.get_child_at_index(n)
@@ -134,6 +137,66 @@ def right():
     click(*s["edge"], which="right"); time.sleep(1.5); ok("on the edge: no button is selected", ("Save slate" in names(), "No button" in names()), (True, True)); key("alt", "c"); time.sleep(.8)
     click(400, 200); click(*s["tile"]); time.sleep(.5); ok("then a tap works again", (keys() - n, box()), (2, s["box"]))
     move(*s["gap"]); time.sleep(.1); button(True); move(s["gap"][0] - 100, s["gap"][1] - 60); time.sleep(.2); button(True, "right"); time.sleep(.1); button(False, "right"); time.sleep(.5); button(False); time.sleep(.4); ok("not while it is dragged", ("Save slate" in names(), near(box()[:2], (s["box"][0] - 100, s["box"][1] - 60), 1)), (False, True))
+
+def panels(): return json.loads(sh(f"cat {CONFIG}/panels.json"))["panels"][0]
+def value(which, count):
+    """Sets a number in the editing window. `which` says which control, from its accessible object `o`."""
+    sh(f"echo {base64.b64encode(COLUMNS.replace('COUNT', str(count)).replace('WHICH', which).encode()).decode()} | base64 -d | timeout 20 python3 -"); time.sleep(.6)
+def opacity(whose, percent): value(f"o.get_name() == 'Opacity of the {whose}'", percent)
+def store(): key("alt", "s"); time.sleep(.8)
+def close(): key("alt", "c"); time.sleep(.8)
+QUIET = "panicked\\|CRITICAL\\|WARNING"
+def quiet(): ok("nothing went to the log as an error", [line for line in log(QUIET) if "set_a11y_properties" not in line], [])
+
+def wide():
+    """Saving keeps the selected button, a button can be as wide as wanted, and its shortcut can be hidden."""
+    s = begin(); menu(); act(first()); start = now(); value("o.get_name() == 'Width'", 3); shot(f"{OUT}/p25-wide.png"); store()
+    ok("three columns wide: the others made room, and the button is still selected", ([(b["slot"], b["span"]) for b in panels()["buttons"]], panels()["grid"]["columns"], "Button 1" in names()), ([(0, 3), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)], 5, True))
+    click(1170, 275); time.sleep(.4); shot(f"{OUT}/p25-nohint.png"); store(); ok("hidden, saved, and still selected", (panels()["buttons"][0].get("hint"), "Button 1" in names(), now()), ("hidden", True, start)); close()
+    got = box(); shot(f"{OUT}/p25-widened.png"); ok("the slate has five columns", size(got), (706, 222)); n = keys(); click(got[0] + 300, got[1] + 62); time.sleep(.5); ok("its far end works", (keys() - n, log("^tap")[-1].split(": ")[1]), (2, "Sent Ctrl+T.")); quiet()
+
+def handle():
+    """A button that drags the slate."""
+    s = begin(); menu(); act(first()); preset(); shot(f"{OUT}/p25-handle.png"); store(); close(); ok("saved", panels()["buttons"][0]["action"], {"type": "move"})
+    n = keys(); l, t, r, b = box(); at = (l + 81, t + 62); shot(f"{OUT}/p25-handled.png"); drag(at, (at[0] - 300, at[1] - 200)); got = box(); ok("it drags the slate", near(got, (l - 300, t - 200, r - 300, b - 200), 1) or got, True)
+    at = (got[0] + 20, got[1] + 20); drag(at, (at[0] + 60, at[1] + 40)); now_ = box(); ok("in the corner of the slate too", near(now_, (got[0] + 60, got[1] + 40, got[2] + 60, got[3] + 40), 1) or now_, True)
+    click(now_[0] + 81, now_[1] + 62); time.sleep(.4); ok("a click on it sends nothing", (keys() - n, taps()), (0, 0)); click(now_[0] + 217, now_[1] + 62); time.sleep(.4); ok("the next button works", keys() - n, 2)
+    click(now_[0] + 81, now_[1] + 62, which="right"); time.sleep(1.5); ok("a right click edits it", ("Save slate" in names(), "Button 1" in names()), (True, True)); quiet()
+
+def draw():
+    """Makes the files for the next two checks."""
+    sh(r"""python3 -c "
+import struct, zlib
+def png(name, w, h, of):
+    rows = b''.join(b'\0' + b''.join(bytes(of(x, y)) for x in range(w)) for y in range(h))
+    part = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    open(name, 'wb').write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(rows)) + part(b'IEND', b''))
+png('ps/red.png', 400, 300, lambda x, y: (200, 40, 40)); png('ps/lines.png', 640, 360, lambda x, y: (30, 160, 90) if (x // 40 + y // 40) % 2 else (240, 220, 120))
+" """); sh("echo no > ps/none.png")
+def image(whose, name): act(f"Choose image for the {whose}"); time.sleep(2); shot(f"{OUT}/p25-choose.png"); text(sh("echo $HOME") + "/ps/" + name); key("ret"); time.sleep(1.2)
+def pictures():
+    """Images on a button and behind all of them."""
+    draw()
+    def at(b, x, y, png): return Image.open(shot(f"{OUT}/{png}.png")).convert("RGB").getpixel((b[0] + x, b[1] + y))
+    got = begin(allow=False)["box"]; menu(); act(first()); start = now(); image("button", "red.png"); shot(f"{OUT}/p25-image.png"); image("slate", "lines.png"); store(); one = panels()
+    ok("saved with both images, and the button is still selected", (one["version"], len(one["buttons"][0].get("image", "")), len(one.get("background", {}).get("image", "")), "Button 1" in names()), (5, 32, 32, True)); ok("the window kept its size", now(), start)
+    image("button", "none.png"); ok("a file that is no image is refused", any("isn't an image" in n for n in names()), True)
+    close(); ok("the images are there", (at(got, 24, 24, "p25-images"), at(got, 8, 100, "p25-images") in ((30, 160, 90), (240, 220, 120))), ((200, 40, 40), True))
+    sh("pkill -x pointslate; sleep .4"); panel(); ok("and after a new start", at(got, 24, 24, "p25-again"), (200, 40, 40)); quiet()
+
+def through():
+    """How much shows through."""
+    s = begin(); got = s["box"]; menu(); act(first()); opacity("slate", 0); opacity("button", 50); shot(f"{OUT}/p25-through.png"); store(); two = panels(); close(); click(400, 200)
+    ok("saved", (two["buttons"][0].get("opacity"), two.get("background")), (50, {"opacity": 0}))
+    move(400, 200); behind = [Image.open(shot(f"{OUT}/p25-clear.png")).convert("RGB").getpixel((got[0] + 8, got[1] + y)) for y in (8, 100)]; ok("the slate shows what is behind it", (0x18, 0x26, 0x3b) in behind, False)
+    n = keys(); click(*s["tile"]); time.sleep(.5); ok("a tap works", keys() - n, 2); a = (got[0] + 200, got[1] + 5); drag(a, (a[0] - 100, a[1] - 100)); ok("and what can't be seen still drags", near(log("^panel: dropped")[-1].split()[3].split(",") and [int(v) for v in log("^panel: dropped")[-1].split()[3].split(",")], (got[0] - 100, got[1] - 100), 1), True)
+    quiet()
+
+def icons():
+    begin(allow=False); menu(); act(first()); start = now(); act("Speaker"); shot(f"{OUT}/p25-icons.png"); store(); ok("an icon from the new ones", (panels()["version"], panels()["buttons"][0]["icon"]), (5, "volume"))
+    act("Rocket"); shot(f"{OUT}/p25-icon.png"); act(next(n for n in names() if n.startswith("Button 2,"))); act(first()); shot(f"{OUT}/p25-icon2.png"); ok("the window kept its size", now(), start)
+    key("alt", "i"); time.sleep(.2); text("arrow left"); time.sleep(.8); shot(f"{OUT}/p25-search.png"); ok("the search leaves what has the words", {"Arrow left", "Arrow left right"} <= set(names()) and "Rocket" not in names(), True)
+    text("zz"); time.sleep(.8); ok("or says that there is none", "No icon has that name." in names(), True); quiet()
 
 def over():
     """With the editing window open: the slate is above every window, wherever it is dragged, and its padding can be set."""
@@ -217,7 +280,7 @@ def lock():
     sh(f"loginctl unlock-session {session}"); time.sleep(3); ok("a press on the lock screen sends nothing", (keys() - n, taps()), (0, 0))
     click(400, 200); click(*s["tile"]); time.sleep(.5); ok("after unlocking it works at once", (keys() - n, taps(), log("^screen")[-1]), (2, 1, "screen: unlocked"))
 
-COLUMNS = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi
+COLUMNS = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
     yield o
     for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))
@@ -225,7 +288,7 @@ desk = Atspi.get_desktop(0)
 for n in range(desk.get_child_count()):
     if desk.get_child_at_index(n).get_name() == 'pointslate':
         for o in walk(desk.get_child_at_index(n)):
-            if o.get_role_name() == 'spin button' and WHICH: o.get_value_iface().set_current_value(COUNT)"""
+            if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

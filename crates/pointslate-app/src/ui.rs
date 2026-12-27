@@ -12,12 +12,13 @@ use pointslate_core::media::Players;
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
 use pointslate_core::placement::{self, GAP, Grip, Place, Placement};
 use pointslate_core::profile::{Action, Button, Chord, Profile};
-use pointslate_core::store::{self as saving, Expected, Loaded, Refused, Saved, Unreadable};
+use pointslate_core::store::{self as saving, Expected, Files, Loaded, Refused, Saved, Unreadable};
 use pointslate_core::tap::{self, Contact, Tile, Time};
 
 use crate::aloud;
 use crate::arrange::Controls;
 use crate::editor::TileEditor;
+use crate::images;
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
 use crate::panels::Folder;
@@ -28,6 +29,7 @@ use crate::tray::{self, Tray, Wish};
 mod access;
 mod edit;
 mod export;
+mod image;
 mod import;
 mod media;
 mod message;
@@ -402,15 +404,20 @@ impl Ui {
             stored.revision,
             if unreadable.is_some() { ", in place of a file that can't be read" } else { "" }
         );
+        // Only while everything that can name an image was read.
+        if known.is_some() && !folder.exists("panels.unreadable-1.json") {
+            let before = saving::backup(&folder);
+            if before.is_some() || !folder.exists(saving::BACKUP) {
+                images::tidy(&folder, before.iter().chain([&stored]).flat_map(|saved| saved.panels()));
+            }
+        }
         let profile = stored.panel().clone();
         let grid = gtk::Grid::builder().column_homogeneous(true).row_homogeneous(true).column_spacing(GAP).row_spacing(GAP).build();
         let tiles = lay_out(&profile, &grid);
-        let slate = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        slate.add_css_class("slate");
-        slate.append(&grid);
-        let scaled = Scaled::new(&slate);
+        let scaled = Scaled::new(&grid, gtk::AccessibleRole::Generic);
+        scaled.show(&profile.background);
         window.set_child(Some(&scaled.root));
-        let message = message::Message::new(app, &slate, floating);
+        let message = message::Message::new(app, &scaled.content, floating);
 
         let placement = store::load();
         let ui = Rc::new(Self {
@@ -661,8 +668,17 @@ impl Ui {
         std::iter::successors(self.window.pick(x - left, y - top, gtk::PickFlags::DEFAULT), gtk::Widget::parent)
     }
 
-    /// The tile at a position on the panel's surface.
+    /// The tile at a position on the panel's surface that can be tapped. The button that drags the panel isn't one: it is like
+    /// the space around the buttons.
     fn tile_at(&self, x: f64, y: f64) -> Option<Tile> {
+        self.any_tile_at(x, y).filter(|&tile| !self.drags(tile))
+    }
+
+    fn drags(&self, tile: Tile) -> bool {
+        self.button(tile).action == Action::Move
+    }
+
+    fn any_tile_at(&self, x: f64, y: f64) -> Option<Tile> {
         for found in self.widgets_at(x, y) {
             if let Some(index) = self.tiles.borrow().iter().position(|tile| found == tile.root) {
                 return Some(Tile(index as u8));
@@ -714,6 +730,11 @@ impl Ui {
                     Some(result) => result,
                     None => return,
                 },
+                // No tap reaches one: see `tile_at`.
+                Action::Move => {
+                    self.send(Event::Done(job));
+                    "This button only drags the slate.".to_owned()
+                }
             },
         };
         self.finish(result);
@@ -797,6 +818,7 @@ impl Ui {
             let trouble = match button.action {
                 Action::Chord(chord) => keyboard.as_ref().and_then(|keyboard| keyboard.layout_problem(chord)).map(Trouble::Blocked),
                 Action::Media(_) => player.clone().err(),
+                Action::Move => None,
             };
             let pressed = panel.pressed() == Some(Tile(index as u8));
             tile.draw(button, off, pressed, trouble.as_ref(), player.as_deref().ok());

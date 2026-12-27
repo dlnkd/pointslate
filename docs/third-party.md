@@ -145,6 +145,11 @@ PointSlate's own code uses `keystate` from wayland-protocols-plasma. The file th
 `keystate.xml`, states LGPL-2.1-or-later. For that part, every build that is passed on has its source at the
 same place, so that it can be changed and built again.
 
+## Pictures
+
+Most of the pictures for buttons come from [Lucide](https://lucide.dev), under the ISC License, and some of those from
+Feather, under the MIT License. The package has both texts, from `packaging/lucide/LICENSE`. `tools/icons.py` lists the
+pictures, and writes them into the program's source.
 ## How this page is made
 
 `tools/third_party.py` writes it from what Cargo builds with the versions in `Cargo.lock`, and `check.sh` holds it

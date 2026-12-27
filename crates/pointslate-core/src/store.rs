@@ -277,12 +277,12 @@ impl Saved {
         }
         let tree = Tree::parse(bytes).map_err(|_| Unreadable::Damaged)?;
         // Before anything else, because a newer version may look different everywhere.
-        if tree.version().is_some_and(|version| version > 4 || version == 2) {
+        if tree.version().is_some_and(|version| version > 5 || version == 2) {
             return Err(Unreadable::Newer);
         }
         let read = || {
             let [version, revision, active, panels] = tree.fields(["version", "revision", "active", "panels"])?;
-            version.int().filter(|version| [1, 3, 4].contains(version))?;
+            version.int().filter(|version| [1, 3, 4, 5].contains(version))?;
             // The largest number that can be told from larger ones is left out too.
             let revision = u64::try_from(revision.int()?).ok().filter(|&revision| revision < i64::MAX as u64)?;
             let Tree::List(panels) = panels else { return None };

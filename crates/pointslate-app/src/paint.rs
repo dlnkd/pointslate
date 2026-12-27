@@ -66,7 +66,8 @@ fn rules(color: Rgb) -> String {
     // As much darker as the other colors are while the panel can't act.
     let off = Rgb(color.0.map(|part| (f64::from(part) * 0.7).round() as u8));
     format!(
-        ".tile.{class} {{ background: {color}; color: {}; }}\n.tile.{class}.off {{ background: {off}; color: {}; }}\n\
+        ".tile.{class} .fill {{ background: {color}; }}\n.tile.{class} {{ color: {}; }}\n\
+         .tile.{class}.off .fill {{ background: {off}; }}\n.tile.{class}.off {{ color: {}; }}\n\
          button.swatch.{class} {{ background-color: {color}; }}\n",
         text(color),
         text(off)
@@ -146,14 +147,14 @@ mod tests {
     #[test]
     fn a_custom_color_starts_from_the_one_that_is_there() {
         for &color in Color::ALL {
-            assert!(STYLE.contains(&format!(".tile.color-{} {{ background: {};", color.name(), code(color))));
+            assert!(STYLE.contains(&format!(".tile.color-{} .fill {{ background: {};", color.name(), code(color))));
         }
     }
 
     #[test]
     fn a_new_color_goes_before_what_has_to_win_over_it() {
         assert_eq!(STYLE.matches(AFTER).count(), 1);
-        assert!(STYLE.split_once(AFTER).is_some_and(|(_, after)| after.contains(".tile.blocked {")));
-        assert!(rules(Rgb([0x12, 0xab, 0])).starts_with(".tile.own-12ab00 { background: #12ab00; color: #"));
+        assert!(STYLE.split_once(AFTER).is_some_and(|(_, after)| after.contains(".tile.blocked .fill {")));
+        assert!(rules(Rgb([0x12, 0xab, 0])).starts_with(".tile.own-12ab00 .fill { background: #12ab00; }\n.tile.own-12ab00 { color: #"));
     }
 }

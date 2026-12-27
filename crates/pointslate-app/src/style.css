@@ -2,7 +2,10 @@
    has too, and is drawn larger or smaller as a whole. */
 window.panel, window.message-window { background: none; }
 /* The space around the buttons is the user's choice, so it isn't here: see Scaled. */
-.slate { background: #18263b; color: #ffffff; border-radius: 16px; }
+.slate { color: #ffffff; }
+/* Behind the buttons, and behind the words of a button. These are what the user can make see-through or put an image on. */
+.slate .backdrop { background: #18263b; border-radius: 16px; }
+.tile .fill { border-radius: 10px; }
 .slate .blank { color: #c3ccd8; font-size: 14px; }
 .slate button { border: none; border-radius: 10px; box-shadow: none; color: #ffffff; }
 /* What the panel has to say, next to it, for a moment. */
@@ -11,20 +14,28 @@ window.panel, window.message-window { background: none; }
 /* The ring around a pressed tile is drawn in the gap between the tiles, where it stands out from every color. */
 .tile { min-width: 130px; min-height: 92px; border-radius: 10px; color: #142334; outline: 3px solid transparent; }
 .free { min-width: 130px; min-height: 92px; }
-.tile.color-mint { background: #9ceacd; }
-.tile.color-sky { background: #b3d9fe; }
-.tile.color-lilac { background: #cdc3ff; }
-.tile.color-amber { background: #ffd28d; }
-.tile.color-rose { background: #ffbebc; }
-.tile.color-slate { background: #32445c; color: #ffffff; }
-.tile.color-mint.off { background: #6da490; }
-.tile.color-sky.off { background: #7d98b2; }
-.tile.color-lilac.off { background: #8f8ab0; }
-.tile.color-amber.off { background: #b29363; }
-.tile.color-rose.off { background: #b28584; }
-.tile.color-slate.off { background: #28374b; color: #c3ccd8; }
+.tile.color-mint .fill { background: #9ceacd; }
+.tile.color-sky .fill { background: #b3d9fe; }
+.tile.color-lilac .fill { background: #cdc3ff; }
+.tile.color-amber .fill { background: #ffd28d; }
+.tile.color-rose .fill { background: #ffbebc; }
+.tile.color-slate .fill { background: #32445c; }
+.tile.color-slate { color: #ffffff; }
+.tile.color-mint.off .fill { background: #6da490; }
+.tile.color-sky.off .fill { background: #7d98b2; }
+.tile.color-lilac.off .fill { background: #8f8ab0; }
+.tile.color-amber.off .fill { background: #b29363; }
+.tile.color-rose.off .fill { background: #b28584; }
+.tile.color-slate.off .fill { background: #28374b; }
+.tile.color-slate.off { color: #c3ccd8; }
 /* After the colors, so that these win. They look the same while the panel can't act. */
-.tile.blocked { background: #18263b; color: #c3ccd8; outline: 2px dashed #8fa0b6; outline-offset: -2px; }
+.tile.off .fill picture { filter: brightness(0.7); }
+/* Words on an image, or on a button that is hardly there: nobody knows what is behind them. */
+.tile.bare, .tile.bare.off { color: #ffffff; }
+.tile.bare .words { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)); }
+.tile.blocked .fill { background: #18263b; }
+.tile.blocked .fill picture { opacity: 0; }
+.tile.blocked { color: #c3ccd8; outline: 2px dashed #8fa0b6; outline-offset: -2px; }
 .tile.pressed { outline: 3px solid #ffffff; outline-offset: 0; }
 .tile .name { font-size: 15px; font-weight: bold; line-height: 1.1; margin: 0 4px; }
 .tile .hint { font-family: monospace; font-size: 12px; }

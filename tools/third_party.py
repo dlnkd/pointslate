@@ -117,6 +117,12 @@ PointSlate's own code uses `{module}` from wayland-protocols-plasma. The file th
 same place, so that it can be changed and built again.
 """)
     lines.append("""
+## Pictures
+
+Most of the pictures for buttons come from [Lucide](https://lucide.dev), under the ISC License, and some of those from
+Feather, under the MIT License. The package has both texts, from `packaging/lucide/LICENSE`. `tools/icons.py` lists the
+pictures, and writes them into the program's source.""")
+    lines.append("""
 ## How this page is made
 
 `tools/third_party.py` writes it from what Cargo builds with the versions in `Cargo.lock`, and `check.sh` holds it

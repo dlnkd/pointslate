@@ -6,12 +6,19 @@ use super::*;
 const UNCHANGED: &str = "PointSlate's own slates are as they were.";
 
 /// The sentence for a copy of a saved panel that was written.
-fn written(name: &str) -> String {
-    format!("A copy of \u{201c}{name}\u{201d} is in the file you chose. {UNCHANGED}")
+fn written(panel: &Profile) -> String {
+    format!("A copy of \u{201c}{}\u{201d} is in the file you chose.{} {UNCHANGED}", panel.name(), without_images(panel))
+}
+
+/// What the file doesn't have, if the panel does.
+fn without_images(panel: &Profile) -> &'static str {
+    if panel.images().next().is_some() { " Its images aren't in it: those stay on this computer." } else { "" }
 }
 
 /// The same for the editor's draft, which is neither saved by this nor the panel of that name.
-const DRAFT_WRITTEN: &str = "A copy of this draft is in the file you chose. The draft itself is still not saved.";
+fn draft_written(draft: &Profile) -> String {
+    format!("A copy of this draft is in the file you chose.{} The draft itself is still not saved.", without_images(draft))
+}
 
 /// Why a file couldn't be written, in PointSlate's own words: the system's would have the file's name in them.
 fn unwritten(error: &glib::Error) -> &'static str {
@@ -71,7 +78,7 @@ impl Ui {
         let panel = self.stored.borrow().panel().clone();
         // What an earlier export said is about another file.
         self.show_profiles(None);
-        let (open, done) = (parent.clone(), written(panel.name()));
+        let (open, done) = (parent.clone(), written(&panel));
         self.save_copy(&parent, panel, done, move |ui, message| {
             // In the list, if it is still the one that asked. Otherwise on the panel, so that it isn't lost.
             if ui.editing.borrow().as_ref().is_some_and(|now| now.window() == open) {
@@ -86,7 +93,8 @@ impl Ui {
     pub(super) fn export_draft(self: &Rc<Self>) {
         let Some((window, editor)) = self.draft() else { return };
         let Some(draft) = editor.result() else { return };
-        self.save_copy(&window, draft, DRAFT_WRITTEN.to_owned(), move |ui, message| {
+        let done = draft_written(&draft);
+        self.save_copy(&window, draft, done, move |ui, message| {
             if ui.is_draft(&editor) {
                 editor.say(message);
             } else {
@@ -205,10 +213,13 @@ mod tests {
     #[test]
     fn what_is_said_fits_what_was_exported() {
         assert_eq!(
-            written("Browser"),
+            written(&Profile::browser()),
             "A copy of \u{201c}Browser\u{201d} is in the file you chose. PointSlate's own slates are as they were."
         );
         // A draft isn't the panel of that name, and it isn't saved by being exported.
-        assert!(!DRAFT_WRITTEN.contains('\u{201c}') && DRAFT_WRITTEN.ends_with("still not saved."));
+        let mut draft = Profile::browser();
+        assert!(!draft_written(&draft).contains('\u{201c}') && !draft_written(&draft).contains("images"));
+        draft.background.image = pointslate_core::profile::Image::new("0".repeat(32));
+        assert!(draft_written(&draft).contains("images") && draft_written(&draft).ends_with("still not saved."));
     }
 }

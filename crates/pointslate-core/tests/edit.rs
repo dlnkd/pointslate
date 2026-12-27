@@ -1,7 +1,7 @@
 //! A draft changes one button at a time, and never the panel it was made from.
 
 use pointslate_core::edit::{BLANK, Draft, PRESETS};
-use pointslate_core::profile::{Action, Chord, Color, Icon, Key, Letter, Media, Profile, Reason, Text};
+use pointslate_core::profile::{Action, Chord, Color, Icon, Key, Letter, Profile, Reason, Text};
 
 const REOPEN: usize = 2;
 
@@ -75,7 +75,7 @@ fn a_preset_brings_its_name_and_picture_and_keeps_the_color() {
         // Two buttons may do the same, so every preset fits everywhere.
         assert!(draft.finish().is_ok(), "{}", preset.name);
     }
-    assert_eq!(draft.buttons()[0].action, Action::Media(Media::Previous));
+    assert_eq!(draft.buttons()[0].action, Action::Move);
 }
 
 #[test]
@@ -146,19 +146,35 @@ mod arrange {
         assert_eq!(layout(&draft), BROWSER);
     }
 
-    /// T12, in the order of its words.
     #[test]
-    fn a_wide_button_needs_the_place_to_its_right() {
+    fn a_button_that_gets_wider_makes_room_for_itself() {
         let mut draft = Draft::new(&Profile::browser());
-        assert_eq!(draft.set_span(2, Span::Two), Err(Conflict::Edge), "Reopen tab is at the right edge");
-        assert_eq!(draft.set_span(0, Span::Two), taken("Next tab"));
-        assert_eq!(draft.set_span(5, Span::Two), Err(Conflict::Edge), "nor into the next row or off the panel");
-        assert!(!draft.is_changed() && !draft.can_undo());
+        let row = |draft: &Draft, row| -> Vec<String> {
+            let label = |place| draft.at(place).map_or("", |button| draft.buttons()[button].label.as_str()).to_owned();
+            (0..draft.columns()).filter_map(|column| Slot::new(column, row)).map(label).collect()
+        };
+        assert_eq!(draft.set_span(0, Span::new(3).expect("a width")), Ok(()));
+        assert_eq!(row(&draft, 0), ["New tab", "New tab", "New tab", "Next tab", "Reopen tab"], "the panel has two more columns");
+        assert_eq!(row(&draft, 1), ["Find", "Address", "Play / pause", "", ""], "and the other row is as it was");
+        // Narrower again: the others stay, and the room is used when it gets wider the next time.
+        assert_eq!(draft.set_span(0, Span::ONE), Ok(()));
+        assert_eq!(row(&draft, 0), ["New tab", "", "", "Next tab", "Reopen tab"]);
+        assert_eq!((draft.set_span(0, Span::TWO), draft.columns()), (Ok(()), 5));
+        assert_eq!(row(&draft, 0), ["New tab", "New tab", "", "Next tab", "Reopen tab"]);
+        let before = draft.clone();
+        assert_eq!(draft.set_span(0, Span::new(15).expect("a width")), Err(Conflict::Edge), "17 columns are too many");
+        assert_eq!(draft, before);
+        assert_eq!((draft.set_span(0, Span::new(14).expect("a width")), draft.columns()), (Ok(()), MAX_COLUMNS));
+        assert!(draft.finish().is_ok_and(|panel| Profile::from_json(panel.to_json().as_bytes()) == Ok(panel)));
+        while draft.undo() {}
+        assert_eq!((layout(&draft), draft.columns(), draft.is_changed()), (BROWSER.to_vec(), 3, false));
+        assert!(Span::new(0).is_none() && Span::new(MAX_COLUMNS + 1).is_none());
+        // The place next to it is free.
         draft.remove(1);
-        assert_eq!(draft.set_span(0, Span::Two), Ok(()));
+        assert_eq!(draft.set_span(0, Span::TWO), Ok(()));
         assert_eq!(layout(&draft), ["New tab", "New tab", "Reopen tab", "Find", "Address", "Play / pause"]);
         let wide = draft.finish().expect("still a panel");
-        assert_eq!((wide.buttons().len(), wide.buttons()[0].span, wide.buttons()[0].slot), (5, Span::Two, slot(0)));
+        assert_eq!((wide.buttons().len(), wide.buttons()[0].span, wide.buttons()[0].slot), (5, Span::TWO, slot(0)));
         // Undo goes back one draft at a time.
         assert!(draft.undo());
         assert_eq!(layout(&draft), ["New tab", "", "Reopen tab", "Find", "Address", "Play / pause"]);
@@ -171,7 +187,7 @@ mod arrange {
     fn a_move_onto_something_that_cannot_swap_changes_nothing() {
         let mut draft = Draft::new(&Profile::browser());
         draft.remove(1);
-        draft.set_span(0, Span::Two).expect("the place is free now");
+        draft.set_span(0, Span::TWO).expect("the place is free now");
         let before = draft.clone();
         // New tab is wide in places 0 and 1. The others are, in order: Reopen tab 2, Find 3, Address 4, Play / pause 5.
         assert_eq!(draft.move_to(1, slot(0)), taken("New tab"), "a narrow one onto a wide one");
@@ -186,7 +202,8 @@ mod arrange {
         assert_eq!(layout(&draft), ["", "New tab", "New tab", "Find", "Address", "Play / pause"]);
         // Two wide ones swap.
         draft.remove(2);
-        draft.set_span(1, Span::Two).expect("Find has room");
+        draft.set_span(1, Span::TWO).expect("Find has room");
+        assert_eq!(draft.columns(), 3);
         assert_eq!(layout(&draft), ["", "New tab", "New tab", "Find", "Find", "Play / pause"]);
         assert_eq!(draft.move_to(0, slot(3)), Ok(()));
         assert_eq!(layout(&draft), ["", "Find", "Find", "New tab", "New tab", "Play / pause"]);
@@ -213,11 +230,11 @@ mod arrange {
         assert_eq!((layout(&draft), draft.is_changed()), (BROWSER.to_vec(), false));
         // A wide one goes to the next row whole. Where there is only one place in a row, it becomes a narrow one.
         draft.remove(1);
-        draft.set_span(0, Span::Two).expect("there is room");
+        draft.set_span(0, Span::TWO).expect("there is room");
         draft.move_to(0, slot(3)).expect_err("Find is there");
         assert!(draft.set_columns(2));
         assert_eq!(rows(&draft), [["New tab", "New tab"], ["Reopen tab", "Find"], ["Address", "Play / pause"]]);
-        assert!(draft.set_columns(1) && draft.buttons().iter().all(|button| button.span == Span::One));
+        assert!(draft.set_columns(1) && draft.buttons().iter().all(|button| button.span == Span::ONE));
     }
 
     #[test]
@@ -249,7 +266,7 @@ mod arrange {
         let new = &draft.buttons()[5];
         assert_eq!(
             (new.label.as_str(), new.action, new.slot, new.span, new.id.as_str()),
-            ("Close tab", PRESETS[1].action, slot(3), Span::One, "button-1")
+            ("Close tab", PRESETS[1].action, slot(3), Span::ONE, "button-1")
         );
         draft.remove(0);
         assert_eq!(draft.add(slot(0), &PRESETS[0]), Ok(5));
@@ -307,7 +324,7 @@ mod arrange {
                 let choice = next(8);
                 let refused = match choice {
                     0 | 1 => draft.move_to(button, place).is_err(),
-                    2 => draft.set_span(button, if next(2) == 0 { Span::One } else { Span::Two }).is_err(),
+                    2 => draft.set_span(button, Span::new(1 + next(4) as u8).expect("a width")).is_err(),
                     6 => draft.set_label(button, ["One", "Two", " ", "Three"][next(4)]).is_err(),
                     7 => !draft.set_columns(next(9) as u8),
                     3 => {
@@ -342,4 +359,27 @@ mod arrange {
             assert!(!draft.is_changed());
         }
     }
+}
+
+#[test]
+fn what_changes_bit_by_bit_is_one_step_to_undo() {
+    use pointslate_core::edit::Part;
+    let image = pointslate_core::profile::Image::new("0123456789abcdef".repeat(2)).expect("a name");
+    let mut draft = Draft::new(&Profile::browser());
+    for opacity in [90, 70, 55] {
+        draft.set_opacity(Part::Panel, opacity);
+    }
+    for opacity in [80, 40] {
+        draft.set_opacity(Part::Button(1), opacity);
+    }
+    draft.set_image(Part::Panel, Some(image.clone()));
+    draft.set_image(Part::Button(9), Some(image.clone()));
+    draft.set_hint(0, false);
+    let panel = draft.finish().expect("a panel");
+    assert_eq!((panel.background.opacity, panel.buttons()[1].fill.opacity, panel.buttons()[0].hint), (55, 40, false));
+    assert_eq!(panel.images().collect::<Vec<_>>(), [&image]);
+    assert_eq!(Draft::new(&panel).finish(), Ok(panel), "a draft keeps all of it");
+    assert!(draft.undo() && draft.undo() && draft.undo());
+    assert_eq!((draft.background().opacity, draft.buttons()[1].fill.opacity), (55, 100));
+    assert!(draft.undo() && !draft.is_changed() && !draft.undo());
 }

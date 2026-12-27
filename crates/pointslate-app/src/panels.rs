@@ -15,6 +15,15 @@ impl Folder {
     pub fn of_the_app() -> Self {
         Self(glib::user_config_dir().join("pointslate"))
     }
+
+    #[cfg(test)]
+    pub fn at(path: PathBuf) -> Self {
+        Self(path)
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
 }
 
 impl Files for Folder {

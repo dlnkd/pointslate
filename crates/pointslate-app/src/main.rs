@@ -5,6 +5,7 @@ mod arrange;
 mod chord;
 mod editor;
 mod icon;
+mod images;
 mod input;
 mod keyboard;
 mod modifiers;

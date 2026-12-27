@@ -34,6 +34,7 @@ fn resolved(action: Action) -> String {
         Action::Media(Media::PlayPause) => "asks a media player to play or pause".to_owned(),
         Action::Media(Media::Next) => "asks a media player for the next track".to_owned(),
         Action::Media(Media::Previous) => "asks a media player for the previous track".to_owned(),
+        Action::Move => "drags the slate".to_owned(),
     }
 }
 
@@ -42,7 +43,7 @@ const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Why a file couldn't be read, in PointSlate's own words: the system's would have the file's name in them, which is
 /// the user's own, but not PointSlate's to put into a sentence.
-fn unread(error: &glib::Error) -> &'static str {
+pub(super) fn unread(error: &glib::Error) -> &'static str {
     match error.kind::<gio::IOErrorEnum>() {
         Some(gio::IOErrorEnum::NotFound) => "it isn't there any more",
         Some(gio::IOErrorEnum::PermissionDenied) => "you aren't allowed to open it",
@@ -55,13 +56,18 @@ fn unread(error: &glib::Error) -> &'static str {
 /// Reads a file from its start, once, but never more of it than one byte over the limit for a panel, and nothing that
 /// isn't an ordinary file: something else of that name could keep the reader waiting for ever.
 pub(super) async fn read(file: &gio::File) -> Result<Vec<u8>, glib::Error> {
+    read_up_to(file, MAX_SIZE).await
+}
+
+/// The same with another limit.
+pub(super) async fn read_up_to(file: &gio::File, most: usize) -> Result<Vec<u8>, glib::Error> {
     let reading = async {
         let info = file.query_info_future("standard::type", gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await?;
         if info.file_type() != gio::FileType::Regular {
             return Err(glib::Error::new(gio::IOErrorEnum::NotRegularFile, "not an ordinary file"));
         }
         let stream = file.read_future(glib::Priority::DEFAULT).await?;
-        let (mut bytes, limit) = (Vec::new(), MAX_SIZE + 1);
+        let (mut bytes, limit) = (Vec::new(), most + 1);
         while bytes.len() < limit {
             let part = stream.read_bytes_future(limit - bytes.len(), glib::Priority::DEFAULT).await?;
             if part.is_empty() {
@@ -158,10 +164,9 @@ impl Ui {
         for (tile, button) in lay_out_as(&panel, &grid, gtk::AccessibleRole::Presentation).iter().zip(panel.buttons()) {
             tile.draw(button, false, false, None, None);
         }
-        let picture = gtk::Box::builder().css_classes(["slate"]).accessible_role(gtk::AccessibleRole::Img).build();
-        picture.update_property(&[gtk::accessible::Property::Label("A picture of the slate in the file")]);
-        picture.append(&grid);
-        let scaled = Scaled::new(&picture);
+        let scaled = Scaled::new(&grid, gtk::AccessibleRole::Img);
+        scaled.slate.update_property(&[gtk::accessible::Property::Label("A picture of the slate in the file")]);
+        scaled.show(&panel.background);
         scaled.resize(tile::picture_scale(grid_of(&panel)), grid_of(&panel), placement::PADDING);
         let picture = tile::picture_frame(&scaled);
         // Whatever a label says, this is what the button does. The two are in columns of their own, so that no label

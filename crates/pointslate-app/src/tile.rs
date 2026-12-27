@@ -5,11 +5,11 @@
 use gtk::prelude::*;
 use gtk::{graphene, gsk, pango};
 use pointslate_core::placement::{PADDING, full_size, size_at};
-use pointslate_core::profile::{Action, Button};
+use pointslate_core::profile::{Action, Backdrop, Button};
 
 use crate::chord::Problem;
 use crate::icon::{self, Picture};
-use crate::paint;
+use crate::{images, paint};
 
 /// Why a tile can't act, whatever the panel's mode is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,6 +40,7 @@ fn hint(action: Action, trouble: Option<&Trouble>, player: Option<&str>) -> Stri
         (Some(trouble), _) => trouble.hint().to_owned(),
         (None, Action::Chord(chord)) => chord.to_string(),
         (None, Action::Media(_)) => player.unwrap_or("Media").to_owned(),
+        (None, Action::Move) => "Drag".to_owned(),
     }
 }
 
@@ -48,8 +49,53 @@ pub fn spoken(button: &Button, trouble: Option<&Trouble>, player: Option<&str>) 
     format!("{}, {}", button.label.as_str(), hint(button.action, trouble, player))
 }
 
+/// A color or an image that something is drawn on, which can be see-through while the rest isn't.
+struct Behind {
+    root: gtk::Overlay,
+    picture: gtk::Picture,
+}
+
+impl Behind {
+    fn new(class: &str) -> Self {
+        // The image covers all of it, whatever its shape is, and has no say in how large that is.
+        let picture = gtk::Picture::builder()
+            .content_fit(gtk::ContentFit::Cover)
+            .can_shrink(true)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .visible(false)
+            .build();
+        let root = gtk::Overlay::builder().css_classes([class]).accessible_role(gtk::AccessibleRole::Presentation).build();
+        root.set_child(Some(&gtk::Box::builder().accessible_role(gtk::AccessibleRole::Presentation).build()));
+        root.add_overlay(&picture);
+        // Its corners are round.
+        root.set_overflow(gtk::Overflow::Hidden);
+        Self { root, picture }
+    }
+
+    /// Returns whether there is an image.
+    fn show(&self, backdrop: &Backdrop) -> bool {
+        let image = backdrop.image.as_ref().and_then(images::texture);
+        self.picture.set_paintable(image.as_ref());
+        self.picture.set_visible(image.is_some());
+        self.root.set_opacity(f64::from(backdrop.opacity) / 100.0);
+        image.is_some()
+    }
+
+    /// `above` on this, with a size of its own.
+    fn under(&self, above: &impl IsA<gtk::Widget>, class: &[&str], role: gtk::AccessibleRole) -> gtk::Overlay {
+        let whole = gtk::Overlay::builder().css_classes(class.to_vec()).accessible_role(role).child(&self.root).build();
+        whole.add_overlay(above);
+        whole.set_measure_overlay(above, true);
+        whole
+    }
+}
+
+/// A button lets so much through that its color doesn't count any more for the color of its words.
+const BARE: u8 = 50;
+
 pub struct TileView {
-    pub root: gtk::Box,
+    pub root: gtk::Overlay,
+    fill: Behind,
     hint: gtk::Label,
     /// The hint, with the cue before it while there is trouble.
     line: gtk::Box,
@@ -77,22 +123,34 @@ impl TileView {
         let line = gtk::Box::builder().css_classes(["hint"]).spacing(4).halign(gtk::Align::Center).build();
         line.append(&cue.area);
         line.append(&hint);
-        let content =
-            gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(1).valign(gtk::Align::Center).vexpand(true).build();
+        let content = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(1)
+            .valign(gtk::Align::Center)
+            .css_classes(["words"])
+            .build();
         let picture = Picture::new(22, icon::of(button.icon));
         content.append(&picture.area);
         content.append(&name);
         content.append(&line);
         let color = paint::class(button.color);
-        let root = gtk::Box::builder().accessible_role(role).css_classes(["tile", &color]).build();
-        root.append(&content);
-        Self { root, hint, line, cue }
+        let fill = Behind::new("fill");
+        let root = fill.under(&content, &["tile", &color], role);
+        if fill.show(&button.fill) || button.fill.opacity < BARE {
+            root.add_css_class("bare");
+        }
+        Self { root, fill, hint, line, cue }
     }
 
     /// `off` means that the panel's mode lets no tile act. `player` is the media player that the panel's media buttons
     /// are for.
     pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>, player: Option<&str>) {
         let media = matches!(button.action, Action::Media(_));
+        // The one that drags the panel works in every mode.
+        let off = off && button.action != Action::Move;
+        // What is wrong with a button is seen on every one.
+        self.line.set_visible(button.hint || trouble.is_some());
+        self.fill.root.set_opacity(if trouble.is_some() { 1.0 } else { f64::from(button.fill.opacity) / 100.0 });
         for (class, wanted) in [("off", off && trouble.is_none()), ("pressed", pressed), ("blocked", trouble.is_some()), ("media", media)] {
             if wanted { self.root.add_css_class(class) } else { self.root.remove_css_class(class) }
         }
@@ -121,29 +179,42 @@ impl TileView {
 /// Something that is drawn larger or smaller than it is laid out, with everything in it: a panel, or a picture of one.
 pub struct Scaled {
     pub root: gtk::Fixed,
-    child: gtk::Box,
+    /// The panel at 100%, with its background.
+    pub slate: gtk::Overlay,
+    /// The tiles, and whatever is added below them.
+    pub content: gtk::Box,
+    behind: Behind,
 }
 
 impl Scaled {
-    pub fn new(child: &gtk::Box) -> Self {
+    pub fn new(tiles: &gtk::Grid, role: gtk::AccessibleRole) -> Self {
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(tiles);
+        let behind = Behind::new("backdrop");
+        let slate = behind.under(&content, &["slate"], role);
         let root = gtk::Fixed::new();
-        root.put(child, 0.0, 0.0);
-        Self { root, child: child.clone() }
+        root.put(&slate, 0.0, 0.0);
+        Self { root, slate, content, behind }
+    }
+
+    /// Shows what is behind the tiles.
+    pub fn show(&self, background: &Backdrop) {
+        self.behind.show(background);
     }
 
     /// `grid` is how many columns and rows of tiles are in it, and `padding` the space around them all.
     pub fn resize(&self, scale: i32, grid: (u8, u8), padding: i32) {
-        if let Some(tiles) = self.child.first_child() {
+        if let Some(tiles) = self.content.first_child() {
             tiles.set_margin_top(padding);
             tiles.set_margin_bottom(padding);
             tiles.set_margin_start(padding);
             tiles.set_margin_end(padding);
         }
         let (width, height) = full_size(grid, padding);
-        self.child.set_size_request(width, height);
+        self.slate.set_size_request(width, height);
         let factor = scale as f32 / 100.0;
         let transform = gsk::Transform::new().translate(&graphene::Point::zero()).scale(factor, factor);
-        self.root.set_child_transform(&self.child, Some(&transform));
+        self.root.set_child_transform(&self.slate, Some(&transform));
         let (width, height) = size_at(scale, grid, padding);
         self.root.set_size_request(width, height);
     }

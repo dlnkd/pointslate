@@ -7,11 +7,12 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS};
+use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS, Part};
 use pointslate_core::palette::{MOST, Palette};
 use pointslate_core::placement::{GAP, PADDING};
 use pointslate_core::profile::{
-    Action, Chord, Color, Icon, Key, Letter, MAX_COLUMNS, MAX_ROWS, Named, Paint, Profile, Reason, Rgb, Sign, Slot, Span,
+    Action, Backdrop, Chord, Color, Icon, Id, Image, Key, Letter, MAX_COLUMNS, MAX_ROWS, Named, Paint, Profile, Reason, Rgb, Sign, Slot,
+    Span,
 };
 
 use crate::aloud;
@@ -29,20 +30,10 @@ const COLORS: [(Color, &str); 6] = [
     (Color::Rose, "Rose"),
     (Color::Slate, "Dark blue"),
 ];
-const ICONS: [(Icon, &str); 12] = [
-    (Icon::Plus, "Plus"),
-    (Icon::NextTab, "Arrow"),
-    (Icon::Restore, "Turn back"),
-    (Icon::Search, "Magnifier"),
-    (Icon::Globe, "Globe"),
-    (Icon::Star, "Star"),
-    (Icon::Keyboard, "Keyboard"),
-    (Icon::Undo, "Undo"),
-    (Icon::Redo, "Redo"),
-    (Icon::Play, "Play and pause"),
-    (Icon::Next, "Next track"),
-    (Icon::Previous, "Previous track"),
-];
+/// How many icons are next to each other, how many rows are in sight, and how much room each one takes.
+const ICONS_ACROSS: usize = 10;
+const ICONS_DOWN: i32 = 2;
+const ICON_PLACE: i32 = 38;
 /// The key that the controls show for a button without a shortcut. No preset has Ctrl+B, so the list of actions stays
 /// on "Custom shortcut" when such a button gets one.
 const BLANK_KEY: u32 = 1;
@@ -80,6 +71,57 @@ struct Pick {
     /// The first place it covers, and how many.
     slot: Slot,
     cells: u8,
+}
+
+/// What an image was asked for.
+pub enum Behind {
+    /// A button may be somewhere else by the time that the image is there.
+    Button(Id),
+    Slate,
+}
+
+/// The controls for what is behind a button, or behind all of them: an image, and how much shows through.
+struct BackdropControls {
+    choose: gtk::Button,
+    remove: gtk::Button,
+    opacity: gtk::Scale,
+    opacity_name: gtk::Label,
+}
+
+impl BackdropControls {
+    /// `whose` is what a screen reader says it is for.
+    fn new(whose: &str, tip: &str) -> Self {
+        // With a label of its own a button is called what that says, and nothing else. Then there would be two of each.
+        let button = |text: &str, spoken: String| {
+            let button = gtk::Button::builder().child(&gtk::Label::new(Some(text))).css_classes(["text-button"]).build();
+            button.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+            button
+        };
+        let choose = button("Choose…", format!("Choose image for the {whose}"));
+        choose.set_tooltip_text(Some(tip));
+        let remove = button("No image", format!("No image for the {whose}"));
+        let opacity = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
+        opacity.set_hexpand(true);
+        opacity.set_draw_value(true);
+        opacity.set_value_pos(gtk::PositionType::Right);
+        opacity.set_format_value_func(|_, value| format!("{value:.0}%"));
+        opacity.set_tooltip_text(Some("With less, more of what is behind it shows through. Words and icons stay as they are"));
+        opacity.update_property(&[gtk::accessible::Property::Label(&format!("Opacity of the {whose}"))]);
+        let opacity_name = row_name("Opacity", None);
+        Self { choose, remove, opacity, opacity_name }
+    }
+
+    /// None if there is nothing that it could be about.
+    fn show(&self, backdrop: Option<&Backdrop>) {
+        self.choose.set_sensitive(backdrop.is_some());
+        self.remove.set_sensitive(backdrop.is_some_and(|backdrop| backdrop.image.is_some()));
+        self.opacity.set_sensitive(backdrop.is_some());
+        self.opacity.set_value(backdrop.map_or(100, |backdrop| backdrop.opacity).into());
+    }
+
+    fn percent(&self) -> u8 {
+        self.opacity.value().round().clamp(0.0, 100.0) as u8
+    }
 }
 
 pub struct TileEditor {
@@ -128,9 +170,19 @@ pub struct TileEditor {
     none_saved: gtk::Label,
     /// Saves the button's own color, or takes it out of the saved ones.
     keep: gtk::Button,
-    icons: Vec<gtk::ToggleButton>,
+    /// Every icon, with its button and what it is found by.
+    icons: Vec<(Icon, gtk::ToggleButton, String)>,
+    search: gtk::SearchEntry,
+    icon_rows: gtk::Grid,
+    icon_view: gtk::ScrolledWindow,
+    no_icons: gtk::Label,
+    /// The icon that was brought into sight last.
+    icon_seen: Cell<Option<Icon>>,
+    fill: BackdropControls,
+    background: BackdropControls,
     mover: gtk::ToggleButton,
-    wide: gtk::CheckButton,
+    width: gtk::SpinButton,
+    hint: gtk::CheckButton,
     remove: gtk::Button,
     problem: gtk::Label,
     /// Why the text in the label field can't be a label, while it can't. The draft keeps the label from before.
@@ -148,6 +200,8 @@ pub struct TileEditor {
     /// Set while the controls are filled in, which isn't a change.
     showing: Cell<bool>,
     changed: Box<dyn Fn(&Self)>,
+    /// Asks the user for an image.
+    choose: Box<dyn Fn(Behind)>,
 }
 
 /// Buttons of which one is pressed, each with a name for screen readers.
@@ -186,19 +240,23 @@ fn move_problem(conflict: &Conflict) -> String {
     }
 }
 
-/// What to say when a button can't be made wide.
+/// What to say when a button can't be made that wide.
 fn wide_problem(conflict: &Conflict) -> String {
     match conflict {
-        Conflict::Taken(name) => format!("“{name}” is in the place to the right. Move or remove it first."),
-        Conflict::Edge => "This button is at the right edge, and a wide one needs the place to its right. Move it first.".to_owned(),
+        Conflict::Taken(name) => format!("“{name}” is in the way. Move or remove it first."),
+        Conflict::Edge => format!("That would make this row wider than {MAX_COLUMNS} columns, which is the most that a slate can have."),
         Conflict::Full => FULL.to_owned(),
     }
 }
 
-/// A place in words, or the two places of a wide button.
+/// A place in words, or all the places of a wide button.
 fn place_words(start: Slot, cells: u8) -> String {
     let (row, column) = (start.row() + 1, start.column() + 1);
-    if cells > 1 { format!("Row {row}, columns {column} and {}", column + 1) } else { format!("Row {row}, column {column}") }
+    match cells {
+        1 => format!("Row {row}, column {column}"),
+        2 => format!("Row {row}, columns {column} and {}", column + 1),
+        _ => format!("Row {row}, columns {column} to {}", column + cells - 1),
+    }
 }
 
 /// What a screen reader says for the place that a button being moved would go to: where it is, and what is there now.
@@ -243,7 +301,13 @@ fn plain(event: &gdk::KeyEvent) -> Option<u32> {
 
 impl TileEditor {
     /// `changed` runs after every change, also of what is selected.
-    pub fn new(profile: &Profile, backup: Option<Profile>, changed: impl Fn(&Self) + 'static) -> Rc<Self> {
+    /// `choose` asks for an image, for [`Self::set_image`].
+    pub fn new(
+        profile: &Profile,
+        backup: Option<Profile>,
+        choose: impl Fn(Behind) + 'static,
+        changed: impl Fn(&Self) + 'static,
+    ) -> Rc<Self> {
         let draft = Draft::new(profile);
         let name = gtk::Label::builder()
             .label("Draft")
@@ -271,9 +335,7 @@ impl TileEditor {
             .build();
         // Said when the keyboard comes to it, before the button that it is on.
         picture.update_property(&[gtk::accessible::Property::Label("Draft of the slate")]);
-        let slate = gtk::Box::builder().css_classes(["slate"]).build();
-        slate.append(&picture);
-        let scaled = Scaled::new(&slate);
+        let scaled = Scaled::new(&picture, gtk::AccessibleRole::Generic);
         let frame = tile::picture_frame(&scaled);
         // Always as large, so that the window doesn't change its size with the number of buttons.
         frame.set_min_content_width(tile::PICTURE.0);
@@ -293,21 +355,20 @@ impl TileEditor {
             .css_classes(["heading"])
             .build();
         let mover = gtk::ToggleButton::with_mnemonic("_Move");
-        let wide = gtk::CheckButton::with_mnemonic("_Wide");
         let remove = gtk::Button::with_mnemonic("_Remove");
         let undo = gtk::Button::with_mnemonic("_Undo");
         let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         top.append(&heading);
         top.append(&mover);
-        top.append(&wide);
         top.append(&remove);
         top.append(&undo);
 
-        let label = gtk::Entry::builder().max_length(18).width_chars(18).hexpand(true).build();
+        let label = gtk::Entry::builder().max_length(18).width_chars(14).hexpand(true).build();
         let mut presets = vec!["Custom shortcut".to_owned()];
         presets.extend(PRESETS.iter().map(|preset| match preset.action {
             Action::Chord(chord) => format!("{} · {chord}", preset.name),
             Action::Media(_) => format!("{} · Media", preset.name),
+            Action::Move => format!("{} · Drags the slate", preset.name),
         }));
         let presets: Vec<_> = presets.iter().map(String::as_str).collect();
         let preset = gtk::DropDown::from_strings(&presets);
@@ -354,35 +415,93 @@ impl TileEditor {
         saved_place.append(&saved_rows);
         saved_row.append(&saved_place);
         saved_row.append(&keep);
-        let icons = choices(ICONS.iter().map(|&(_, name)| name), "glyph");
-        let icon_rows = gtk::Grid::builder().row_spacing(4).column_spacing(4).build();
-        for (place, (button, (drawing, _))) in icons.iter().zip(ICONS).enumerate() {
-            button.set_child(Some(&Picture::new(20, icon::of(drawing)).area));
-            icon_rows.attach(button, (place % 6) as i32, (place / 6) as i32, 1, 1);
-        }
+        let buttons = choices(icon::all().map(|(_, name, _)| name), "glyph");
+        let icons: Vec<_> = buttons
+            .into_iter()
+            .zip(icon::all())
+            .map(|(button, (icon, name, drawing))| {
+                button.set_child(Some(&Picture::new(20, drawing).area));
+                (icon, button, format!("{} {}", name.to_lowercase(), icon.name().replace('-', " ")))
+            })
+            .collect();
+        let gap = ICON_PLACE - 34;
+        let icon_rows =
+            gtk::Grid::builder().row_spacing(gap).column_spacing(gap).halign(gtk::Align::Start).valign(gtk::Align::Start).build();
+        icon_rows.set_accessible_role(gtk::AccessibleRole::Group);
+        let no_icons = gtk::Label::builder().label("No icon has that name.").css_classes(["dim-label"]).visible(false).build();
+        let icon_list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        icon_list.append(&icon_rows);
+        icon_list.append(&no_icons);
+        // Always as large, whatever is searched for. A part of one more row says that it scrolls.
+        let icon_view = gtk::ScrolledWindow::builder()
+            .child(&icon_list)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .overlay_scrolling(false)
+            .height_request(ICONS_DOWN * ICON_PLACE + ICON_PLACE / 3)
+            .width_request(ICONS_ACROSS as i32 * ICON_PLACE + 16)
+            .build();
+        let search = gtk::SearchEntry::builder().placeholder_text("Find an icon").build();
+        search.update_property(&[gtk::accessible::Property::Label("Find an icon")]);
+        let icon_box = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        icon_box.append(&search);
+        icon_box.append(&icon_view);
+
+        let width = gtk::SpinButton::with_range(1.0, MAX_COLUMNS.into(), 1.0);
+        width.set_numeric(true);
+        width.set_tooltip_text(Some("How many columns wide the button is. Buttons to its right make room"));
+        let hint = gtk::CheckButton::with_label("Show shortcut text");
+        hint.set_tooltip_text(Some("The line under the label. If the button can't work, that is always shown there"));
+        let label_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        label_row.append(&label);
+        let width_name = row_name("_Width", Some(width.upcast_ref()));
+        width_name.set_margin_start(8);
+        label_row.append(&width_name);
+        label_row.append(&width);
+        record.set_hexpand(true);
+        let record_row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+        record_row.append(&record);
+        record_row.append(&hint);
+        let fill = BackdropControls::new("button", "Puts an image on the button, in the place of its color");
+        let background = BackdropControls::new("slate", "Puts an image behind all the buttons");
+        let fill_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        fill_row.append(&fill.choose);
+        fill_row.append(&fill.remove);
+        fill.opacity_name.set_margin_start(8);
+        fill_row.append(&fill.opacity_name);
+        fill_row.append(&fill.opacity);
+        let back_rows = gtk::Grid::builder().row_spacing(4).column_spacing(12).build();
+        back_rows.attach(&row_name("Background", None), 0, 0, 1, 1);
+        back_rows.attach(&background.choose, 1, 0, 1, 1);
+        back_rows.attach(&background.remove, 2, 0, 1, 1);
+        back_rows.attach(&background.opacity_name, 0, 1, 1, 1);
+        back_rows.attach(&background.opacity, 1, 1, 2, 1);
         // Always two lines high, so that the window doesn't grow when there is something to say.
         let problem =
             gtk::Label::builder().wrap(true).xalign(0.0).yalign(0.0).max_width_chars(44).css_classes(["error", "two-lines"]).build();
 
         let inspector = gtk::Grid::builder().row_spacing(8).column_spacing(12).build();
-        let (color_name, icon_name) = (row_name("Color", None), row_name("Icon", None));
+        let (color_name, icon_name) = (row_name("Color", None), row_name("_Icon", Some(search.upcast_ref())));
+        icon_name.set_valign(gtk::Align::Start);
+        icon_name.set_margin_top(7);
         inspector.attach(&row_name("_Label", Some(label.upcast_ref())), 0, 1, 1, 1);
-        inspector.attach(&label, 1, 1, 1, 1);
+        inspector.attach(&label_row, 1, 1, 1, 1);
         inspector.attach(&row_name("_Action", Some(preset.upcast_ref())), 0, 2, 1, 1);
         inspector.attach(&preset, 1, 2, 1, 1);
         inspector.attach(&row_name("Shor_tcut", Some(key.upcast_ref())), 0, 3, 1, 1);
         inspector.attach(&chord, 1, 3, 1, 1);
-        inspector.attach(&record, 1, 4, 1, 1);
+        inspector.attach(&record_row, 1, 4, 1, 1);
         inspector.attach(&does, 1, 5, 1, 1);
         let saved_name = row_name("Saved", None);
         saved_name.set_valign(gtk::Align::Start);
         saved_name.set_margin_top(7);
-        inspector.attach(&color_name, 0, 6, 1, 1);
-        inspector.attach(&color_row, 1, 6, 1, 1);
-        inspector.attach(&saved_name, 0, 7, 1, 1);
-        inspector.attach(&saved_row, 1, 7, 1, 1);
-        inspector.attach(&icon_name, 0, 8, 1, 1);
-        inspector.attach(&icon_rows, 1, 8, 1, 1);
+        inspector.attach(&color_name, 0, 7, 1, 1);
+        inspector.attach(&color_row, 1, 7, 1, 1);
+        inspector.attach(&saved_name, 0, 8, 1, 1);
+        inspector.attach(&saved_row, 1, 8, 1, 1);
+        inspector.attach(&row_name("Image", None), 0, 9, 1, 1);
+        inspector.attach(&fill_row, 1, 9, 1, 1);
+        inspector.attach(&icon_name, 0, 10, 1, 1);
+        inspector.attach(&icon_box, 1, 10, 1, 1);
         saved_rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[saved_name.upcast_ref()])]);
         color_row.update_relation(&[gtk::accessible::Relation::LabelledBy(&[color_name.upcast_ref()])]);
         icon_rows.update_relation(&[gtk::accessible::Relation::LabelledBy(&[icon_name.upcast_ref()])]);
@@ -396,6 +515,7 @@ impl TileEditor {
         let left = gtk::Box::new(gtk::Orientation::Vertical, 12);
         left.append(&header);
         left.append(&frame);
+        left.append(&back_rows);
         left.append(&below);
         halves.append(&left);
         halves.append(&right);
@@ -436,8 +556,16 @@ impl TileEditor {
             none_saved,
             keep,
             icons,
+            search,
+            icon_rows,
+            icon_view,
+            no_icons,
+            icon_seen: Cell::default(),
+            fill,
+            background,
             mover,
-            wide,
+            width,
+            hint,
             remove,
             problem,
             bad_label: Cell::default(),
@@ -447,6 +575,7 @@ impl TileEditor {
             focus_if_lost: Cell::default(),
             showing: Cell::default(),
             changed: Box::new(changed),
+            choose: Box::new(choose),
         });
 
         // Each control acts on what is selected, unless it is only being filled in.
@@ -509,7 +638,7 @@ impl TileEditor {
                 }
             });
         }
-        for button in &editor.icons {
+        for (_, button, _) in &editor.icons {
             let act = on(Self::read_icon);
             button.connect_toggled(move |button| {
                 if button.is_active() {
@@ -519,8 +648,46 @@ impl TileEditor {
         }
         let act = on(Self::read_mover);
         editor.mover.connect_toggled(move |_| act());
-        let act = on(Self::read_wide);
-        editor.wide.connect_toggled(move |_| act());
+        let act = on(Self::read_width);
+        editor.width.connect_value_changed(move |_| act());
+        let act = on(|editor, button| editor.draft.borrow_mut().set_hint(button, editor.hint.is_active()));
+        editor.hint.connect_toggled(move |_| act());
+        let act = on(|editor, button| editor.draft.borrow_mut().set_opacity(Part::Button(button), editor.fill.percent()));
+        editor.fill.opacity.connect_value_changed(move |_| act());
+        let act = on(|editor, button| editor.draft.borrow_mut().set_image(Part::Button(button), None));
+        editor.fill.remove.connect_clicked(move |_| act());
+        let act = on(|editor, button| {
+            let id = editor.draft.borrow().buttons().get(button).map(|button| button.id.clone());
+            if let Some(id) = id {
+                (editor.choose)(Behind::Button(id));
+            }
+        });
+        editor.fill.choose.connect_clicked(move |_| act());
+        // These are about the slate, whether a button is selected or not.
+        let on_slate = |act: fn(&Self)| {
+            let editor = Rc::downgrade(&editor);
+            move || {
+                if let Some(editor) = editor.upgrade().filter(|editor| !editor.showing.get()) {
+                    editor.note.take();
+                    editor.moving.set(None);
+                    editor.stop_recording();
+                    act(&editor);
+                    editor.refresh();
+                }
+            }
+        };
+        let act = on_slate(|editor| editor.draft.borrow_mut().set_opacity(Part::Panel, editor.background.percent()));
+        editor.background.opacity.connect_value_changed(move |_| act());
+        let act = on_slate(|editor| editor.draft.borrow_mut().set_image(Part::Panel, None));
+        editor.background.remove.connect_clicked(move |_| act());
+        let act = on_slate(|editor| (editor.choose)(Behind::Slate));
+        editor.background.choose.connect_clicked(move |_| act());
+        let weak = Rc::downgrade(&editor);
+        editor.search.connect_search_changed(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                editor.fill_icons();
+            }
+        });
         let act = on(Self::read_remove);
         editor.remove.connect_clicked(move |_| act());
         let weak = Rc::downgrade(&editor);
@@ -538,6 +705,7 @@ impl TileEditor {
             _ => glib::Propagation::Proceed,
         });
         editor.root.add_controller(keys);
+        editor.fill_icons();
         editor.fill_saved();
         editor.refresh();
         editor
@@ -609,8 +777,8 @@ impl TileEditor {
             // The label field gets the preset's name.
             self.bad_label.set(None);
             self.label_before.replace(preset.name.to_owned());
-        } else if draft.buttons().get(button).is_some_and(|button| matches!(button.action, Action::Media(_))) {
-            // "Custom shortcut" keeps a shortcut as it is, and gives a media button the one in the controls.
+        } else if draft.buttons().get(button).is_some_and(|button| !matches!(button.action, Action::Chord(_))) {
+            // "Custom shortcut" keeps a shortcut as it is, and gives another button the one in the controls.
             draft.set_action(button, self.chord());
         }
     }
@@ -836,8 +1004,10 @@ impl TileEditor {
     }
 
     fn read_icon(&self, button: usize) {
-        let chosen = self.icons.iter().zip(ICONS).find(|(choice, _)| choice.is_active()).map(|(_, (icon, _))| icon);
+        let chosen = self.icons.iter().find(|(_, choice, _)| choice.is_active()).map(|&(icon, _, _)| icon);
         if let Some(icon) = chosen {
+            // It is in sight already.
+            self.icon_seen.set(Some(icon));
             self.draft.borrow_mut().set_icon(button, icon);
         }
     }
@@ -863,15 +1033,63 @@ impl TileEditor {
         self.moving.set(moving);
     }
 
-    fn read_wide(&self, button: usize) {
-        let span = if self.wide.is_active() { Span::Two } else { Span::One };
+    /// Puts the icons into the list that have all the words of the search in their names.
+    fn fill_icons(&self) {
+        while let Some(child) = self.icon_rows.first_child() {
+            self.icon_rows.remove(&child);
+        }
+        let text = self.search.text().to_lowercase();
+        let found = self.icons.iter().filter(|(_, _, names)| text.split_whitespace().all(|word| names.contains(word)));
+        let mut count = 0;
+        for (place, (_, button, _)) in found.enumerate() {
+            self.icon_rows.attach(button, (place % ICONS_ACROSS) as i32, (place / ICONS_ACROSS) as i32, 1, 1);
+            count += 1;
+        }
+        self.no_icons.set_visible(count == 0);
+        self.icon_view.vadjustment().set_value(0.0);
+    }
+
+    /// Scrolls to the icon of a button that was just selected.
+    fn find_icon(&self, icon: Icon) {
+        if self.icon_seen.replace(Some(icon)) == Some(icon) || !self.search.text().is_empty() {
+            return;
+        }
+        let place = self.icons.iter().position(|&(other, _, _)| other == icon).unwrap_or(0);
+        let (row, view) = ((place / ICONS_ACROSS) as i32, self.icon_view.clone());
+        // Once it has its size, for the first one.
+        glib::idle_add_local_once(move || {
+            let list = view.vadjustment();
+            let top = f64::from(row * ICON_PLACE);
+            if top < list.value() || top + f64::from(ICON_PLACE) > list.value() + list.page_size() {
+                list.set_value(top);
+            }
+        });
+    }
+
+    /// Puts an image behind what it was asked for, if that is still there.
+    pub fn set_image(self: &Rc<Self>, behind: &Behind, image: Option<Image>) {
+        let part = match behind {
+            Behind::Slate => Some(Part::Panel),
+            Behind::Button(id) => self.draft.borrow().buttons().iter().position(|button| button.id == *id).map(Part::Button),
+        };
+        let Some(part) = part else { return };
+        self.note.take();
+        self.draft.borrow_mut().set_image(part, image);
+        aloud::say(&self.picture, "The image is in the draft now.");
+        self.refresh();
+    }
+
+    /// The selected button, by what it is called in every draft of this slate.
+    pub fn selected_id(&self) -> Option<String> {
+        let button = self.selected.get()?;
+        Some(self.draft.borrow().buttons().get(button)?.id.as_str().to_owned())
+    }
+
+    fn read_width(&self, button: usize) {
+        let span = u8::try_from(self.width.value_as_int()).ok().and_then(Span::new).unwrap_or(Span::ONE);
         let result = self.draft.borrow_mut().set_span(button, span);
         if let (Ok(()), Some(place)) = (&result, self.draft.borrow().buttons().get(button).map(|button| button.slot)) {
-            let now = match span {
-                Span::Two => format!("It is wide now: {}.", place_words(place, 2).to_lowercase()),
-                Span::One => "It is one place wide again.".to_owned(),
-            };
-            aloud::say(&self.picture, &now);
+            aloud::say(&self.picture, &format!("It is in {} now.", place_words(place, span.cells()).to_lowercase()));
         }
         self.tell(result.err().map(|conflict| wide_problem(&conflict)));
     }
@@ -1103,11 +1321,12 @@ impl TileEditor {
         self.refresh_soon();
     }
 
-    /// Where a button starts when the user points at a place. A wide one can't start in the last column, so there it
-    /// ends in the place that was meant.
+    /// Where a button starts when the user points at a place. A wide one can't start in the last columns, so there it
+    /// ends at the edge.
     fn landing(&self, button: usize, to: Slot) -> Slot {
-        let wide = self.draft.borrow().buttons().get(button).is_some_and(|button| button.span == Span::Two);
-        if wide && to.column() + 1 == self.draft.borrow().columns() { slot(to.column() - 1, to.row()) } else { to }
+        let draft = self.draft.borrow();
+        let cells = draft.buttons().get(button).map_or(1, |button| button.span.cells());
+        slot(to.column().min(draft.columns().saturating_sub(cells)), to.row())
     }
 
     /// The rows of the picture: those with buttons, and an empty one below them for more. The panel itself only has those
@@ -1184,12 +1403,20 @@ impl TileEditor {
         self.inspector.set_sensitive(button.is_some());
         self.undo.set_sensitive(draft.can_undo());
         self.columns.set_value(draft.columns().into());
-        for control in [self.label.upcast_ref::<gtk::Widget>(), self.mover.upcast_ref(), self.wide.upcast_ref(), self.remove.upcast_ref()] {
+        for control in [
+            self.label.upcast_ref::<gtk::Widget>(),
+            self.mover.upcast_ref(),
+            self.width.upcast_ref(),
+            self.hint.upcast_ref(),
+            self.remove.upcast_ref(),
+        ] {
             control.set_sensitive(button.is_some());
         }
-        for choice in self.colors.iter().chain(&self.icons) {
+        for choice in self.colors.iter().chain(self.icons.iter().map(|(_, choice, _)| choice)) {
             choice.set_sensitive(button.is_some());
         }
+        self.fill.show(button.map(|(_, button)| &button.fill));
+        self.background.show(Some(draft.background()));
         let is_chord = button.is_some_and(|(_, button)| matches!(button.action, Action::Chord(_)));
         for held in &self.held {
             held.set_sensitive(is_chord);
@@ -1206,11 +1433,12 @@ impl TileEditor {
                 // Nothing of the button that was looked at before.
                 self.label.set_text("");
                 self.show_chord(BLANK_CHORD);
-                for choice in self.colors.iter().chain(&self.icons) {
+                for choice in self.colors.iter().chain(self.icons.iter().map(|(_, choice, _)| choice)) {
                     choice.set_active(false);
                 }
                 self.preset.set_selected(0);
-                self.wide.set_active(false);
+                self.width.set_value(1.0);
+                self.hint.set_active(true);
                 self.heading.set_label("No button");
                 self.does.set_label(if draft.buttons().is_empty() {
                     "This slate is blank. Click an empty place in the draft to add a button."
@@ -1226,7 +1454,8 @@ impl TileEditor {
                     self.label.set_text(button.label.as_str());
                 }
                 self.preset.set_selected(draft.preset(place).map_or(0, |preset| preset as u32 + 1));
-                self.wide.set_active(button.span == Span::Two);
+                self.width.set_value(button.span.cells().into());
+                self.hint.set_active(button.hint);
                 match button.action {
                     Action::Chord(chord) => {
                         self.show_chord(chord);
@@ -1237,13 +1466,18 @@ impl TileEditor {
                         self.show_chord(BLANK_CHORD);
                         self.does.set_label("Asks a media player. On the slate, the button names the player that it is for.");
                     }
+                    Action::Move => {
+                        self.show_chord(BLANK_CHORD);
+                        self.does.set_label("Drag the slate by this button. A click on it does nothing.");
+                    }
                 }
                 for (choice, (color, _)) in self.colors.iter().zip(COLORS) {
                     choice.set_active(button.color == color.into());
                 }
-                for (choice, (icon, _)) in self.icons.iter().zip(ICONS) {
-                    choice.set_active(icon == button.icon);
+                for (icon, choice, _) in &self.icons {
+                    choice.set_active(*icon == button.icon);
                 }
+                self.find_icon(button.icon);
             }
         }
         if recording {
@@ -1293,6 +1527,7 @@ impl TileEditor {
         let mut picks: Vec<Pick> = Vec::new();
         let (columns, rows) = (draft.columns(), self.shown_rows());
         self.scaled.resize(tile::picture_scale((columns, rows)), (columns, rows), PADDING);
+        self.scaled.show(draft.background());
         for place in (0..rows).flat_map(|row| (0..columns).filter_map(move |column| Slot::new(column, row))) {
             let button = draft.at(place).map(|index| (index, &draft.buttons()[index]));
             let pick = match button {
@@ -1305,7 +1540,10 @@ impl TileEditor {
                     tile.draw(button, false, false, None, None);
                     let pick = gtk::ToggleButton::builder().child(&tile.root).css_classes(["pick"]).build();
                     pick.set_active(self.selected.get() == Some(index));
-                    let wide = if button.span == Span::Two { ", wide" } else { "" };
+                    let wide = match button.span.cells() {
+                        1 => String::new(),
+                        cells => format!(", {cells} columns wide"),
+                    };
                     let spoken = format!("Button {}, {}{wide}", place.number(columns) + 1, tile::spoken(button, None, None));
                     pick.update_property(&[gtk::accessible::Property::Label(&spoken)]);
                     // It can be dragged to another place.
@@ -1391,7 +1629,7 @@ mod tests {
         draft.remove(1);
         assert_eq!(target_words(&draft, 0, place(1)), "Row 1, column 2. Empty.");
         // A wide button takes two places, and says so. Its own places don't count as taken.
-        draft.set_span(0, Span::Two).expect("the place to the right is empty");
+        draft.set_span(0, Span::TWO).expect("the place to the right is empty");
         assert_eq!(target_words(&draft, 0, place(0)), "Row 1, columns 1 and 2. This is where it is.");
         assert_eq!(target_words(&draft, 0, place(1)), "Row 1, columns 2 and 3. \u{201c}Reopen tab\u{201d} is there.");
         assert_eq!(
@@ -1408,7 +1646,7 @@ mod tests {
             assert_eq!(COLORS.iter().filter(|(choice, _)| *choice == color).count(), 1);
         }
         for &icon in Icon::ALL {
-            assert_eq!(ICONS.iter().filter(|(choice, _)| *choice == icon).count(), 1);
+            assert_eq!(icon::all().filter(|(choice, _, _)| *choice == icon).count(), 1);
         }
     }
 }

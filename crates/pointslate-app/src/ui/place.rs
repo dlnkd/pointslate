@@ -132,8 +132,11 @@ impl Ui {
 
     /// The panel has nothing on it that says so, so the pointer does: its corners can be pulled.
     fn point(&self, position: (f64, f64)) {
-        let grip = self.grip_at(position).filter(|_| self.tile_at(position.0, position.1).is_none());
-        self.window.set_cursor_from_name(grip.map(Grip::cursor));
+        let cursor = match self.any_tile_at(position.0, position.1) {
+            Some(tile) => self.drags(tile).then_some("grab"),
+            None => self.grip_at(position).map(Grip::cursor),
+        };
+        self.window.set_cursor_from_name(cursor);
     }
 
     /// Moves the panel with the pointer or the finger that took hold of it where it has no button, or makes it larger and
@@ -143,7 +146,9 @@ impl Ui {
         match (tap, event.position()) {
             (tap::Event::Press(contact, None), Some(position)) if drag.is_none() && self.floating => {
                 let (from, size) = (self.spot.borrow().at, self.spot.borrow().panel);
-                let pull = self.grip_at(position).map(|grip| Pull { grip, at: from, size });
+                // A button that drags the panel does that in a corner too.
+                let grip = self.grip_at(position).filter(|_| self.any_tile_at(position.0, position.1).is_none());
+                let pull = grip.map(|grip| Pull { grip, at: from, size });
                 self.drag.set(Some(Drag { contact, grab: position, pull, from, waiting: false, shown: 0, moved: false }));
                 if pull.is_none() {
                     self.window.set_cursor_from_name(Some("grabbing"));

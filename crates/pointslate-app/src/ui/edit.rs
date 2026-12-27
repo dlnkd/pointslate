@@ -209,7 +209,7 @@ impl Ui {
         if self.drag.get().is_some() || !inside {
             return;
         }
-        let button = self.tile_at(x, y).map(|tile| self.button(tile));
+        let button = self.any_tile_at(x, y).map(|tile| self.button(tile));
         println!("edit: asked for on the panel");
         self.open_editor();
         if let (Some(button), Some((_, editor))) = (button, self.draft()) {
@@ -231,7 +231,7 @@ impl Ui {
     }
 
     /// Puts a new draft of the panel in use into the window, in the place of the one that is there.
-    pub(super) fn start_draft(&self) {
+    pub(super) fn start_draft(self: &Rc<Self>) {
         let editing = self.editing.borrow();
         let Some(editing) = editing.as_ref() else { return };
         let (saving, restoring, exporting) = (editing.save.clone(), editing.restore.clone(), editing.export.clone());
@@ -241,7 +241,13 @@ impl Ui {
         let name = self.profile.borrow().name().to_owned();
         let before = |saved: Saved| saved.panels().iter().find(|panel| panel.name() == name).cloned();
         let backup = if unreadable.is_none() { saving::backup(&self.folder).and_then(before) } else { None };
-        let editor = TileEditor::new(&self.profile.borrow(), backup, move |editor| {
+        let ui = Rc::downgrade(self);
+        let choose = move |behind| {
+            if let Some(ui) = ui.upgrade() {
+                ui.choose_image(behind);
+            }
+        };
+        let editor = TileEditor::new(&self.profile.borrow(), backup, choose, move |editor| {
             saving.set_sensitive((editor.is_changed() || unreadable.is_some()) && editor.result().is_some());
             restoring.set_sensitive(editor.can_restore());
             exporting.set_sensitive(editor.result().is_some());
@@ -304,6 +310,8 @@ impl Ui {
         let Some((window, editor)) = self.draft() else { return };
         let Some(profile) = editor.result() else { return };
         let next = self.stored.borrow().with_panel(profile);
+        // The draft that comes after this one is about the same button.
+        let selected = editor.selected_id();
         let (open, then) = (editor.clone(), Cell::new(Some(then)));
         let asker = Asker {
             window,
@@ -316,6 +324,9 @@ impl Ui {
                     Wrote::Saved | Wrote::Theirs => {
                         let panel = ui.stored.borrow().panel().clone();
                         ui.take_over(panel, "edit: saved");
+                        if let (Some(selected), Some((_, next))) = (&selected, ui.draft()) {
+                            next.select(selected);
+                        }
                         ui.show_profiles(None);
                         if let Some(editing) = &*ui.editing.borrow() {
                             aloud::say(&editing.window, if theirs { "The saved slates are in use now." } else { "Saved." });
@@ -456,6 +467,7 @@ impl Ui {
         }
         let tiles = lay_out(&profile, &self.grid);
         self.tiles.replace(tiles);
+        self.scaled.show(&profile.background);
         self.profile.replace(profile);
         // It can have more buttons, or fewer.
         self.stop_drag();
@@ -470,9 +482,14 @@ impl Ui {
             let action = match button.action {
                 Action::Chord(chord) => chord.to_string(),
                 Action::Media(media) => media.name().to_owned(),
+                Action::Move => "move".to_owned(),
             };
+            let fill = &button.fill;
+            let looks = [(!button.hint).then_some(" no-hint"), fill.image.as_ref().map(|_| " image")];
+            let looks: String = looks.into_iter().flatten().collect();
+            let through = if fill.opacity < 100 { format!(" {}%", fill.opacity) } else { String::new() };
             format!(
-                "{}x{} {} [{} {} {action}]",
+                "{}x{} {} [{} {} {action}{looks}{through}]",
                 button.slot.number(profile.columns()),
                 button.span.cells(),
                 // Not its label, which is the user's own words.

@@ -2,7 +2,9 @@
 //!
 //! Version 1 is the kit's (`docs/kit/spec/panel.schema.json`): three columns and two rows. Version 3 is the same with as
 //! many of both as the panel needs, up to [`MAX_COLUMNS`] and [`MAX_ROWS`]. Version 4 also has the shortcuts beyond
-//! Ctrl, Shift and a letter, and the user's own colors. There is no version 2: the kit's example of a
+//! Ctrl, Shift and a letter, and the user's own colors. Version 5 has everything about how a panel looks: images, how much
+//! shows through, buttons of any width, more pictures and buttons without the line under their name. It also has the button
+//! that drags the panel. There is no version 2: the kit's example of a
 //! file from a newer PointSlate has that number, and is still refused as one.
 //!
 //! The types here can't hold anything that the format doesn't allow. The keyboard only takes a [`Chord`], so whatever a
@@ -11,6 +13,9 @@
 use std::cell::Cell;
 use std::fmt;
 use std::io::{self, Read};
+
+mod icons;
+pub use icons::Icon;
 
 use serde::Deserializer;
 use serde::de::{DeserializeSeed, Error, MapAccess, SeqAccess, Visitor};
@@ -32,7 +37,26 @@ pub struct Profile {
     /// How many places there are in a row. The rows go on for as long as there are buttons.
     columns: u8,
     buttons: Vec<Button>,
+    pub background: Backdrop,
 }
+
+/// What is behind something: a color, or an image in its place. The color is said elsewhere.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Backdrop {
+    pub image: Option<Image>,
+    /// In percent. With less than 100, what is behind it shows through.
+    pub opacity: u8,
+}
+
+impl Default for Backdrop {
+    fn default() -> Self {
+        Self { image: None, opacity: 100 }
+    }
+}
+
+/// The name of an image that PointSlate keeps: 32 digits that are made from what is in it. The panel only has this name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Image(String);
 
 /// The part of the places that the buttons of a panel take up: the smallest rectangle with all of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +76,9 @@ pub struct Button {
     pub icon: Icon,
     pub color: Paint,
     pub action: Action,
+    /// Whether the line under the name says what the button does.
+    pub hint: bool,
+    pub fill: Backdrop,
 }
 
 /// Everything that a button can do.
@@ -59,6 +86,8 @@ pub struct Button {
 pub enum Action {
     Chord(Chord),
     Media(Media),
+    /// Drags the panel, and does nothing else.
+    Move,
 }
 
 /// A key, and the modifiers that are held with it. None of them has to be.
@@ -107,10 +136,7 @@ pub struct Slot {
 
 /// How many places a button takes, to the right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Span {
-    One,
-    Two,
-}
+pub struct Span(u8);
 
 /// Tells the buttons of one panel apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,20 +163,6 @@ macro_rules! named {
 }
 pub(crate) use named;
 
-named!(Icon {
-    Plus = "plus",
-    NextTab = "next-tab",
-    Restore = "restore",
-    Search = "search",
-    Globe = "globe",
-    Play = "play",
-    Next = "next",
-    Previous = "previous",
-    Undo = "undo",
-    Redo = "redo",
-    Star = "star",
-    Keyboard = "keyboard",
-});
 named!(Color { Mint = "mint", Lilac = "lilac", Amber = "amber", Sky = "sky", Rose = "rose", Slate = "slate" });
 named!(Named {
     Tab = "Tab",
@@ -232,7 +244,7 @@ impl Profile {
                 }
             }
         }
-        Ok(Self { name, columns, buttons })
+        Ok(Self { name, columns, buttons, background: Backdrop::default() })
     }
 
     pub fn name(&self) -> &str {
@@ -263,7 +275,7 @@ impl Profile {
 
     /// The same panel with other buttons, if they go together.
     pub fn with_buttons(&self, columns: u8, buttons: Vec<Button>) -> Result<Self, Refusal> {
-        Self::new(self.name.clone(), columns, buttons)
+        Ok(Self { background: self.background.clone(), ..Self::new(self.name.clone(), columns, buttons)? })
     }
 
     /// Reads a file, but never more of it than one byte over the limit.
@@ -281,22 +293,32 @@ impl Profile {
     }
 
     /// One panel, as its own file or as a part of another one.
-    pub(crate) fn from_tree(tree: Tree) -> Result<Self, Refusal> {
+    pub(crate) fn from_tree(mut tree: Tree) -> Result<Self, Refusal> {
         if !tree.is_clean() {
             return Err(Reason::Schema.into());
         }
         // Before anything else, because a newer version may look different everywhere.
-        if tree.version().is_some_and(|version| version > 4 || version == 2) {
+        if tree.version().is_some_and(|version| version > 5 || version == 2) {
             return Err(Reason::Version.at("version"));
         }
+        let background = tree.take("background");
         let [version, name, grid, buttons] = tree.fields(["version", "name", "grid", "buttons"]).ok_or(Reason::Schema)?;
-        let version = version.int().filter(|version| [1, 3, 4].contains(version)).ok_or(Reason::Schema.at("version"))?;
+        let version = version.int().filter(|version| [1, 3, 4, 5].contains(version)).ok_or(Reason::Schema.at("version"))?;
         let name = name.text().and_then(Text::new).ok_or(Reason::Schema.at("name"))?;
         let grid = grid.fields(["columns", "rows"]).and_then(|[columns, rows]| {
             let count = |number: Tree, most: u8| u8::try_from(number.int()?).ok().filter(|count| (1..=most).contains(count));
             Some((count(columns, MAX_COLUMNS)?, count(rows, MAX_ROWS)?))
         });
         let grid = grid.filter(|&grid| version > 1 || grid == FIRST_GRID).ok_or(Reason::Schema.at("grid"))?;
+        let background = match background {
+            None => Backdrop::default(),
+            // Something in it is said, or it wouldn't be there.
+            Some(mut tree) if version >= 5 => Backdrop::take(&mut tree)
+                .ok()
+                .filter(|backdrop| *backdrop != Backdrop::default() && tree.fields([]).is_some())
+                .ok_or(Reason::Schema.at("background"))?,
+            Some(_) => return Err(Reason::Schema.into()),
+        };
         let Tree::List(buttons) = buttons else { return Err(Reason::Schema.at("buttons")) };
         // Every version only has what it had when it was made: here, a panel without buttons.
         if version < 4 && buttons.is_empty() || version == 1 && buttons.len() > usize::from(FIRST_GRID.0 * FIRST_GRID.1) {
@@ -304,27 +326,41 @@ impl Profile {
         }
         let read = |(index, button)| {
             let button = Button::from_tree(button, grid).map_err(|e| e.on(index))?;
-            let field = if version == 4 { None } else { button.newer() };
-            field.map_or(Ok(button), |field| Err(Reason::Schema.at(field).on(index)))
+            match button.newer() {
+                Some((needs, field)) if i64::from(needs) > version => Err(Reason::Schema.at(field).on(index)),
+                _ => Ok(button),
+            }
         };
         let buttons = buttons.into_iter().enumerate().map(read);
-        Self::new(name, grid.0, buttons.collect::<Result<_, _>>()?)
+        Ok(Self { background, ..Self::new(name, grid.0, buttons.collect::<Result<_, _>>()?)? })
     }
 
     /// The panel as a file to pass on: [`Self::to_json`] with the buttons in the order of their places, so that a
     /// panel is the same file however it was put together. It has what the format has and nothing else: not which
     /// panel is in use, where the panel is on the screen, which media player was chosen, or anything about this
-    /// computer.
+    /// computer. So it doesn't have images either: those are on this computer, and the file would only have their names.
     pub fn portable(&self) -> String {
-        let mut buttons = self.buttons.clone();
-        buttons.sort_by_key(|button| button.slot);
-        Self { buttons, ..self.clone() }.to_json()
+        let mut plain = self.clone();
+        plain.buttons.sort_by_key(|button| button.slot);
+        plain.background.image = None;
+        for button in &mut plain.buttons {
+            button.fill.image = None;
+        }
+        plain.to_json()
+    }
+
+    /// Every image that is on the panel.
+    pub fn images(&self) -> impl Iterator<Item = &Image> {
+        self.background.image.iter().chain(self.buttons.iter().filter_map(|button| button.fill.image.as_ref()))
     }
 
     /// The first version of the format that has everything in this panel.
     pub(crate) fn format(&self) -> u8 {
-        if self.buttons.is_empty() || self.buttons.iter().any(|button| button.newer().is_some()) {
-            4
+        let newer = self.buttons.iter().filter_map(Button::newer).map(|(version, _)| version).max();
+        if self.background != Backdrop::default() {
+            5
+        } else if let Some(version) = newer.or(self.buttons.is_empty().then_some(4)) {
+            version
         } else if self.columns == FIRST_GRID.0 && self.rows() <= FIRST_GRID.1 {
             1
         } else {
@@ -345,9 +381,14 @@ impl Profile {
         let rows = if version == 1 { FIRST_GRID.1 } else { self.rows() };
         let text = |text: &str| serde_json::Value::from(text).to_string();
         let mut json = format!(
-            "{{\n  \"version\": {version},\n  \"name\": {},\n  \"grid\": {{\n    \"columns\": {},\n    \"rows\": {rows}\n  }},\n  \"buttons\": [",
+            "{{\n  \"version\": {version},\n  \"name\": {},\n  \"grid\": {{\n    \"columns\": {},\n    \"rows\": {rows}\n  }},{}\n  \"buttons\": [",
             text(self.name()),
-            self.columns
+            self.columns,
+            if self.background == Backdrop::default() {
+                String::new()
+            } else {
+                format!("\n  \"background\": {{\n    {}\n  }},", self.background.fields().join(",\n    "))
+            }
         );
         for (index, button) in self.buttons.iter().enumerate() {
             let action = match button.action {
@@ -361,10 +402,13 @@ impl Profile {
                     format!("{{\n        \"type\": \"chord\",\n        \"keys\": [{}]\n      }}", keys.join(", "))
                 }
                 Action::Media(media) => format!("{{\n        \"type\": \"media\",\n        \"command\": \"{}\"\n      }}", media.name()),
+                Action::Move => "{\n        \"type\": \"move\"\n      }".to_owned(),
             };
+            let hidden = (!button.hint).then(|| "\"hint\": \"hidden\"".to_owned());
+            let more: String = hidden.into_iter().chain(button.fill.fields()).map(|field| format!("{field},\n      ")).collect();
             json += if index == 0 { "\n" } else { ",\n" };
             json += &format!(
-                "    {{\n      \"id\": {},\n      \"slot\": {},\n      \"span\": {},\n      \"label\": {},\n      \"icon\": \"{}\",\n      \"color\": \"{}\",\n      \"action\": {action}\n    }}",
+                "    {{\n      \"id\": {},\n      \"slot\": {},\n      \"span\": {},\n      \"label\": {},\n      \"icon\": \"{}\",\n      \"color\": \"{}\",\n      {more}\"action\": {action}\n    }}",
                 text(button.id.as_str()),
                 button.slot.number(self.columns),
                 button.span.cells(),
@@ -379,26 +423,40 @@ impl Profile {
 
 impl Button {
     /// A button on a panel with this many columns and rows.
-    fn from_tree(tree: Tree, (columns, rows): (u8, u8)) -> Result<Self, Refusal> {
+    fn from_tree(mut tree: Tree, (columns, rows): (u8, u8)) -> Result<Self, Refusal> {
+        // What is as usual isn't in the file, so that there is one way to write each panel.
+        let hint = tree.take("hint");
+        let fill = Backdrop::take(&mut tree);
         let [id, slot, span, label, icon, color, action] =
             tree.fields(["id", "slot", "span", "label", "icon", "color", "action"]).ok_or(Reason::Schema)?;
         let bad = |field| Reason::Schema.at(field);
+        if hint.as_ref().is_some_and(|hint| hint.as_str() != Some("hidden")) {
+            return Err(bad("hint"));
+        }
         Ok(Self {
             id: id.text().and_then(Id::new).ok_or(bad("id"))?,
             slot: slot.int().and_then(|slot| Slot::at(slot.try_into().ok()?, columns)).filter(|slot| slot.row < rows).ok_or(bad("slot"))?,
-            span: span.int().and_then(Span::new).ok_or(bad("span"))?,
+            span: span.int().and_then(|cells| Span::new(cells.try_into().ok()?)).ok_or(bad("span"))?,
             label: label.text().and_then(Text::new).ok_or(bad("label"))?,
             icon: icon.one_of(Icon::ALL, Icon::name).ok_or(bad("icon"))?,
             color: color.as_str().and_then(Paint::new).ok_or(bad("color"))?,
             action: Action::from_tree(action).ok_or(bad("action"))?,
+            hint: hint.is_none(),
+            fill: fill.map_err(bad)?,
         })
     }
 
-    /// The field with something that only version 4 has, if any.
-    fn newer(&self) -> Option<&'static str> {
+    /// The field with something that only a later version than 3 has, if any, and the first version that has it.
+    fn newer(&self) -> Option<(u8, &'static str)> {
         match self {
-            Self { color: Paint::Own(_), .. } => Some("color"),
-            Self { action: Action::Chord(chord), .. } if !chord.is_first() => Some("action"),
+            Self { span: Span(3..), .. } => Some((5, "span")),
+            Self { hint: false, .. } => Some((5, "hint")),
+            Self { fill: Backdrop { image: Some(_), .. }, .. } => Some((5, "image")),
+            Self { fill: Backdrop { opacity: ..100, .. }, .. } => Some((5, "opacity")),
+            Self { action: Action::Move, .. } => Some((5, "action")),
+            Self { icon, .. } if !icon.is_first() => Some((5, "icon")),
+            Self { color: Paint::Own(_), .. } => Some((4, "color")),
+            Self { action: Action::Chord(chord), .. } if !chord.is_first() => Some((4, "action")),
             _ => None,
         }
     }
@@ -426,8 +484,43 @@ impl Action {
                 let [_, command] = tree.fields(["type", "command"])?;
                 command.one_of(Media::ALL, Media::name).map(Self::Media)
             }
+            "move" => tree.fields(["type"]).map(|_| Self::Move),
             _ => None,
         }
+    }
+}
+
+impl Backdrop {
+    /// Takes its fields out of an object that may have others. The error is the field with something that can't be there.
+    fn take(tree: &mut Tree) -> Result<Self, &'static str> {
+        let image = tree.take("image").map(|image| image.text().and_then(Image::new).ok_or("image")).transpose()?;
+        let opacity = tree.take("opacity").map(|opacity| opacity.int().filter(|percent| (0..100).contains(percent)).ok_or("opacity"));
+        Ok(Self { image, opacity: opacity.transpose()?.map_or(100, |percent| percent as u8) })
+    }
+
+    /// Its fields as a file has them.
+    fn fields(&self) -> Vec<String> {
+        let image = self.image.as_ref().map(|image| format!("\"image\": \"{}\"", image.as_str()));
+        let opacity = (self.opacity < 100).then(|| format!("\"opacity\": {}", self.opacity));
+        image.into_iter().chain(opacity).collect()
+    }
+}
+
+impl Image {
+    /// Nothing else is taken: this becomes the name of a file.
+    pub fn new(name: String) -> Option<Self> {
+        (name.len() == 32 && name.bytes().all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))).then_some(Self(name))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Icon {
+    /// Whether every version of the format has it.
+    fn is_first(self) -> bool {
+        (self as usize) <= Self::Keyboard as usize
     }
 }
 
@@ -582,19 +675,16 @@ impl Slot {
 }
 
 impl Span {
-    const fn new(cells: i64) -> Option<Self> {
-        match cells {
-            1 => Some(Self::One),
-            2 => Some(Self::Two),
-            _ => None,
-        }
+    pub const ONE: Self = Self(1);
+    pub const TWO: Self = Self(2);
+
+    /// At most a whole row of the widest panel.
+    pub const fn new(cells: u8) -> Option<Self> {
+        if cells > 0 && cells <= MAX_COLUMNS { Some(Self(cells)) } else { None }
     }
 
     pub const fn cells(self) -> u8 {
-        match self {
-            Self::One => 1,
-            Self::Two => 2,
-        }
+        self.0
     }
 }
 
@@ -761,6 +851,13 @@ impl Tree {
     fn get(&self, name: &str) -> Option<&Self> {
         let Self::Object(fields) = self else { return None };
         fields.iter().find_map(|(field, value)| (field == name).then_some(value))
+    }
+
+    /// Takes a field out of an object, if it is there.
+    fn take(&mut self, name: &str) -> Option<Self> {
+        let Self::Object(fields) = self else { return None };
+        let at = fields.iter().position(|(field, _)| field == name)?;
+        Some(fields.remove(at).1)
     }
 
     /// The values of an object that has these fields and no others.
