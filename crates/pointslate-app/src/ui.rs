@@ -98,6 +98,8 @@ struct Ui {
     editing: RefCell<Option<edit::Editing>>,
     /// While the panel is being dragged.
     drag: Cell<Option<place::Drag>>,
+    /// What was pressed for that, and has the shape of the pointer for as long.
+    held: RefCell<Option<gtk::Widget>>,
     /// The icon in the desktop's tray, once it is on the session bus.
     tray: RefCell<Option<Tray>>,
     /// What the desktop gave with the last click on that icon, so that a window can come to the front.
@@ -447,6 +449,7 @@ impl Ui {
             setup: RefCell::default(),
             editing: RefCell::default(),
             drag: Cell::default(),
+            held: RefCell::default(),
             tray: RefCell::default(),
             token: Cell::default(),
             panel: RefCell::default(),

@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|narrow|noicon|ink|icons|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|hand|narrow|noicon|ink|icons|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -203,6 +203,16 @@ def narrow():
     begin(allow=False); menu(); act(first()); start = now(); shot(f"{OUT}/p25-narrow.png"); act("Add new slate"); time.sleep(.5); key("alt", "n"); time.sleep(.3); key("ctrl", "a"); text("wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"); act("Rename"); time.sleep(.6); shot(f"{OUT}/p25-narrow-long.png")
     ok("the whole name is saved", "w" * 32 in sh(f"cat {CONFIG}/panels.json"), True); ok("the window kept its size", now(), start); quiet()
 
+def hand():
+    """The shape of the pointer over each part of the panel, from what PointSlate tells the desktop."""
+    fresh(); sh("pkill -x pointslate; sleep .5"); start(f"env WAYLAND_DEBUG=client {RUN}", "$HOME/ps/panel.log"); time.sleep(3); s = where(); l, t, r, b = s["box"]
+    names_ = {1: "arrow", 16: "hand", 17: "closed hand", 28: "/", 29: "\\"}
+    def shape(): time.sleep(.3); return names_.get(int(re.findall(r"set_shape\(\d+, (\d+)\)", sh("grep -a set_shape ps/panel.log | tail -1"))[-1]))
+    def over(x, y): move(x + 2, y); time.sleep(.1); move(x, y); return shape()
+    ok("the space around the buttons, and between them", [over(*at) for at in (s["edge"], (l + 200, t + 8), s["gap"])], ["hand"] * 3); ok("a button", over(*s["tile"]), "arrow"); ok("the corners", [over(l + 5, t + 5), over(r - 5, t + 5)], ["\\", "/"])
+    x, y = s["edge"]; over(x, y); button(True); time.sleep(.2); held = shape(); [move(x - 10 * n, y - 5 * n) for n in range(1, 11)]; moved = shape(); button(False); ok("held, dragged, and let go", (held, moved, shape(), box()[:2] != (l, t)), ("closed hand", "closed hand", "hand", True))
+    l, t, r, b = box(); over(l + 5, t + 5); button(True); [move(l + 5 - 8 * n, t + 5 - 4 * n) for n in range(1, 6)]; pulled = shape(); button(False); ok("a corner while it is pulled", pulled, "\\"); quiet()
+
 def player():
     """A media button without a player looks as the user made it, with dashes around it."""
     s = begin(); l, t, r, b = s["box"]; play = (l + 288, t + 114)
@@ -316,5 +326,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

@@ -130,11 +130,12 @@ impl Ui {
         Grip::at(position, spot.scale, spot.panel)
     }
 
-    /// The panel has nothing on it that says so, so the pointer does: its corners can be pulled.
+    /// The panel has nothing on it that says so, so the pointer does: its corners can be pulled, and the rest of the space
+    /// around the buttons drags it.
     fn point(&self, position: (f64, f64)) {
         let cursor = match self.any_tile_at(position.0, position.1) {
             Some(tile) => self.drags(tile).then_some("grab"),
-            None => self.grip_at(position).map(Grip::cursor),
+            None => Some(self.grip_at(position).map_or("grab", Grip::cursor)),
         };
         self.window.set_cursor_from_name(cursor);
     }
@@ -150,8 +151,10 @@ impl Ui {
                 let grip = self.grip_at(position).filter(|_| self.any_tile_at(position.0, position.1).is_none());
                 let pull = grip.map(|grip| Pull { grip, at: from, size });
                 self.drag.set(Some(Drag { contact, grab: position, pull, from, waiting: false, shown: 0, moved: false }));
-                if pull.is_none() {
-                    self.window.set_cursor_from_name(Some("grabbing"));
+                // While something is pressed, GTK only looks at the shape that this has, and not at the window's.
+                if let Some(pressed) = self.widgets_at(position.0, position.1).next() {
+                    pressed.set_cursor_from_name(Some(grip.map_or("grabbing", Grip::cursor)));
+                    self.held.replace(Some(pressed));
                 }
                 self.hush();
             }
@@ -160,8 +163,14 @@ impl Ui {
                 None if self.floating => self.point(position),
                 _ => {}
             },
-            (tap::Event::Release(contact, _) | tap::Event::Cancel(contact), _) if drag.is_some_and(|drag| drag.contact == contact) => {
+            (tap::Event::Release(contact, _) | tap::Event::Cancel(contact), position)
+                if drag.is_some_and(|drag| drag.contact == contact) =>
+            {
                 self.drop_panel();
+                // The pointer is still where it can take hold of the panel again.
+                if let Some(position) = position {
+                    self.point(position);
+                }
             }
             _ => {}
         }
@@ -249,6 +258,9 @@ impl Ui {
         let drag = self.drag.take();
         if drag.is_some() {
             self.window.set_cursor(None);
+        }
+        if let Some(pressed) = self.held.take() {
+            pressed.set_cursor(None);
         }
         drag
     }
