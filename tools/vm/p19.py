@@ -13,9 +13,9 @@ from p18 import *
 sys.path.insert(0, KIT)
 from check_examples import validate  # noqa: E402
 
-PLACE = "/home/tester/ps/export"
+PLACE = sh("echo $HOME") + "/ps/export"
 PANEL, BUTTON = {"version", "name", "grid", "buttons"}, {"id", "slot", "span", "label", "icon", "color", "action"}
-NOTHING = " Nothing was written: a file of that name is as it was. PointSlate's own panels are as they were."
+NOTHING = " Nothing was written: a file of that name is as it was. PointSlate's own slates are as they were."
 NOT_WRITTEN = "Exporting didn't work: you aren't allowed to write there." + NOTHING
 NO_ROOM = "Exporting didn't work: there is no room left there." + NOTHING
 NO_CHOOSER = "Your desktop's window for choosing a file didn't work. Nothing was written."
@@ -24,7 +24,7 @@ FLAT = "flatpak" in RUN
 BROWSER_DOES = ["New tab: sends Ctrl+T", "Next tab: sends Ctrl+Tab", "Reopen tab: sends Ctrl+Shift+T", "Find: sends Ctrl+F", "Address: sends Ctrl+L", "Play / pause: asks a media player to play or pause"]
 LISTENING_DOES = ["Play / pause: asks a media player to play or pause", "Next: asks a media player for the next track", "Previous: asks a media player for the previous track"]
 
-def copied(name): return f"A copy of “{name}” is in the file you chose. PointSlate's own panels are as they were."
+def copied(name): return f"A copy of “{name}” is in the file you chose. PointSlate's own slates are as they were."
 def kit(name): return open(os.path.join(KIT, "examples", name), "rb").read()
 def type_(words):
     for ch in words: key("shift", ch.lower()) if ch.isupper() else text(ch)
@@ -50,7 +50,7 @@ def reader(raw):
     return ("ok", json.loads(bytes.fromhex(out[3:]))) if out.startswith("ok:") else (out, None)
 def good(name, raw, example=None):
     """What every exported file has to be: a panel for the kit's checker and for PointSlate's reader, both on another computer than the one that wrote it, with the format's fields and no others, and nothing of that computer or that session."""
-    data = json.loads(raw); ok(f"{name}: PointSlate's reader on this computer takes it, as the same panel", reader(raw), ("ok", data)); found = [word for word in ("/home", "tester", "fedora", "revision", "active", "corner", "screen", "player", "/run/") if word in raw.decode()]
+    data = json.loads(raw); ok(f"{name}: PointSlate's reader on this computer takes it, as the same panel", reader(raw), ("ok", data)); found = [word for word in ("/home", HOST.split("@")[0], "ubuntu", "revision", "active", "corner", "screen", "player", "/run/") if word in raw.decode()]
     ok(f"{name}: the kit's checker takes it, it has the format's fields and no others, and nothing about this computer or this session",
        (validate(raw), set(data), {frozenset(b) for b in data["buttons"]}, [b["slot"] for b in data["buttons"]] == sorted(b["slot"] for b in data["buttons"]), found, len(raw) <= 65536), ("ok", PANEL, {frozenset(BUTTON)}, True, [], True))
     if example: ok(f"{name}: it is the kit's example, value for value", data, json.loads(kit(example)))
@@ -64,7 +64,7 @@ def examples():
     ok("Export: said, and nothing of PointSlate's is changed or written", (w["said"], w["panels"], w["marked"], ls(), there(), log("^export")), ([copied("Browser")], ["Browser", "Listening"], ["Browser"], [], ["browser.json"], ["export: a panel with 6 buttons, 1461 bytes"]))
     good("browser.json", fetch("browser.json"), "valid-browser.json")
     mark("Listening"); export(); w = window()
-    if "Listening.json" not in there(): print("      the desktop's window put it elsewhere:", sh("find /home/tester -name Listening.json -mmin -2 2> /dev/null"), flush=True)
+    if "Listening.json" not in there(): print("      the desktop's window put it elsewhere:", sh("find $HOME -name Listening.json -mmin -2 2> /dev/null"), flush=True)
     ok("the other panel, under the name that the desktop's window is offered: the panel's own", (w["said"], there(), log("^export")[-1]), ([copied("Listening")], ["Listening.json", "browser.json"], "export: a panel with 3 buttons, 774 bytes"))
     good("Listening.json", fetch("Listening.json"), "valid-listening.json"); close()
     # Back in, into a PointSlate that has never seen them.
@@ -78,7 +78,7 @@ def examples():
 
 def edited():
     """A panel of the user's own: the file has the buttons in the order of their places, however they were made."""
-    s = begin19(); edit(s); press(nth(3)); preset("Reload"); press(nth(2)); key("alt", "r"); time.sleep(.4); press("Empty place, row 1, column 2"); key("alt", "d"); time.sleep(.6); save()
+    s = begin19(); edit(s); press(nth(3)); preset("Reload"); press(nth(2)); key("alt", "r"); time.sleep(.4); press("Empty place, row 1, column 2"); time.sleep(.6); done()
     kept_ = file()["panels"][0]["buttons"]; ok("saved: the new button is the last one that was made, in the second place", ([b["slot"] for b in kept_], kept_[-1]["label"], kept_[1]["label"]), ([0, 2, 3, 4, 5, 1], "Shortcut", "Reload"))
     open_(); export("edited.json"); raw = fetch("edited.json"); data = good("edited.json", raw)
     ok("exported: the buttons are in the order of their places, each as it is in PointSlate", ([b["label"] for b in data["buttons"]], sorted(kept_, key=lambda b: b["slot"])), (["New tab", "Shortcut", "Reload", "Find", "Address", "Play / pause"], data["buttons"]))
@@ -88,12 +88,12 @@ def edited():
 
 def state():
     """Nothing of this session or this computer is in the file: the same panel is the same file whatever else has changed."""
-    s = begin19(access=True); click(*s["tile"]); time.sleep(.4); ok("before: armed, and Address sends Ctrl+L", keys(), CTRL_L)
-    open_(); ok("while the list is open the panel is paused", status(), "Paused while a window of PointSlate is open"); export("first.json"); close(); before = sum_("first.json")
-    ok("the export is there, and afterwards the panel waits to be armed", (before != "missing", status()), (True, "Paused. Arm the panel")); click(*s["tile"]); time.sleep(.4); ok("a tap sends nothing before that", keys(), [])
+    s = begin19(access=True); click(*s["tile"]); time.sleep(.4); ok("before: Address sends Ctrl+L", keys(), CTRL_L)
+    open_(); export("first.json"); close(); before = sum_("first.json")
+    ok("the export is there, and no key was sent", (before != "missing", keys()), (True, []))
     # Another panel in use and back, another corner and size, and armed again.
-    open_(); mark("Listening"); mark("Browser"); close(); choose_("Top left", "Compact"); act("Paused. Arm the panel"); time.sleep(.4)
-    ok("the session has changed: the panel is small, in another corner, armed, and the file of panels was written twice", (saved()["corner"], saved()["size"], status(), kept()[0]), ("top-left", "compact", "Ready. Pause the panel", 2))
+    open_(); mark("Listening"); mark("Browser"); close(); place(100, 60, 80)
+    ok("the session has changed: the panel is small, in another place, and the file of panels was written twice", (spot()[0], spot()[2], kept()[0]), ((100, 60), 80, 2))
     open_(); export("second.json"); close(); ok("the same panel is the same file", sum_("second.json"), before)
     good("second.json", fetch("second.json"), "valid-browser.json"); ok("no key was sent by any of it", keys(), [])
 
@@ -112,7 +112,7 @@ def cancel():
     """Leaving the desktop's window without a place for the file changes nothing."""
     s = begin19(); open_(); act("Export…"); time.sleep(2.5); key("esc"); time.sleep(1.2); w = window()
     ok("closed without a name: no file, nothing said, nothing logged", (there(), w["said"], log("^export"), ls()), ([], [], [], [])); close()
-    ok("and the panel is as it was", (status(), tiles()), ("Preview only. Enable shortcuts", BROWSER))
+    ok("and the panel is as it was", tiles(), BROWSER)
 
 def locked():
     """A place where nothing can be written: no file comes of it, and nothing of PointSlate's changes."""
@@ -127,7 +127,7 @@ def locked():
 def full():
     """A disk without room: nothing is left behind, and a file that was there is as it was."""
     s = begin19(); small = f"{PLACE}/small"; open_(); export("old.json"); mark("Listening")
-    sh(f"mkdir {small} && sudo mount -t tmpfs -o size=16k,uid=$(id -u),gid=$(id -g),mode=700 tmpfs {small} && cp {PLACE}/old.json {small}/old.json; cat /dev/zero > {small}/filler 2> /dev/null")
+    sh(f"mkdir {small} && sudo -n mount -t tmpfs -o size=16k,uid=$(id -u),gid=$(id -g),mode=700 tmpfs {small} && cp {PLACE}/old.json {small}/old.json; cat /dev/zero > {small}/filler 2> /dev/null")
     try:
         before = sh(f"sha256sum < {small}/old.json").split()[0]; print("      free on the small disk:", sh(f"df --output=avail -B1 {small} | tail -1"), "bytes", flush=True)
         export("small/new.json"); w = window(); shot(f"{OUT}/p19-5-full.png"); print("     ", w["said"], flush=True)
@@ -136,28 +136,22 @@ def full():
         ok("over a file that is there, with the desktop's question answered with Overwrite: the file is as it was, byte for byte", (sh(f"sha256sum < {small}/old.json").split()[0], sorted(sh(f"ls -A {small}").split()), len(w["said"]), w["said"][0].endswith(NOTHING)), (before, ["filler", "old.json"], 1, True))
         sh(f"rm {small}/filler"); export("small/old.json", answer=False); key("ret"); time.sleep(1.5); key("alt", "o"); time.sleep(2.5)
         ok("with room, it is replaced", (sh(f"sha256sum < {small}/old.json").split()[0] != before, window()["said"], sorted(sh(f"ls -A {small}").split())), (True, [copied("Listening")], ["old.json"]))
-    finally: sh(f"sudo umount {small}"); close()
+    finally: sh(f"sudo -n umount {small}"); close()
 
 def draft():
     """A draft that can't be saved can be kept as a file."""
-    s = begin19(); once(s); p15.change(s, 4, "Bookmark"); ok("while saving works there is no Export draft", usable("Export draft…"), []); before = digest(); sh(f"sudo chattr +i {CONFIG}/panels.json")
+    s = begin19(); once(s); p15.change(s, 4, "Bookmark"); ok("while saving works there is no Export draft", usable("Export draft…"), []); before = digest(); sh(f"sudo -n chattr +i {CONFIG}/panels.json")
     try:
         save(); ok("saving fails: said, and now the draft can be exported", (len(problem()), usable("Export draft…"), digest()), (1, [True], before)); shot(f"{OUT}/p19-4-draft.png")
         ok("and the sentence about it names the button", "With Export draft you can keep the draft as a file." in problem()[0], True)
         export("draft.json", button="Export draft…"); raw = fetch("draft.json"); data = good("draft.json", raw)
         ok("the file has the draft, with the change that couldn't be saved, and the editor says that the draft is still not saved", ([b["label"] for b in data["buttons"]][2:4], DRAFT in names(), copied("Browser") in names(), "Save slate" in names(), digest()), (["Reload", "Bookmark"], True, False, True, before))
-    finally: sh(f"sudo chattr -i {CONFIG}/panels.json")
-    save(); ok("once the file can be written, the draft is saved as usual", (file()["revision"], labels()[3], "Save slate" in names()), (2, "Bookmark", False))
+    finally: sh(f"sudo -n chattr -i {CONFIG}/panels.json")
+    save(); ok("once the file can be written, the draft is saved as usual", (file()["revision"], labels()[3]), (2, "Bookmark"))
     open_(); choose("draft.json"); ok("and the exported draft is a panel that can be imported", (review()["does"][3], review()["said"]), ("Bookmark: sends Ctrl+D", [EXISTS])); press("Cancel"); time.sleep(.6); close()
-
-def choose_(*buttons):
-    """Opens the panel's own window by starting PointSlate again, presses these, and closes it."""
-    sh(RUN); time.sleep(1.2)
-    for b in buttons: act(b)
-    act("Close"); time.sleep(.8)
 
 parts = {"examples": examples, "edited": edited, "state": state, "replace": replace, "cancel": cancel, "locked": locked, "full": full, "draft": draft}
 __all__ = exports(parts)
 if __name__ == "__main__":
     try: run(parts, sys.argv[1:])
-    finally: sh(f"sudo chattr -i {CONFIG}/panels.json 2>/dev/null; pkill -x pointslate; sudo umount {PLACE}/small 2>/dev/null; chmod -R u+w {PLACE} 2>/dev/null; rm -rf {CONFIG} {PLACE}"); one_screen()
+    finally: sh(f"sudo -n chattr -i {CONFIG}/panels.json 2>/dev/null; pkill -x pointslate; sudo -n umount {PLACE}/small 2>/dev/null; chmod -R u+w {PLACE} 2>/dev/null; rm -rf {CONFIG} {PLACE}"); one_screen()
