@@ -51,7 +51,7 @@ def end():
     if left != "0": ok("Quit in PointSlate's own window ends it", left, "0"); sh("pkill -x pointslate; sleep .5")
 def at(button):
     """Where a button of the panel is on the screen, wherever the panel is: a screen reader is told its place in the panel, in the panel's own size, and the panel says where it is."""
-    x, y, scale = p11.spot()[:3]; n = tiles().index(button); by = scale / 100
+    (x, y), _, scale = p11.spot()[:3]; n = tiles().index(button); by = scale / 100
     return round(x + by * (81 + 136 * (n % 3))), round(y + by * (62 + 98 * (n // 3)))
 def part(story):
     """Every part starts with the build under test installed and not running, and with the file of an earlier build at hand. Whatever happens in it, it ends so, for the checks after it."""
@@ -73,7 +73,7 @@ def first():
     for one in data["panels"]:
         one["buttons"] = [{k: v for k, v in b.items() if k in BUTTON} for b in one["buttons"]]
         for k in set(one) - {"id", "name", "grid", "buttons"}: del one[k]
-    p15.put(data); sh(f"""mkdir -p {STATE}; echo '{json.dumps({"version": 1, "corner": "top-left", "size": "large", "shown": "panel", "screen": None})}' > {STATE}/placement.json"""); was = p15.digest(); panel(); x, y, scale = p11.spot()[:3]; shot(f"{OUT}/p23-0-first.png")
+    p15.put(data); sh(f"""mkdir -p {STATE}; echo '{json.dumps({"version": 1, "corner": "top-left", "size": "large", "shown": "panel", "screen": None})}' > {STATE}/placement.json"""); was = p15.digest(); panel(); (x, y), _, scale = p11.spot()[:3]; shot(f"{OUT}/p23-0-first.png")
     ok("the panel is there with its buttons, near its corner and larger than usual, and nothing says that a file can't be read", (tiles()[2], x < 100, y < 100, scale > 100, p15.noticed(), p15.digest() == was), ("Reload, Ctrl+R", True, True, True, False, True))
     p15.change(s, 4, "Bookmark"); p15.done(); after = file(); ok("a change is saved, with everything else kept", (after["version"] > 1, [p["name"] for p in after["panels"]], labels_()[2:4]), (True, ["Browser", "Listening"], ["Reload", "Bookmark"]))
 def labels_(): return p15.labels()
@@ -89,7 +89,7 @@ def update():
     p15.change(s, 4, "Bookmark"); p15.save(); export("work.json"); told = window()["said"]; close(); end(); p11.place(20, 300, 130); work = good("work.json", fetch("work.json"))
     before, look = held(), shown(); shot(f"{OUT}/p23-1-before.png")
     ok("made its own with that build: a panel of its own in use, with two buttons changed, larger and in another place. A copy of that panel is in a file",
-       (before[1], look, told, work["name"], [b["label"] for b in work["buttons"]]), ((4, 1, ["Browser", "Work", "Listening"]), (WORK, (20, 300, 130)), [copied("Work")], "Work", [w.split(",")[0] for w in WORK]))
+       (before[1], look, told, work["name"], [b["label"] for b in work["buttons"]]), ((4, 1, ["Browser", "Work", "Listening"]), (WORK, ((20, 300), (564, 289), 130)), [copied("Work")], "Work", [w.split(",")[0] for w in WORK]))
     # The update, as the page about it says: the new file is installed over the old one, here while PointSlate runs.
     result, told = put(NEW); print("      Flatpak says: " + said_(told), flush=True)
     ok("the new file is installed over the old one, with PointSlate running: the installed program is the new one, once", (result, sh(f"flatpak list --user --app --columns=application,branch"), program(), version()), ("exit=0", f"{APP}\tstable", new["program"], new["says"]))

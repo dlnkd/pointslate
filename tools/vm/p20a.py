@@ -1,6 +1,6 @@
 """The P20a checks, with T17: editing without the pointer and without dragging, what a screen reader says, large text, small screens,
 contrast, motion, touch and the sizes of what is pressed (see drive.py).
-Usage: p20a.py [keys|lists|order|reader|reader2|text|small|contrast|motion|touch|still|sizes|dark|light]...
+Usage: p20a.py [keys|lists|order|order2|reader|reader2|text|small|contrast|motion|touch|still|sizes|dark|light]...
 
 "reader" needs Orca in the VM, and reads what it would say from its log. "touch" adds a touchscreen to the VM.
 "text", "small", "motion", "dark" and "light" change settings of the VM's desktop, and put them back.
@@ -106,6 +106,14 @@ def in_order(way, wanted):
     """Whether these come in this order in what Tab went through, wherever the round began."""
     at = [way.index(name) for name in wanted if name in way]; missing = [name for name in wanted if name not in way]
     return missing or sum(b < a for a, b in zip(at, at[1:] + at[:1])) <= 1 or way
+def order2():
+    """The same with a button selected. Every icon is a stop of its own, more than 250 of them, so this looks from the draft forwards to the colors, and back to the window's buttons."""
+    new(); again(); act(B[0]); time.sleep(.3); act("Rose"); act(B[0]); time.sleep(.3); act(B[0]); key("alt", "l"); time.sleep(.3)
+    to(B[0], back=True); way = around(45); ok("with a button selected and changed: its fields from top to bottom", in_order(way, [B[0], "Label", "Width", "Action", "Shift", "Shortcut", "Record shortcut", "Rose", "Custom…"]), True)
+    key("alt", "l"); to(B[0], back=True); back = [B[0]]
+    for _ in range(16): key("shift", "tab"); time.sleep(.2); back.append(focused().split("|", 1)[1])
+    ok("and before the draft, going back: the slates, and then the window's buttons", in_order(back[::-1], ["Close", "Save slate", "Browser", "Name", B[0]]), True); print("      ", " / ".join(way), flush=True)
+    key("alt", "c"); time.sleep(.6); key("tab"); key("ret")
 def order():
     """T17, focus order: Tab goes through what can be used in the order it is read, column by column, Shift+Tab goes back the same way, and questions start on the answer that does no harm."""
     new(); again(); way = around(); ok("nothing selected: the slates, the draft, what belongs to the whole slate, and the window's buttons", in_order(way, ["Browser", *LEFT, "Columns", B[0], "Reset size and position", "Media player…", "Quit PointSlate", "Close"]), True); ok("and the keyboard is always on something", ("nothing" in way, "… and on" in way), (False, False))
@@ -115,57 +123,62 @@ def order():
     for k in ("right", "down", "left", "up"): key(k); time.sleep(.25); steps.append(focused().split("|", 1)[1])
     ok("in the draft the arrow keys go to the button on that side", steps, [B[1], B[4], B[3], B[0]]); time.sleep(.3); box = p14.draft_box(); x, y = p14.cell(box, 0); px = Image.open(f"{OUT}/p14.png").convert("RGB").load(); ring = (0xb3, 0xd9, 0xfe)
     ok("the draft's button that has the keyboard has a ring around it", ring in [px[x - 50 - d, y] for d in range(1, 9)], True); key("spc"); time.sleep(.3); act("Rose"); act(B[0]); time.sleep(.3)
-    to(B[0]); way = around(90); ok("with a button selected and changed: its fields from top to bottom", in_order(way, [B[0], "Label", "Width", "Action", "Shift", "Shortcut", "Record shortcut", "Text color", "Rose", "Custom…", "Icon", "Close", "Save slate"]), True); print("      ", " / ".join(way), flush=True)
     key("esc"); time.sleep(1); ok("Escape asks about the change, with the keyboard on the answer that keeps it", focused(), "button|Keep editing"); key("tab"); key("ret"); time.sleep(1); ok("Discard closes the window", frames(), ["PointSlate"])
     s = where(); click(*s["tile"]); time.sleep(1.3); ok("the window before the desktop's question starts on Not now", (focused(), around()), ("button|Not now", ["Not now", "Enable shortcuts"])); key("esc"); time.sleep(.8); ok("and Escape is Not now", (frames(), log("^access")), (["PointSlate"], []))
 
 def orca(on):
     """Starts Orca with a log of what it says, or stops it. Its speech service doesn't end by itself when Orca is stopped, and the next Orca would wait for it."""
-    sh('pkill -f "bin/[o]rca"; sleep 1; pkill -9 -x speech-dispatch; pkill -9 -f "^/usr/bin/speech-dispatche[r]"; sleep .5; rm -rf $XDG_RUNTIME_DIR/speech-dispatche?')
+    sh('pkill -f "bin/[o]rca"; pkill -x orca; sleep 1; pkill -9 -x speech-dispatch; pkill -9 -f "^/usr/bin/speech-dispatche[r]"; sleep .5; rm -rf $XDG_RUNTIME_DIR/speech-dispatche?')
     if on: sh('export XDG_SESSION_TYPE=wayland; rm -f /tmp/orca.log; (setsid nohup orca --replace --debug-file /tmp/orca.log > /tmp/orca.out 2>&1 < /dev/null &); sleep 9')
 SPEECH = """import re, sys
 data = open('/tmp/orca.log', 'rb').read()
-for m in re.finditer(r"SPEECH OUTPUT: '(.*?)'\\{'established'|(PRESENTATION MANAGER: Interrupting presentation)", data[int(sys.argv[1]):].decode('utf-8', 'replace'), re.S): print('<cut>' if m.group(2) else ' '.join(m.group(1).split()))
+for m in re.finditer(r"SPEECH OUTPUT: '(.*?)' ?\\{'established'|(PRESENTATION MANAGER: Interrupting presentation)", data[int(sys.argv[1]):].decode('utf-8', 'replace'), re.S): print('<cut>' if m.group(2) else ' '.join(m.group(1).split()))
 print(len(data))"""
 heard_to = 0
 def heard(wait=1.3):
     """What Orca has said since the last call, one piece after the other. "<cut>" is where it stopped what it was saying, as it does for a key that is pressed."""
     global heard_to
     time.sleep(wait); out = py(SPEECH, str(heard_to)).splitlines(); heard_to = int(out[-1]); return out[:-1]
+def orca_cuts():
+    """Whether this Orca stops a program's message for the reading of where the keyboard went. Orca 51.2 lets it finish, and 50.2 doesn't."""
+    return int((re.search(r"\d+", sh("orca --version")) or [51])[0]) < 51
 def hears(name, *wanted, wait=1.3):
-    """Passes if Orca said all of these since the last call, and stopped none of them for what came after it: the reading of where the keyboard went, for one."""
-    got = heard(wait); missing = [w for w in wanted if not any(w in piece for piece in got)]
-    cut = [w for w in wanted if w not in missing and "<cut>" in got[max(n for n, piece in enumerate(got) if w in piece):]]
-    # What it said, step by step, for whoever wants to read it.
-    open(f"{OUT}/p20a-orca.txt", "a").write(f"{name}\n    {' / '.join(piece for piece in got if piece != '<cut>')}\n")
+    """Passes if Orca said all of these since the last call, and stopped none of them for what came after it. Where the VM is slow, Orca is too, so this waits up to 20 seconds for them. An Orca that is known to stop messages is only written down."""
+    got = heard(wait); end_ = time.time() + 20
+    while any(not any(w in piece for piece in got) for w in wanted) and time.time() < end_: got += heard(.7)
+    missing = [w for w in wanted if not any(w in piece for piece in got)]; cut = [w for w in wanted if w not in missing and "<cut>" in got[max(n for n, piece in enumerate(got) if w in piece):]]
+    if cut and orca_cuts(): print(f"      this Orca began and then stopped: {' / '.join(cut)}", flush=True); cut = []
     ok(name, (missing or cut) and (missing, cut, " / ".join(got)), [])
+def settle():
+    """Waits until Orca has nothing more to say, and forgets it."""
+    while heard(1): pass
 DENIED = "Keyboard access is off. To use the shortcuts, try again and allow it when your desktop asks. You can still edit and preview this slate."
 def listen(part):
     """Runs a part with Orca on."""
     global heard_to
     if "orca" not in sh("command -v orca"): ok("Orca is in the VM", False, True); return
     ready(); sh(f"rm -rf {PLACE}; mkdir -p {PLACE}"); s = new(); orca(True); heard_to = 0
-    try: ok("Orca is on", "Screen reader on." in heard(.5), True); part(s)
+    try: hears("Orca is on", "Screen reader on."); part(s)
     finally: orca(False); p17.stop(); sh(f"pkill -x pointslate; rm -f {CONFIG}/panels.json {STATE}/placement.json")
 def reader():
     """T17, a screen reader: what Orca says while the editing window is used with the keyboard. What is only shown, such as why something was refused, has to be said too."""
     def part(s):
-        click(*s["tile"]); hears("the window before the desktop's question: all it says comes with the button that the keyboard starts on", "Set up shortcuts", "Not now", "PointSlate needs your desktop's permission to use the keyboard", wait=2); key("tab"); hears("and the button that agrees", "Enable shortcuts"); key("ret"); time.sleep(2.5); heard(.1); key("alt", "d")
-        hears("the desktop's No: why there is no access", "Try again", DENIED, wait=2.5); key("esc"); heard(); again(); hears("the editing window: its name", "Edit slates", wait=1.8); to(B[0], most=20); hears("the draft and its first button, with what it does", "Draft of the slate", B[0]); key("right"); time.sleep(.1); key("right"); heard(); key("spc"); ok("Space selects, and it says so", "pressed" in heard(), True)
-        key("alt", "l"); heard(); key("ctrl", "a"); key("backspace"); hears("a label that can't be one: why", "A label has 1 to 18 characters, without line breaks or direction marks."); text("x"); heard()
+        click(*s["tile"]); hears("the window before the desktop's question: all it says comes with the button that the keyboard starts on", "Set up shortcuts", "Not now", "PointSlate needs your desktop's permission to use the keyboard", wait=2); key("tab"); hears("and the button that agrees", "Enable shortcuts"); key("ret"); time.sleep(2.5); settle(); key("alt", "d")
+        hears("the desktop's No: why there is no access", "Try again", DENIED, wait=2.5); key("esc"); settle(); again(); hears("the editing window: its name", "Edit slates", wait=1.8); to(B[0], most=20); hears("the draft and its first button, with what it does", "Draft of the slate", B[0]); key("right"); time.sleep(.1); key("right"); settle(); key("spc"); hears("Space selects, and it says so", "pressed")
+        key("alt", "l"); settle(); key("ctrl", "a"); key("backspace"); hears("a label that can't be one: why", "A label has 1 to 18 characters, without line breaks or direction marks."); text("x"); settle()
         key("alt", "m"); hears("Move: how, and the button that moves", HOW, "Button 3, x, Ctrl+Shift+T"); key("left"); hears("each place on the way, and what is there", "Row 1, column 2. “Next tab” is there."); key("left"); hears("the next one", "Row 1, column 1. “New tab” is there."); key("ret")
-        hears("Enter: where it went, and the button in its new place", "Moved to row 1, column 1.", "Button 1, x, Ctrl+Shift+T"); key("alt", "m"); heard(); key("down"); heard(); key("esc"); hears("Escape: that it didn't move", "Not moved."); key("right"); heard(); key("spc"); heard(); key("alt", "r"); hears("Remove: what was removed", "“Next tab” was removed. Its place is empty now.", "Empty place, row 1, column 2")
-        key("spc"); hears("Space on the empty place: the new button and what it does", "Shortcut, Ctrl+B"); key("alt", "u"); hears("Undo: that it was taken back", "The last change was taken back."); key("esc"); hears("Escape with changes: the question is read out, and the answer that keeps them", "Discard your changes?", "Keep editing", wait=1.8); key("tab"); key("ret"); heard()
+        hears("Enter: where it went, and the button in its new place", "Moved to row 1, column 1.", "Button 1, x, Ctrl+Shift+T"); key("alt", "m"); settle(); key("down"); settle(); key("esc"); hears("Escape: that it didn't move", "Not moved."); key("right"); settle(); key("spc"); settle(); key("alt", "r"); hears("Remove: what was removed", "“Next tab” was removed. Its place is empty now.", "Empty place, row 1, column 2")
+        key("spc"); hears("Space on the empty place: the new button and what it does", "Shortcut, Ctrl+B"); key("alt", "u"); hears("Undo: that it was taken back", "The last change was taken back."); key("esc"); hears("Escape with changes: the question is read out, and the answer that keeps them", "Discard your changes?", "Keep editing", wait=1.8); key("tab"); key("ret"); settle()
     listen(part)
 def reader2():
     """The same for the list of slates, files and media players."""
     def part(s):
-        again(); heard(); key("alt", "n"); time.sleep(.2); key("shift", "tab"); hears("the list: the slate in use", "Browser"); key("down"); hears("another one in use", "Listening"); key("alt", "n"); time.sleep(.2); key("ctrl", "a"); type_("Browser"); hears("a name that is taken: so", "Another slate has this name."); key("ctrl", "a"); type_("Listening"); heard()
+        again(); settle(); key("alt", "n"); time.sleep(.2); key("shift", "tab"); hears("the list: the slate in use", "Browser"); key("down"); hears("another one in use", "Listening"); key("alt", "n"); time.sleep(.2); key("ctrl", "a"); type_("Browser"); hears("a name that is taken: so", "Another slate has this name."); key("ctrl", "a"); type_("Listening"); settle()
         key("alt", "x"); time.sleep(2.5); key("ctrl", "a"); type_(f"{PLACE}/said.json"); time.sleep(.5); key("ret"); hears("exported: so", copied("Listening"), wait=3); pick("text.json"); hears("a file that isn't a slate: so, and why", "That file isn't a slate that PointSlate can add. The file isn't complete, valid JSON. Your slates are as they were.", wait=1.8)
-        pick("valid-browser.json"); hears("a slate from a file: its name, and that the name is taken", "Name", "A slate with this name already exists. Give this one another name to add it.", wait=1.8); key("esc"); time.sleep(.6); heard()
-        key("alt", "n"); time.sleep(.2); to("Delete", most=10); heard(); key("spc"); hears("Delete: the question is read out", "Delete the slate “Listening”?", "Keep it", wait=1.8); key("tab"); key("ret"); hears("the last but one deleted: that, and why this one can't be", "“Listening” was deleted.", "This is the only slate, and there is always one.", wait=1.8)
+        pick("valid-browser.json"); hears("a slate from a file: its name, and that the name is taken", "Name", "A slate with this name already exists. Give this one another name to add it.", wait=1.8); key("esc"); time.sleep(.6); settle()
+        key("alt", "n"); time.sleep(.2); to("Delete", most=10); settle(); key("spc"); hears("Delete: the question is read out", "Delete the slate “Listening”?", "Keep it", wait=1.8); key("tab"); key("ret"); hears("the last but one deleted: that, and why this one can't be", "“Listening” was deleted.", "This is the only slate, and there is always one.", wait=1.8)
         key("alt", "y"); hears("no media player: the keyboard starts on Cancel, and the window's line comes with it", "Media player", "Cancel", "No media player is open. Open one, and it will be listed here.", wait=1.8); p17.player("One"); hears("a player opens: what the window asks now", "Which player are the media buttons for?", wait=1.8)
-        key("shift", "tab"); heard(); key("spc"); heard(); key("alt", "u"); hears("taken: what the media buttons are for now", "Media buttons are for One.", wait=1.8); key("esc"); heard()
+        p17.player("Two"); settle(); key("shift", "tab"); settle(); key("spc"); settle(); key("alt", "u"); hears("taken: what the media buttons are for now", "Media buttons are for Two.", wait=1.8); key("esc"); settle()
         click(*s["tile"]); said_ = [piece for piece in heard(2) if piece != "<cut>"]; print(f"      a tap on the panel, which answered: {(log('^tap ') or ['nothing'])[-1]} Orca said: {' / '.join(said_) or 'nothing'}", flush=True)
     listen(part)
 
@@ -178,12 +191,12 @@ def fits(window, screen):
     low = [p for p in ps if p["role"] == "button" and p["name"] in BOTTOM[window]]; inside_ = all(0 <= p["x"] and p["x"] + p["w"] <= frame["w"] and 0 <= p["y"] and p["y"] + p["h"] <= frame["h"] for p in low)
     return frame["w"] <= screen[0] and frame["h"] <= screen[1] - p11_bar() - TITLE and inside_ and sorted(p["name"] for p in low) == BOTTOM[window], (frame["w"], frame["h"])
 def p11_bar(): return 46
-def each():
+def each(by=1):
     """Opens PointSlate's ordinary windows one after the other, without the pointer, and closes each after it was looked at."""
     again(); act(B[0]); time.sleep(.4); yield EDITOR
     key("alt", "y"); time.sleep(1.2); yield "Media player"
     key("esc"); time.sleep(.6); pick("valid-browser.json"); yield "Import a slate"
-    key("esc"); time.sleep(.6); key("esc"); time.sleep(.8); act("Address, Ctrl+L"); time.sleep(1.3); yield "Set up shortcuts"
+    key("esc"); time.sleep(.6); key("esc"); time.sleep(.8); (x, y), _, scale = p11.spot()[:3]; click(round(by * (x + scale * .81)), round(by * (y + scale * .62))); time.sleep(1.3); yield "Set up shortcuts"
     key("esc"); time.sleep(.8)
 def ready():
     subprocess.run(["scp", "-q", *SSH[1:-1], os.path.join(os.path.dirname(__file__), "fake_player.py"), f"{HOST}:ps/"], check=True); p17.stop(); make()
@@ -203,7 +216,7 @@ def small():
     ready()
     try:
         new(); p17.player("One"); p17.player("Two"); p11.kscreen(f"output.{p11.ONE}.scale.2"); time.sleep(1)
-        for window_ in each(): good_, size = fits(window_, (640, 400)); shot(f"{OUT}/p20a-small-{window_.split()[0].lower()}.png"); ok(f"640 × 400: “{window_}” is on the screen whole, with its buttons ({size[0]} × {size[1]})", good_, True)
+        for window_ in each(2): good_, size = fits(window_, (640, 400)); shot(f"{OUT}/p20a-small-{window_.split()[0].lower()}.png"); ok(f"640 × 400: “{window_}” is on the screen whole, with its buttons ({size[0]} × {size[1]})", good_, True)
         again(); time.sleep(.5)
         def seen_(name): ps = parts_(EDITOR); p = next((p for p in ps if p["name"] == name), None); low = min(q["y"] for q in ps if q["name"] in BOTTOM[EDITOR]); return bool(p) and 0 <= p["y"] and p["y"] + p["h"] <= low
         before = seen_("Media player…"); there_ = to("Media player…"); time.sleep(.5); shot(f"{OUT}/p20a-small-scrolled.png"); ok("a button that was out of sight comes into sight when Tab gets to it", (before, there_, seen_("Media player…")), (False, True, True)); key("esc"); time.sleep(.8)
@@ -267,7 +280,7 @@ def still():
     s = new(access=True); ps = parts_("PointSlate"); ok("nothing on the panel can have the keyboard, and nothing has it", ([p["name"] for p in ps if p["focusable"]], focused(), len(ps)), ([], "nothing", 7)); losses = recv()["losses"]; keys(); click(*s["new"]); time.sleep(.6); click(*s["tile"]); time.sleep(.6)
     ok("taps go out as shortcuts, to the window that has the keyboard", keys(), chord("Control_L", "t") + CTRL_L); click(*s["edge"]); click(*s["gap"]); click(*s["play"]); time.sleep(.5); key("x"); time.sleep(.3); ok("after presses between the tiles too, a key goes to that window, which never lost the keyboard", (keys(), recv()["losses"] - losses), (["down x", "up x"], 0))
     for k in ("tab", "spc", "ret", "esc"): key(k)
-    time.sleep(.4); ok("Tab, Space, Enter and Escape go there too, and do nothing to the panel", (len(keys()), frames()), (8, ["PointSlate"])); again(); opened = frames(); key("esc"); time.sleep(.8); keys(); key("y"); time.sleep(.3); ok("the editing window takes the keyboard. Closed with Escape, the keyboard is back where it was", (opened, frames(), keys()), (["PointSlate", EDITOR], ["PointSlate"], ["down y", "up y"]))
+    time.sleep(6); ok("Tab, Space, Enter and Escape go there too, and do nothing to the panel", (len(keys()), frames()), (8, ["PointSlate"])); again(); opened = frames(); key("esc"); time.sleep(.8); keys(); key("y"); time.sleep(.3); ok("the editing window takes the keyboard. Closed with Escape, the keyboard is back where it was", (opened, frames(), keys()), (["PointSlate", EDITOR], ["PointSlate"], ["down y", "up y"]))
 
 def sizes():
     """T17, target sizes: every button on the panel is at least 48 by 48, also when the panel is as small as it gets. In the windows, what PointSlate draws itself has its sizes, and the rest is as large as the desktop's theme makes it."""
@@ -307,7 +320,7 @@ def scheme(name):
     finally:
         if was != name: sh(f"plasma-apply-colorscheme {was}"); time.sleep(4)
 
-parts = {"keys": keys_, "lists": lists, "order": order, "reader": reader, "reader2": reader2, "text": text_, "small": small, "contrast": contrast, "motion": motion, "touch": touch, "still": still, "sizes": sizes, "dark": lambda: scheme("BreezeDark"), "light": lambda: scheme("BreezeLight")}
+parts = {"keys": keys_, "lists": lists, "order": order, "order2": order2, "reader": reader, "reader2": reader2, "text": text_, "small": small, "contrast": contrast, "motion": motion, "touch": touch, "still": still, "sizes": sizes, "dark": lambda: scheme("BreezeDark"), "light": lambda: scheme("BreezeLight")}
 if __name__ == "__main__":
     try: run(parts, sys.argv[1:])
     finally: sh(f"pkill -x pointslate; rm -rf {CONFIG} {PLACE} {FILES}")

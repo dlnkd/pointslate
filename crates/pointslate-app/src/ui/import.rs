@@ -243,6 +243,8 @@ impl Ui {
             }
             glib::Propagation::Proceed
         });
+        // GTK would put it on the part that scrolls, where typing does nothing.
+        name.grab_focus();
         self.review.replace(Some(Review { window: window.clone(), name, add, message, panel }));
         self.show_review();
         window.present();
