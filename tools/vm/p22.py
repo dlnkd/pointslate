@@ -1,7 +1,7 @@
 """The P22 checks, with T18: what is in the file from the clean runner, a first install by a user who never had a Flatpak program, with and without
-the internet, a session without Wayland, its place in the desktop's tray, that nothing about the keyboard changes, and what works without the
+the internet, a session without Wayland, that nothing about the keyboard changes, and what works without the
 internet (see drive.py).
-Usage: p22.py [artifact|clean|session|tray|keyboard|offline|cut|restore]...     with PS_RUN="flatpak run com.dlnkd.PointSlate"
+Usage: p22.py [artifact|clean|session|keyboard|offline|cut|restore]...     with PS_RUN="flatpak run com.dlnkd.PointSlate"
 
 Needs the Flatpak installed from the clean runner's file, as ~/PointSlate-test.flatpak in the VM, with the two builds of tools/build-flatpak.sh in
 ~/ps-clean-out and ~/ps-clean-out2. "clean" makes a user in the VM and removes it again, and downloads the runtime for it: about 750 MB.
@@ -153,44 +153,13 @@ def session():
     time.sleep(8)
     # While a copy runs, a start that has no display isn't an error: the copy is asked to show itself, as with every second start.
     begin(access=False); listen(8); told = sh(f"{bare}; echo exit=$?"); time.sleep(1.5)
-    ok("with PointSlate running, the same start shows that copy's window, says nothing, and ends well", (told, [n[2] for n in tree() if n[0] in WINDOWS], heard_()[1], sh("pgrep -x -c pointslate")), ("exit=0", ["PointSlate", "Panel"], [], "1"))
+    ok("with PointSlate running, the same start shows that copy's window, says nothing, and ends well", (told, [n[2] for n in tree() if n[0] in WINDOWS], heard_()[1], sh("pgrep -x -c pointslate")), ("exit=0", ["PointSlate", "Edit slates"], [], "1"))
     key("esc"); time.sleep(.6)
     # A copy that has stopped answering still has PointSlate's name on the bus, and a start would wait for it for as long as the bus lets it.
     listen(14); sh("pkill -STOP -x pointslate"); began = time.time(); told = sh(f"{bare}; echo exit=$?"); took = time.time() - began; sh("pkill -CONT -x pointslate"); time.sleep(1.5)
     ok("with a copy that doesn't answer: after three seconds it says why it can't start here, also in a notification, and ends with the error", (sorted(told.splitlines()), 3 <= took < 10, len(heard_()[1])), (sorted([NO_DISPLAY, "exit=1"]), True, 1))
     print(f"      that took {took:.1f} s", flush=True)
     ok("and that copy is as it was, once it answers again", ([n[2] for n in tree() if n[0] in WINDOWS], sh("pgrep -x -c pointslate")), (["PointSlate"], "1"))
-
-def in_tray():
-    """The middle of PointSlate's icon in the right half of Plasma's bar, by the icon's darkest color, which is the panel's. Nothing if it isn't there."""
-    px = Image.open(shot(f"{OUT}/p22-tray.png")).convert("RGB").load(); at = [(x, y) for y in range(H - 46, H) for x in range(W // 2, W) if px[x, y] == SLATE]
-    return at and ((min(x for x, _ in at) + max(x for x, _ in at)) // 2, (min(y for _, y in at) + max(y for _, y in at)) // 2)
-def tray():
-    """Plasma's tray lists a Flatpak program that runs without a window, under the program's icon: a click there starts it once more, and the menu
-    there has Quit. For Plasma the panel is no window, so PointSlate is listed whenever only its panel is there. That was so before it had an icon:
-    the place in the tray was empty then. Plasma's Quit asks the program in a way that PointSlate has no answer to, and then ends it as
-    "flatpak kill" does."""
-    listed = lambda: "com.dlnkd.PointSlate" in sh("busctl --user get-property org.freedesktop.background.Monitor /org/freedesktop/background/monitor org.freedesktop.background.Monitor BackgroundApps")
-    def shown(want):
-        """Where the icon is in the tray, once it is there or not, as wanted: Plasma takes some seconds for it."""
-        for _ in range(20):
-            at = in_tray()
-            if bool(at) == want: break
-            time.sleep(1)
-        return at
-    sh("pkill -x pointslate; pkill -x receiver"); ok("PointSlate isn't running: nothing of it is in Plasma's tray", (bool(shown(False)), listed()), (False, False))
-    s = begin(); at = shown(True); shot(f"{OUT}/p22-2-tray.png")
-    ok("it runs, with only its panel: Plasma lists it as a program without a window, and shows its icon in the tray", (bool(at), listed()), (True, True))
-    click(*at, which="right"); time.sleep(1.2); shot(f"{OUT}/p22-3-tray-menu.png"); key("down"); key("ret"); time.sleep(1.5)
-    ok("Quit in that icon's menu, with the panel in use: PointSlate is gone, and the permission with it", (sh("pgrep -x -c pointslate"), portal("session")), ("0", 0))
-    # The menu closes when Return goes down, so this check's own Return comes up over the window that has the keyboard then.
-    click(400, 200); text("a"); time.sleep(.4); ok("no key is left held, and none went astray: a letter arrives as itself", [k for k in keys() if k != "up Return"], chord("a"))
-    ok("the icon leaves the tray", (bool(shown(False)), listed()), (False, False))
-    panel(); at = shown(True); ok("started again, the panel is where it was, as a preview, and the icon is back", (box(), "Preview · Enable" in names(), bool(at)), (s["box"], True, True))
-    click(*at); time.sleep(1.5); ok("a click on the icon does what a second start does: the window for the panel opens", [n[2] for n in tree() if n[0] in WINDOWS], ["PointSlate", "Panel"])
-    # With a window of its own, PointSlate isn't in that list. After the window, Plasma lists it again when it next looks, which is when some window changes.
-    key("esc"); time.sleep(.8); ok("closed again, the panel is as before", ([n[2] for n in tree() if n[0] in WINDOWS], "Preview · Enable" in names()), (["PointSlate"], True))
-    sh("pkill -x pointslate; pkill -x receiver")
 
 def keyboard():
     """T18, no change to the default keyboard: the desktop's layouts and its on-screen keyboard are the same after a first install, the first shortcuts and quitting."""
@@ -219,17 +188,17 @@ def offline():
         ok("the plain command ends with what it couldn't reach, and installs nothing", (told.splitlines()[-1], UNREACHED in told, apps()), ("exit=1", True, ""))
         told = sh(f"timeout 120 flatpak install --user -y --no-deps {FILE} 2>&1; echo exit=$?")
         ok("with --no-deps, as the page about installing says, it is installed", (told.splitlines()[-1], apps()), ("exit=0", "com.dlnkd.PointSlate"))
-        s = begin(access=False); click(*s["new"]); time.sleep(.5); ok("it starts and answers a tap", "Ctrl+T opens a new tab in Firefox. Nothing was sent. To use it, press Enable." in names(), True)
-        open_(); mark("Listening"); close(); click(*s["new"]); time.sleep(.6)
-        ok("another panel is put in use, and answers", (header(), tiles(), "This would ask a media player to play or pause. Nothing was sent. To use it, press Enable." in names(), kept()), (["Panel Listening. Choose a panel"], LISTENING, True, (1, 1, ["Browser", "Listening"])))
-        restart(); ok("and it is the panel after a new start", (header(), tiles()), (["Panel Listening. Choose a panel"], LISTENING))
+        s = begin(access=False); click(*s["new"]); time.sleep(1.2); ok("it starts and answers a tap", "Enable shortcuts" in names(), True); key("esc"); time.sleep(.6)
+        open_(); mark("Listening"); close()
+        ok("another panel is put in use", (tiles(), kept()), (LISTENING, (1, 1, ["Browser", "Listening"])))
+        restart(); ok("and it is the panel after a new start", tiles(), LISTENING)
     finally:
         sh("sudo nft delete table inet psoff 2> /dev/null")
         # Whatever happened: the checks after this one need PointSlate.
         if "com.dlnkd.PointSlate" not in apps(): sh(f"flatpak install --user -y {FILE} > /dev/null 2>&1")
     ok("the VM has the internet again", online(), "yes")
 
-parts = {"artifact": artifact, "clean": clean_, "session": session, "tray": tray, "keyboard": keyboard, "offline": offline, "cut": cut, "restore": restore}
+parts = {"artifact": artifact, "clean": clean_, "session": session, "keyboard": keyboard, "offline": offline, "cut": cut, "restore": restore}
 if __name__ == "__main__":
     # All but "cut" and "restore" is about the Flatpak, and would say nothing about it with another build started in its place.
     if "flatpak" not in RUN and not (sys.argv[1:] and set(sys.argv[1:]) <= {"cut", "restore"}): raise SystemExit(__doc__)

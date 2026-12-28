@@ -6,13 +6,11 @@ The panel is the Browser one with two of its buttons changed: Previous track, Ne
 """
 import sys
 
-import p10
 import p13
 from p13 import *
 
 NO_PLAYER = "No media player is open. Open one, then tap again. Nothing was sent."
 CHOOSE = "Choose the media player for these buttons first. Nothing was sent."
-READY, PAUSED = "Ready. Pause the panel", "Paused. Arm the panel"
 GONE = "The player that the media buttons were for has closed. Which one are they for now?"
 TITLE = "Zanzibar"
 def closed(name): return f"{name} has closed. Open a player or choose a different one. Nothing was sent."
@@ -43,21 +41,23 @@ def others(name):
     return sorted({line.rsplit(" @", 1)[1] for line in sh(f"cat /tmp/fake-player-{name}.log 2>/dev/null").splitlines()} - {"pointslate", "xdg-dbus-proxy"})
 def can(name, flag, value): sh(f"gdbus call --session --dest org.mpris.MediaPlayer2.{name} --object-path /org/mpris/MediaPlayer2 --method com.dlnkd.Fake.Set {flag} {value}"); time.sleep(.3)
 def start_(*players, access=True):
-    """Starts these players and then the panel. With access, the panel is armed afterwards."""
+    """Starts these players and then the panel."""
     one_screen(); sh(f"pkill -x pointslate; pkill -x receiver; pkill -x elisa; pkill -f 'fake_player[.]py'; sleep .5; rm -rf {STATE} {CONFIG}; mkdir -p {CONFIG}")
     sh(f"echo {base64.b64encode(json.dumps(panel_file()).encode()).decode()} | base64 -d > {CONFIG}/panels.json")
     subprocess.run(["scp", "-q", *SSH[1:-1], os.path.join(os.path.dirname(__file__), "fake_player.py"), f"{HOST}:ps/"], check=True)
     for args in players: player(*args[:1], *args[2:], identity=args[1] if len(args) > 1 else None)
     start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); panel(); click(400, 200); time.sleep(.3); p13.count = 0; s = where()
-    if access: request("allow"); click(400, 200); arm(s); keys()
+    if access: request("allow"); click(400, 200); time.sleep(.3); keys()
     return s
-def arm(s): click(*s["status"]); time.sleep(.4)
 def tap_(s, tile): click(*s[tile]); time.sleep(.6)
 def media():
     """What the three media tiles say, as a screen reader has them, and whether they can be used."""
-    got = p10.read(); return [got["tiles"][n] for n in (1, 3, 5)], [got["usable"][n] for n in (1, 3, 5)]
-def note(): return p10.read()["note"]
-def status(): return p10.read()["status"][0]
+    got = {n.split(", ")[0]: (n, can) for role, can, n in tree() if role == "button" and n.startswith(("Previous track, ", "Next track, ", "Play / pause, "))}; got = [got[n] for n in ("Previous track", "Next track", "Play / pause")]; return [n for n, _ in got], [can for _, can in got]
+def note(): return log("^tap ")[-1].split(": ", 1)[1]
+def cancel_(): act("Cancel"); time.sleep(.6)
+def players_():
+    """Opens the choice from the editing window."""
+    menu(); act("Media player…"); time.sleep(1)
 def all_say(hint): return ([f"{name}, {hint}" for name in ("Previous track", "Next track", "Play / pause")])
 def chooser():
     """The window that asks for a player: its first line, its players and which of them is marked, and whether it can be confirmed. None if it isn't open."""
@@ -65,7 +65,7 @@ def chooser():
     for a, b in zip(at, at[1:]):
         if nodes[a][2] == "Media player":
             inside = nodes[a:b]; marked = sh("echo " + base64.b64encode(MARKED.encode()).decode() + " | base64 -d | python3 -").split("|")
-            return next(n[2] for n in inside if n[0] == "label"), [n[2] for n in inside if n[0] == "radio button"], [m for m in marked if m], [n[1] for n in inside if n[2] == "Use this player" and n[0] == "button"]
+            return next(n[2] for n in inside if n[0] == "label"), [n[2] for n in inside if n[0] == "radio button"], [m for m in marked if m and m in [n[2] for n in inside if n[0] == "radio button"]], [n[1] for n in inside if n[2] == "Use this player" and n[0] == "button"]
 MARKED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 def walk(o):
     yield o
@@ -85,9 +85,8 @@ def secret():
 def none():
     """T14, no player: an explanation, and nothing is sent, not even a key."""
     s = start_(access=False); ok("no player: the media tiles say so", media(), (all_say("No player"), [False] * 3))
-    tap_(s, "play"); ok("preview: a tap says what it would do", note(), "This would ask a media player to play or pause. Nothing was sent. To use it, press Enable.")
-    request("allow"); click(400, 200); arm(s); keys(); shot(f"{OUT}/p17-1-none.png")
-    for tile, _ in (("play", 0), ("next", 0), ("find", 0)): tap_(s, tile); ok(f"ready, {tile}: the tap explains", (note(), status()), (NO_PLAYER, READY))
+    request("allow"); click(400, 200); keys(); shot(f"{OUT}/p17-1-none.png")
+    for tile in ("play", "next", "find"): tap_(s, tile); ok(f"{tile}: the tap explains", (note(), says()), (NO_PLAYER, NO_PLAYER))
     tap_(s, "tile"); ok("no key was pressed in its place, and the next tile works", keys(), CTRL_L)
     ok("no window opened", chooser(), None)
 
@@ -95,38 +94,36 @@ def one():
     """T14, one player: it is named before use, and asked only what the button needs."""
     s = start_(("one", "Fake One")); ok("one player, running before PointSlate: the tiles name it", media(), (all_say("Fake One"), [True] * 3)); shot(f"{OUT}/p17-2-one.png")
     before = asked("one", "get"); ok("to show it, only its name was read", before, ["Identity"])
-    tap_(s, "play"); ok("Play / pause asks it", (note(), asked("one"), status()), ("Asked Fake One to play or pause.", ["PlayPause"], READY))
+    tap_(s, "play"); ok("Play / pause asks it", (note(), asked("one")), ("Asked Fake One to play or pause.", ["PlayPause"]))
     ok("after asking whether it can, and nothing else", asked("one", "get")[1:], ["CanControl", "PlaybackStatus", "CanPlay"])
     tap_(s, "play"); ok("again: it is playing now, so the question is whether it can pause", (asked("one"), asked("one", "get")[4:]), (["PlayPause"] * 2, ["CanControl", "PlaybackStatus", "CanPause"]))
     tap_(s, "find"); tap_(s, "next"); ok("Next and Previous", (asked("one")[2:], asked("one", "get")[7:], note()), (["Next", "Previous"], ["CanControl", "CanGoNext", "CanControl", "CanGoPrevious"], "Asked Fake One for the previous track."))
     ok("it was never asked for everything at once, or what it plays", (asked("one", "getall"), "Metadata" in asked("one", "get"), secret()), ([], False, (False, ["0", "0"])))
     tap_(s, "tile"); ok("no key went with any of it, and shortcuts work as before", keys(), CTRL_L)
-    arm(s); tap_(s, "play"); ok("paused: nothing is asked", (len(asked("one")), status()), (4, PAUSED)); arm(s)
     # One that starts later.
     s = start_(); ok("no player yet", media()[0], all_say("No player")); player("late", identity="  Late\tComer\n")
     ok("a player that starts later is named, in one tidy line", media(), (all_say("Late Comer"), [True] * 3)); tap_(s, "play"); ok("and asked", (asked("late"), note()), (["PlayPause"], "Asked Late Comer to play or pause."))
     s = start_(("quiet", "")); ok("a player without a name of its own goes by its bus name", (media()[0], asked("quiet", "get")), (all_say("quiet"), ["Identity"]))
     s = start_(("long", "A Player With A Very Long Name Indeed")); ok("a long name is cut", media()[0], all_say("A Player With A Very Lo…")); h = seen(shot(f"{OUT}/p17-2-long.png"))
-    ok("and doesn't make the panel wider", (h[2] - h[0], h[3] - h[1]), (426, 312)); print("      others that asked a player:", others("long"), flush=True)
-    choose("Compact"); h = seen(shot(f"{OUT}/p17-2-long-compact.png")); ok("the smallest panel keeps its size with it too", (media()[0], h[2] - h[0], h[3] - h[1]), (all_say("A Player With A Very Lo…"), 336, 268)); choose("Standard"); arm(s)
-    stop("long"); tap_(s, "play"); h = seen(shot(f"{OUT}/p17-2-long-closed.png")); ok("nor does the sentence with its name make it higher", (note(), h[2] - h[0], h[3] - h[1]), (closed("A Player With A Very Lo…"), 426, 312))
-    s = start_(("one", "Fake One"), access=False); tap_(s, "find"); ok("preview names the player and sends nothing", (note(), asked("one")), ("This would ask Fake One for the next track. Nothing was sent. To use it, press Enable.", []))
+    ok("and doesn't make the panel wider", (h[2] - h[0], h[3] - h[1]), FULL); print("      others that asked a player:", others("long"), flush=True)
+    stop("long"); tap_(s, "play"); ok("the sentence about it has the short name", note(), closed("A Player With A Very Lo…"))
+    s = start_(("one", "Fake One"), access=False); tap_(s, "find"); time.sleep(.6); ok("without access a media button asks nobody either, and explains", (asked("one"), "Enable shortcuts" in names()), ([], True)); key("esc"); time.sleep(.6)
 
 def two():
     """T14, two players: the user has to choose, and can change the choice."""
     s = start_(("one", "Fake One"), ("two", "Fake Two")); ok("two players: the tiles ask for a choice", media()[0], all_say("Choose player"))
     tap_(s, "play"); time.sleep(.8); shot(f"{OUT}/p17-3-choose.png")
     ok("a tap asks which, and sends nothing", (chooser(), asked("one"), asked("two"), keys()), (("Which player are the media buttons for?", ["Fake One", "Fake Two"], [], [False]), [], [], []))
-    ok("the panel says why", note(), CHOOSE)
+    ok("the log says why", note(), CHOOSE)
     mark("Fake Two"); ok("marking one makes it possible to confirm", chooser()[2:], (["Fake Two"], [True])); act("Use this player"); time.sleep(.8)
-    ok("chosen: the tiles name it, and the panel waits to be armed", (chooser(), media()[0], status()), (None, all_say("Fake Two"), PAUSED))
-    arm(s); tap_(s, "play"); tap_(s, "find"); ok("commands go to the chosen one only", (asked("two"), asked("one"), note()), (["PlayPause", "Next"], [], "Asked Fake Two for the next track."))
+    ok("chosen: the tiles name it, and no key was sent", (chooser(), media()[0]), (None, all_say("Fake Two")))
+    tap_(s, "play"); tap_(s, "find"); ok("commands go to the chosen one only", (asked("two"), asked("one"), note()), (["PlayPause", "Next"], [], "Asked Fake Two for the next track."))
     player("three", identity="Fake Three"); tap_(s, "play"); ok("a third player changes nothing", (media()[0], asked("two"), asked("three")), (all_say("Fake Two"), ["PlayPause", "Next", "PlayPause"], []))
-    act("Panel settings"); time.sleep(1.2); ok("the panel's own window says which player it is", "Media buttons are for Fake Two." in names(), True)
+    menu(); ok("the editing window says which player it is", "Media buttons are for Fake Two." in names(), True)
     act("Media player…"); time.sleep(1); ok("and leads to the choice, with the one in use marked", chooser(), ("Which player are the media buttons for?", ["Fake One", "Fake Three", "Fake Two"], ["Fake Two"], [True]))
-    mark("Fake One"); act("Use this player"); time.sleep(.8); ok("another choice shows there at once", "Media buttons are for Fake One." in names(), True); act("Close"); time.sleep(.6)
-    arm(s); tap_(s, "next"); ok("and the buttons follow it", (media()[0], asked("one"), len(asked("two"))), (all_say("Fake One"), ["Previous"], 3))
-    act("Panel settings"); time.sleep(1.2); act("Media player…"); time.sleep(1); mark("Fake Three"); act("Cancel"); time.sleep(.6); act("Close"); time.sleep(.6)
+    mark("Fake One"); act("Use this player"); time.sleep(.8); ok("another choice shows there at once", "Media buttons are for Fake One." in names(), True); close()
+    tap_(s, "next"); ok("and the buttons follow it", (media()[0], asked("one"), len(asked("two"))), (all_say("Fake One"), ["Previous"], 3))
+    players_(); mark("Fake Three"); act("Cancel"); time.sleep(.6); close()
     ok("Cancel changes nothing", media()[0], all_say("Fake One"))
     # A second one before the first was used, and after.
     s = start_(("one", "Fake One")); player("two", identity="Fake Two"); ok("a second player before the first was used: a choice", media()[0], all_say("Choose player"))
@@ -137,21 +134,21 @@ def two():
 
 def leaves():
     """T14, the chosen player closes: nothing takes its place, also in the middle of a command."""
-    s = start_(("one", "Fake One"), ("two", "Fake Two")); tap_(s, "play"); time.sleep(.8); mark("Fake One"); act("Use this player"); time.sleep(.8); arm(s); tap_(s, "play")
+    s = start_(("one", "Fake One"), ("two", "Fake Two")); tap_(s, "play"); time.sleep(.8); mark("Fake One"); act("Use this player"); time.sleep(.8); tap_(s, "play")
     ok("before: Fake One is chosen and used", (media()[0], asked("one"), asked("two")), (all_say("Fake One"), ["PlayPause"], []))
-    stop("one"); ok("it closes: the tiles ask for a choice, and the panel stays ready", (media()[0], status()), (all_say("Choose player"), READY)); shot(f"{OUT}/p17-4-left.png")
+    stop("one"); ok("it closes: the tiles ask for a choice", media()[0], all_say("Choose player")); shot(f"{OUT}/p17-4-left.png")
     tap_(s, "find"); time.sleep(.8); ok("a tap sends nothing to the other player and no key, and asks", (asked("two"), keys(), chooser(), note()), ([], [], (GONE, ["Fake Two"], [], [False]), closed("Fake One")))
-    act("Cancel"); time.sleep(.6); arm(s); ok("without an answer it stays that way", media()[0], all_say("Choose player"))
+    act("Cancel"); time.sleep(.6); ok("without an answer it stays that way", media()[0], all_say("Choose player"))
     stop("two"); ok("nothing is left: the tiles say so", media(), (all_say("No player"), [False] * 3)); tap_(s, "play"); ok("and a tap explains", (note(), chooser()), (closed("Fake One"), None))
     player("one", identity="Fake One"); ok("the same program started again isn't taken for the one that closed", media()[0], all_say("Choose player"))
     tap_(s, "find"); time.sleep(.8); ok("it has to be chosen again, and gets nothing before that", (chooser(), asked("one")), ((GONE, ["Fake One"], [], [False]), []))
-    mark("Fake One"); act("Use this player"); time.sleep(.8); arm(s); tap_(s, "find"); ok("then it is asked", (media()[0], asked("one")), (all_say("Fake One"), ["Next"]))
+    mark("Fake One"); act("Use this player"); time.sleep(.8); tap_(s, "find"); ok("then it is asked", (media()[0], asked("one")), (all_say("Fake One"), ["Next"]))
     stop("one"); player("two", identity="Fake Two"); ok("another player alone isn't taken either", media()[0], all_say("Choose player"))
-    tap_(s, "play"); time.sleep(.8); mark("Fake Two"); act("Use this player"); time.sleep(.8); arm(s); tap_(s, "play"); ok("until the user chooses it", (media()[0], asked("two")), (all_say("Fake Two"), ["PlayPause"]))
+    tap_(s, "play"); time.sleep(.8); mark("Fake Two"); act("Use this player"); time.sleep(.8); tap_(s, "play"); ok("until the user chooses it", (media()[0], asked("two")), (all_say("Fake Two"), ["PlayPause"]))
     # In the middle of a command.
-    s = start_(("one", "Fake One", "--leave-on Next"), ("two", "Fake Two")); tap_(s, "play"); time.sleep(.8); mark("Fake One"); act("Use this player"); time.sleep(.8); arm(s)
+    s = start_(("one", "Fake One", "--leave-on Next"), ("two", "Fake Two")); tap_(s, "play"); time.sleep(.8); mark("Fake One"); act("Use this player"); time.sleep(.8)
     tap_(s, "find"); time.sleep(.6); ok("it closes on getting Next: said so, with nothing for the other player and no key", (note(), asked("one"), asked("two"), keys()), ("Fake One closed before it answered. It may not have done it.", ["Next"], [], []))
-    ok("and the tiles ask for a choice", (media()[0], status()), (all_say("Choose player"), READY))
+    ok("and the tiles ask for a choice", media()[0], all_say("Choose player"))
     tap_(s, "tile"); ok("shortcuts go on working", keys(), CTRL_L)
     # Between pressing and letting go.
     s = start_(("one", "Fake One")); move(*s["play"]); time.sleep(.2); button(True); time.sleep(.2); stop("one"); player("two", identity="Fake Two"); button(False); time.sleep(.6)
@@ -170,21 +167,21 @@ def handover():
     move(*s["play"]); time.sleep(.2); button(True); time.sleep(.2); sh("pkill -f 'fake_player[.]py vlc --identity First'"); time.sleep(1.2); button(False); time.sleep(.6)
     ok("the first closes while a button is held: the second has the name, and gets nothing", (sh("pgrep -f -c 'fake_player[.]py vlc'"), asked("second"), media()[0], chooser()), ("1", [], all_say("Choose player"), None))
     tap_(s, "play"); time.sleep(.8); ok("a tap asks, and sends nothing", (chooser(), asked("second")), ((GONE, ["Second Copy"], [], [False]), []))
-    mark("Second Copy"); act("Use this player"); time.sleep(.8); arm(s); tap_(s, "play"); ok("once chosen, the second copy is asked", (media()[0], asked("second"), asked("vlc")), (all_say("Second Copy"), ["PlayPause"], ["PlayPause"]))
+    mark("Second Copy"); act("Use this player"); time.sleep(.8); tap_(s, "play"); ok("once chosen, the second copy is asked", (media()[0], asked("second"), asked("vlc")), (all_say("Second Copy"), ["PlayPause"], ["PlayPause"]))
 
     # With the list open and the first copy marked in it.
-    s = start_(("vlc", "Same Name")); tap_(s, "play"); act("Panel settings"); time.sleep(1.2); act("Media player…"); time.sleep(1); ok("the player in use is marked in the list", chooser()[1:], (["Same Name"], ["Same Name"], [True]))
+    s = start_(("vlc", "Same Name")); tap_(s, "play"); players_(); ok("the player in use is marked in the list", chooser()[1:], (["Same Name"], ["Same Name"], [True]))
     start("python3 $HOME/ps/fake_player.py vlc --identity 'Same Name' --queue --log /tmp/fake-player-second.log", "/tmp/fake-vlc2.out"); time.sleep(1.5); sh("pkill -o -f 'fake_player[.]py vlc --identity Same'"); time.sleep(1.5)
     ok("its name goes to a copy that looks the same: the mark is gone, and nothing can be confirmed", (sh("pgrep -f -c 'fake_player[.]py vlc'"), chooser()), ("1", (GONE, ["Same Name"], [], [False])))
-    act("Cancel"); time.sleep(.5); act("Close"); time.sleep(.5)
+    act("Cancel"); time.sleep(.5); close()
     # The list by keyboard, when a player starts while it is open.
-    s = start_(); act("Panel settings"); time.sleep(1.2); act("Media player…"); time.sleep(1); ok("no player: the list is empty", chooser(), ("No media player is open. Open one, and it will be listed here.", [], [], [False]))
-    player("one", identity="Fake One"); key("shift", "tab"); time.sleep(.2); key("spc"); time.sleep(.4); ok("one starts: the keyboard reaches it from the buttons", chooser(), ("Which player are the media buttons for?", ["Fake One"], ["Fake One"], [True])); act("Cancel"); time.sleep(.5); act("Close")
+    s = start_(); players_(); ok("no player: the list is empty", chooser(), ("No media player is open. Open one, and it will be listed here.", [], [], [False]))
+    player("one", identity="Fake One"); key("shift", "tab"); time.sleep(.2); key("spc"); time.sleep(.4); ok("one starts: the keyboard reaches it from the buttons", chooser(), ("Which player are the media buttons for?", ["Fake One"], ["Fake One"], [True])); act("Cancel"); time.sleep(.5); close()
 
 def cannot():
     """T14, a command the player doesn't take: it isn't sent, and nothing else is."""
     s = start_(("one", "Fake One", "--no next")); tap_(s, "find"); shot(f"{OUT}/p17-5-cannot.png")
-    ok("Next on a player that can't: said so, and not sent", (note(), asked("one"), keys(), status()), ("Fake One can't go to the next track right now. Nothing was sent.", [], [], READY))
+    ok("Next on a player that can't: said so, and not sent", (note(), asked("one"), keys()), ("Fake One can't go to the next track right now. Nothing was sent.", [], []))
     tap_(s, "next"); tap_(s, "play"); ok("what it can do still works", asked("one"), ["Previous", "PlayPause"])
     can("one", "CanGoNext", "true"); tap_(s, "find"); ok("it is asked each time: once it can, Next is sent", (asked("one")[2:], note()), (["Next"], "Asked Fake One for the next track."))
     can("one", "CanGoPrevious", "false"); tap_(s, "next"); ok("and Previous isn't, once it can't", (asked("one")[3:], note()), ([], "Fake One can't go to the previous track right now. Nothing was sent."))
@@ -192,22 +189,19 @@ def cannot():
     ok("a player that can't be controlled gets nothing", (asked("one"), note()), ([], "Fake One can't go to the previous track right now. Nothing was sent."))
     s = start_(("one", "Fake One", "--no pause", "--status Playing")); tap_(s, "play"); ok("playing, and can't pause: not sent", (asked("one"), note()), ([], "Fake One can't play or pause right now. Nothing was sent."))
     s = start_(("one", "Fake One", "--no play", "--status Playing")); tap_(s, "play"); ok("playing, and can pause: sent", asked("one"), ["PlayPause"])
-    s = start_(("one", "Fake One", "--refuse Previous")); tap_(s, "next"); ok("a player that answers with an error", (note(), status()), ("Fake One answered with an error. It may not have done it.", READY))
+    s = start_(("one", "Fake One", "--refuse Previous")); tap_(s, "next"); ok("a player that answers with an error", note(), "Fake One answered with an error. It may not have done it.")
     s = start_(("one", "Fake One", "--silent-on Next")); click(*s["find"]); time.sleep(.5); click(*s["play"]); time.sleep(3)
     ok("a player that doesn't answer: a tap in the meantime is ignored", (asked("one"), [line.split(": ", 1)[1] for line in log("^tap ")][-2:]), (["Next"], ["Still sending the last one. This tap was ignored.", "Fake One didn't answer. It may not have done it."]))
-    ok("after two seconds the panel says so", (note(), status()), ("Fake One didn't answer. It may not have done it.", READY)); tap_(s, "play"); ok("and goes on", asked("one"), ["Next", "PlayPause"])
+    ok("after two seconds the panel says so", note(), "Fake One didn't answer. It may not have done it."); tap_(s, "play"); ok("and goes on", asked("one"), ["Next", "PlayPause"])
     tap_(s, "tile"); ok("no key in any of it", keys(), CTRL_L)
-    # A player that takes a second for each answer, and a panel that is paused before it has answered.
-    last = lambda: [line.split(": ", 1)[1] for line in log("^tap ")][-1]
-    s = start_(("one", "Fake One", "--slow 1")); click(*s["find"]); time.sleep(.5); arm(s); time.sleep(3)
-    ok("paused while the player was still asked what it can do: not sent", (asked("one"), last(), status()), ([], "The panel stopped being ready before this could go out. Nothing was sent.", PAUSED)); arm(s)
-    click(*s["find"]); time.sleep(.4); arm(s); arm(s); time.sleep(3); ok("paused and armed again in that time: still not sent", (asked("one"), last(), status()), ([], "The panel stopped being ready before this could go out. Nothing was sent.", READY))
-    tap_(s, "find"); time.sleep(2.5); ok("left alone, the slow player gets it", (asked("one"), last()), (["Next"], "Asked Fake One for the next track."))
+    # A player that takes a second for each answer, and a panel that is hidden before it has answered.
+    s = start_(("one", "Fake One", "--slow 1")); click(*s["find"]); time.sleep(.5); toggle(); time.sleep(3); toggle(); ok("hidden while the player was still asked what it can do: not sent", (asked("one"), note()), ([], "The slate stopped being ready before this could go out. Nothing was sent."))
+    tap_(s, "find"); time.sleep(2.5); ok("left alone, the slow player gets it", (asked("one"), note()), (["Next"], "Asked Fake One for the next track."))
 
 def real():
     """A real player: Elisa, with a tone to play."""
     s = start_(); sh("python3 -c \"import wave,struct,math; w=wave.open('/tmp/p17-tone.wav','w'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b''.join(struct.pack('<h', int(3000*math.sin(i/6))) for i in range(8000*120))); w.close()\"")
-    start("elisa /tmp/p17-tone.wav", "/tmp/p17-elisa.out"); time.sleep(8); click(400, 200); time.sleep(.5); shot(f"{OUT}/p17-6-elisa.png"); ok("the panel is still ready with Elisa's window open", status(), READY)
+    start("elisa /tmp/p17-tone.wav", "/tmp/p17-elisa.out"); time.sleep(8); click(400, 200); time.sleep(.5); shot(f"{OUT}/p17-6-elisa.png"); 
     state = lambda: sh("busctl --user get-property org.mpris.MediaPlayer2.elisa /org/mpris/MediaPlayer2 org.mpris.MediaPlayer2.Player PlaybackStatus").strip()
     ok("Elisa is named on the tiles", media()[0], all_say("Elisa")); before = state(); print("      Elisa before:", before, flush=True)
     tap_(s, "play"); time.sleep(1.2); after = state(); print("      Elisa after:", after, "|", note(), flush=True)

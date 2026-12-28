@@ -13,6 +13,7 @@ import sys
 import drive
 import p13
 import p14
+import p15
 import p20a
 import p22
 from p21 import *
@@ -28,8 +29,6 @@ THERE = "/tmp/kit"
 PAGES = ["Consent.md", "Quick-Start.md", "Report.md", "Tasks.md", "Third-Party.md"]
 APP = "com.dlnkd.PointSlate"
 ENTRY = f"$HOME/.local/share/flatpak/exports/share/applications/{APP}.desktop"
-PREVIEW = "Ctrl+Shift+T reopens the last closed tab in Firefox. Nothing was sent. To use it, press Enable."
-SENT = "Sent Ctrl+Shift+T."
 # A page that tells its server when it is loaded, and nothing else: so a tab that comes back shows in that server's log. Each time under another
 # address, or the browser would take the answer that it kept from the first time.
 PAGE = "<title>{0}</title><body style='font:28px sans-serif;margin:3em'><h1>Page {0}</h1><p>A page for trying PointSlate.</p><script>fetch('/loaded-{0}?' + Date.now())</script>"
@@ -66,7 +65,7 @@ def firefox(*pages):
 def there():
     """Waits until the panel is on the screen. That takes under a second by itself, and longer while the desktop is busy with something else that starts."""
     for _ in range(25):
-        if "Preview only. Enable shortcuts" in names(): break
+        if "Reopen tab, Ctrl+Shift+T" in names(): break
         time.sleep(1)
     time.sleep(1)
 def up(): panel(); there()
@@ -132,16 +131,11 @@ def minute():
         if sh("pgrep -x -c pointslate") == "1": break
         key("esc"); time.sleep(.5); key("ctrl", "a"); key("backspace"); time.sleep(.5)
     ok("typed into the desktop's menu, its name starts it", sh("pgrep -x -c pointslate"), "1"); there()
-    click(400, 200); keys(); s = where(); click(*s["reopen"]); time.sleep(.5)
-    ok("step 1: the panel starts as a preview. A button says what it would do, and nothing is sent", (PREVIEW in names(), "Preview only. Enable shortcuts" in names(), keys()), (True, True, []))
-    click(*s["status"]); time.sleep(1.2); explained = [n for n in names() if n.startswith("To press shortcuts for you")]; key("tab"); key("ret"); time.sleep(2.5); asks = portal("request"); shot(f"{OUT}/p24-2-question.png"); key("alt", "a"); time.sleep(1.8)
-    ok("step 2: Preview · Enable opens a window that explains the permission, and Enable shortcuts there brings the desktop's question", (len(explained), asks), (1, 1))
-    click(400, 200); click(*s["reopen"]); time.sleep(.5); before = keys(); click(*s["status"]); time.sleep(.3)
-    ok("step 3: allowed, the panel is paused and sends nothing. Paused · Arm makes it Ready", (before, "Ready. Pause the panel" in names()), ([], True))
-    click(*s["reopen"]); time.sleep(.5); ok("step 4: Reopen tab presses Ctrl+Shift+T in the window that has the keyboard, and the panel says that it sent it", (keys(), SENT in names()), (CTRL_SHIFT_T, True))
-    click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(.5); ok("Ready pauses the panel again, and then nothing is sent", ("Paused. Arm the panel" in names(), keys()), (True, []))
-    quit_app(s); panel(); click(400, 200); click(*s["reopen"]); time.sleep(.5)
-    ok("after Quit and a new start the panel is a preview again, as the page says", (PREVIEW in names(), keys(), portal("session")), (True, [], 0))
+    click(400, 200); keys(); s = where(); click(*s["new"]); time.sleep(1.3); shot(f"{OUT}/p24-2-setup.png"); ok("steps 1 and 2: the slate has its six buttons. New tab sends nothing yet, and a window explains the permission", (tiles(), "Enable shortcuts" in names(), "Not now" in names(), keys()), (BROWSER, True, True, []))
+    key("tab"); key("ret"); time.sleep(2.5); asks = portal("request"); shot(f"{OUT}/p24-2-question.png"); key("alt", "a"); time.sleep(1.8); ok("Enable shortcuts there brings the desktop's question", asks, 1)
+    click(400, 200); keys(); click(*s["reopen"]); time.sleep(.5); ok("steps 3 and 4: the window is clicked, and Reopen tab presses Ctrl+Shift+T in it", keys(), CTRL_SHIFT_T)
+    quit_app(s); panel(); click(400, 200); keys(); click(*s["reopen"]); time.sleep(1.2)
+    ok("after Quit and a new start the desktop is asked anew, as the page says: the first press sends nothing", ("Enable shortcuts" in names(), keys(), portal("session")), (True, [], 0)); key("esc"); time.sleep(.6)
     sh(f"rm -rf {THERE}")
 
 def tasks():
@@ -156,11 +150,11 @@ def tasks():
     try:
         up(); s = where(); first = loaded(); ok("a browser with nothing of anybody's in it, and three tabs", sorted(first), ["one", "three", "two"])
         click(500, 420); time.sleep(.5); key("ctrl", "w"); time.sleep(1.2)
-        request("allow"); click(500, 420); time.sleep(.4); click(*s["status"]); time.sleep(.3); click(*s["reopen"]); time.sleep(2.5); again = loaded()[len(first):]; shot(f"{OUT}/p24-3-reopened.png")
-        ok("task 3: a tab is closed. Enable, the desktop's question, back to the browser, Arm, and Reopen tab: the tab that was closed is loaded again, and no other", (len(again), set(again) <= set(first), SENT in names()), (1, True, True))
+        request("allow"); click(500, 420); time.sleep(.4); click(*s["reopen"]); time.sleep(2.5); again = loaded()[len(first):]; shot(f"{OUT}/p24-3-reopened.png")
+        ok("task 3: a tab is closed. Enable shortcuts, the desktop's question, back to the browser, and Reopen tab: the tab that was closed is loaded again, and no other", (len(again), set(again) <= set(first)), (1, True))
     finally: no_firefox()
     # Task 4, with the panel as task 3 left it.
-    drive.start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); p13.count = 0; p14.edit(s); box = p14.draft_box(); click(*p14.cell(box, 3)); time.sleep(.3); p14.press("Move"); click(*p14.cell(box, 0)); time.sleep(.7)
+    drive.start("$HOME/ps/receiver", "$HOME/ps/receiver.log"); time.sleep(2.5); p13.count = 0; menu(); box = p14.draft_box(); click(*p14.cell(box, 3)); time.sleep(.3); p14.act_move(); click(*p14.cell(box, 0)); time.sleep(.7)
     p14.press(p14.the("Find")); p14.label("search"); act("Rose"); time.sleep(.3); p14.press("Save slate"); time.sleep(.8); quit_app(s); gone = sh("pgrep -x -c pointslate"); panel(); shot(f"{OUT}/p24-4-kept.png")
     # Where each button is: in the file by its place, and on the panel by where a screen reader is told that it is.
     kept_ = {b["label"]: (b["slot"], b["color"]) for b in file()["panels"][0]["buttons"]}; at = {t["name"]: (t["y"], t["x"]) for t in p20a.parts_("PointSlate") if t["name"] in tiles()}
@@ -177,10 +171,10 @@ def pictures():
     layouts("us"); sh(f"pkill -x pointslate; rm -rf {STATE} {CONFIG}"); firefox("one", "two", "three")
     try:
         up(); s = where(); move(700, 300); time.sleep(.5); shot(f"{OUT}/p24-site-panel.png")
-        ok("the panel over a browser with a page in it, for the project page", (sorted(loaded()), s["box"][2] - s["box"][0] > 400, "Preview only. Enable shortcuts" in names()), (["one", "three", "two"], True, True))
+        ok("the panel over a browser with a page in it, for the project page", (sorted(loaded()), s["box"][2] - s["box"][0] > 400), (["one", "three", "two"], True))
     finally: no_firefox()
-    p14.edit(s); p14.press(p14.B[2]); move(700, 120); time.sleep(.5); shot(f"{OUT}/p24-site-editor.png"); box = p14.draft_box()
-    ok("and the editor with a button selected", (box[2] - box[0] > 300, "Save slate" in names(), "Sends Ctrl+Shift+T to the window with the keyboard." in names()), (True, True, True)); key("alt", "c"); time.sleep(.6)
+    menu(); p14.press(p14.B[2]); move(700, 120); time.sleep(.5); shot(f"{OUT}/p24-site-editor.png"); box = p14.draft_box()
+    ok("and the editor with a button selected", (box[2] - box[0] > 300, "Save slate" in names(), "Button 3" in names()), (True, True, True)); key("alt", "c"); time.sleep(.6)
 
 parts = {"kit": kit, "follow": follow, "minute": minute, "tasks": tasks, "pictures": pictures}
 __all__ = exports(parts)

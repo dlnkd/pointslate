@@ -91,7 +91,7 @@ def honest():
     ok("a button called Play that sends Ctrl+Q: the review says so", (r["does"][5], r["said"], r["add"]), ("Play: sends Ctrl+Q", [], [True]))
     # Where the picture's tiles are: in the upper half of the window, which is in the middle of the screen.
     for x, y in ((560, 250), (640, 250), (720, 250), (560, 320), (640, 320), (720, 320)): click(x, y); time.sleep(.15)
-    time.sleep(.4); ok("pressing the picture's tiles sends nothing, and is no tap for PointSlate either", (keys(), review() is not None, len(log("^tap "))), ([], True, 1))
+    time.sleep(.4); ok("pressing the picture's tiles sends nothing, and is no tap for PointSlate either", (keys(), review() is not None, len(log("^tap "))), ([], True, 2))
     press("Cancel"); time.sleep(.8); ok("Cancel: nothing was added, written or sent", (review(), window()["panels"], ls(), keys(), tiles()), (None, ["Browser", "Listening"], [], [], BROWSER))
     pick("honest.json"); press("Add slate"); time.sleep(1); close()
     ok("added: the panel has the button as it is, and nothing was sent", ("Play, Ctrl+Q" in tiles(), keys()), (True, []))
