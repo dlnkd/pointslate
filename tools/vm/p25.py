@@ -79,11 +79,11 @@ def resize():
 
 def anon(): return round(int(sh("awk '/^RssAnon/{print $2}' /proc/$(pgrep -x pointslate)/status")) / 1024)
 def smooth():
-    """Pulling a corner follows the pointer in small steps, and leaves no memory behind. Without a graphics card, as in the Flatpak, or with GSK_RENDERER=cairo."""
-    begin(allow=False); w = where(); drag(w["gap"], (w["gap"][0] - 180, w["gap"][1] - 100)); l, t, r, b = box(); mem = []
-    for n in range(6):
-        drag((l + 4, t + 4), (l - 256, t - 129), steps=80); L, T, *_ = box(); drag((L + 4, T + 4), (l + 4, t + 4), steps=80); mem.append(anon())
-    ok("the size from before", near(box(), (l, t, r, b), 2) or box(), True); print("     ", mem, "MiB after each time larger and smaller"); ok("the memory stays the same", mem[-1] - mem[1] <= 3 or mem, True)
+    """A corner that is pulled leaves no memory behind, whatever sizes the slate had. This is for the Flatpak, or for GSK_RENDERER=cairo: a graphics card that the processor imitates kept about 10 MiB for each new size."""
+    begin(allow=False); w = where(); l, t, r, b = w["box"]; drag(w["gap"], (w["gap"][0] - l + 20, w["gap"][1] - t + 20)); mem = []
+    for wide in (694, 347, 911, 520, 1085, 390, 1200, 650, 955, 330, 800, 1130):
+        l, t, r, b = box(); high = wide * 222 // 434; drag((r - 4, b - 4), (l + wide - 4, t + high - 4), steps=60); mem.append(anon())
+    ok("the last size is the one that it was pulled to", near(size(box()), (1130, 578), 4) or box(), True); print("     ", mem, "MiB after each new size"); ok("the memory levels off", mem[-1] - mem[3] <= 8 or mem, True)
 
 def about():
     s = begin(); at = icon(); n = keys(); pick = lambda: (click(*at, which="right"), time.sleep(1), key("up"), key("up"), key("ret"), time.sleep(1.2))
