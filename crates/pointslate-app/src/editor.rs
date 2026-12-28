@@ -385,7 +385,9 @@ impl TileEditor {
         let key = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
         key.update_property(&[gtk::accessible::Property::Label("Key")]);
         let chord = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        for held in &held {
+        for (held, name) in held.iter().zip(["Meta", "Ctrl", "Alt", "Shift"]) {
+            // GTK would tell a screen reader the underscore too.
+            held.update_property(&[gtk::accessible::Property::Label(name)]);
             chord.append(held);
         }
         key.set_hexpand(true);
