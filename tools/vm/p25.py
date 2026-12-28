@@ -1,5 +1,5 @@
 """The checks of the panel that only has buttons, is dragged and resized, its tray icon, and the one window that edits every panel.
-Usage: p25.py [tray|drag|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|hand|narrow|noicon|ink|icons|over|blank|says|edit|many|columns|lock]...
+Usage: p25.py [tray|drag|corners|resize|record|send|colors|steady|steady12|right|wide|handle|pictures|through|player|hand|narrow|noicon|ink|icons|over|blank|says|edit|many|columns|lock]...
 """
 import json, re, sys
 from drive import *
@@ -55,6 +55,15 @@ def dragged():
     w = where(); drag(w["gap"], (W - 5, H - 5)); time.sleep(.3); ok("it can go over the taskbar", (saved()["x"], saved()["y"]), (W - 434, H - 222))
     menu(); key("alt", "o"); time.sleep(.5); key("alt", "c"); time.sleep(.6); ok("Reset size and position", box(), s["box"])
 
+def corners():
+    """Outside of its round corners the slate shows what is behind it, and no shadow of its window, whatever GTK's theme is."""
+    for theme in ("", "env GTK_THEME=Adwaita ", "env GTK_THEME=Breeze "):
+        if theme and "flatpak" in RUN: continue
+        sh("pkill -x pointslate; sleep .4") if theme else fresh()
+        if theme: move(400, 200); start(theme + RUN, "$HOME/ps/panel.log"); time.sleep(2.5)
+        l, t, r, b = box(); im = Image.open(f"{OUT}/box.png").convert("RGB"); im.crop((l - 4, t - 4, r + 4, b + 4)).save(f"{OUT}/p25-corners.png")
+        ok(f"the four corners, with {theme.strip() or 'the theme in use'}", [im.getpixel(at) for at in ((l, t), (r - 1, t), (l, b - 1), (r - 1, b - 1))], [im.getpixel(at) for at in ((l - 2, t - 2), (r + 1, t - 2), (l - 2, b + 1), (r + 1, b + 1))])
+
 def resize():
     s = begin(); w = where(); drag(w["gap"], (w["gap"][0] - 430, w["gap"][1] - 260)); n, f = keys(), focus(); w = where(); l, t, r, b = w["box"]; ok("moved to the middle", (l, t), (400, 246))
     for name, at in (("right", (r - 3, t + 110)), ("left", (l + 3, t + 110)), ("top", (l + 200, t + 3)), ("bottom", (l + 200, b - 3))):
@@ -100,7 +109,7 @@ def colors():
     panel = file("panels")["panels"][0]; ok("the panel has them", (panel["version"], [b["color"] for b in panel["buttons"]][:3]), (4, [color, color, "lilac"]))
     act(on(2)); act("Forget color"); ok("forgotten: the button keeps it", (saved_ones(), any(color in n for n in names()), file("colors")["colors"]), ([], True, [])); act("Save color"); key("alt", "c"); time.sleep(.8)
     sh("pkill -x pointslate; sleep .4"); globals()["panel"](); l, t, *_ = box(); got = Image.open(shot(f"{OUT}/p25-own.png")).convert("RGB").getpixel((l + 24, t + 24)); ok("after a new start", "#%02x%02x%02x" % got, color)
-    menu(); act(on(3)); ok("and it is still saved", saved_ones(), [f"Saved color 1, {color}"]); ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
+    menu(); act(on(3)); ok("and it is still saved", saved_ones(), [f"Saved color 1, {color}"]); quiet()
 
 SIZE = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
 desk = Atspi.get_desktop(0)
@@ -146,7 +155,10 @@ def opacity(whose, percent): value(f"o.get_name() == 'Opacity of the {whose}'", 
 def store(): key("alt", "s"); time.sleep(.8)
 def close(): key("alt", "c"); time.sleep(.8)
 QUIET = "panicked\\|CRITICAL\\|WARNING"
-def quiet(): ok("nothing went to the log as an error", [line for line in log(QUIET) if "set_a11y_properties" not in line], [])
+# Not about PointSlate. The second one: the scrollbars of KDE's Breeze theme for GTK 4 have margins that are 2 pixels larger than all the rest of
+# them, so GTK complains in every program that uses the theme. A build from source does, and the Flatpak doesn't: it has GTK's own theme.
+KNOWN = re.compile(r"set_a11y_properties|GtkGizmo 0x[0-9a-f]+ \(slider\) reported min (width|height) -2, ")
+def quiet(): ok("nothing went to the log as an error", [line for line in log(QUIET) if not KNOWN.search(line)], [])
 
 def wide():
     """Saving keeps the selected button, a button can be as wide as wanted, and its shortcut can be hidden."""
@@ -263,7 +275,7 @@ def blank():
     menu(); act("Empty place, row 1, column 3"); time.sleep(.4); shot(f"{OUT}/p25-added.png"); ok("a click on an empty place adds a button, which is selected", ("Button 3, Shortcut, Ctrl+B" in names(), "Button 3" in names(), "Add" in names()), (True, True, False))
     act("Undo"); ok("Undo takes it away again", ("Button 3, Shortcut, Ctrl+B" in names(), "No button" in names()), (False, True)); key("alt", "c"); time.sleep(.6)
     menu(); act("Add new slate"); time.sleep(.8); ok("the next one gets a number", file()["panels"][3]["name"], "New slate 2"); ok("nothing says panel", [n for n in names() if re.search("panel", n, re.I)], [])
-    ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
+    quiet()
 
 def says_():
     s = begin(allow=False); ok("nothing to say at first", says(), None); request("deny"); ok("refused: the window says so, not the panel", (says(), "Try again" in names()), (None, True)); key("esc"); time.sleep(.6)
@@ -308,7 +320,7 @@ def columns():
     menu(); columns(6); shot(f"{OUT}/p25-bar.png"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); got = box(); ok("six columns: one row", (size(got), grid()), ((842, 124), (3, 6, 1, 6)))
     menu(); columns(1); shot(f"{OUT}/p25-column.png"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); got = box(); ok("one column", (grid(), size(got)), ((3, 1, 6, 6), (162, 614)))
     menu(); act("Button 1, New tab, Ctrl+T"); act("Remove"); act("Button 2, Next tab, Ctrl+Tab"); act("Remove"); key("alt", "s"); time.sleep(.8); key("alt", "c"); time.sleep(.8); got = box(); shot(f"{OUT}/p25-four.png"); ok("fewer buttons: a smaller panel, without the empty places above", (grid()[3], size(got)), (4, (162, 418)))
-    ok("nothing went to the log as an error", [line for line in log("panicked\\|CRITICAL\\|WARNING") if "set_a11y_properties" not in line], [])
+    quiet()
 
 def lock():
     s = begin(); n = keys(); session = "$(loginctl list-sessions --no-legend | awk '$3 == \"'$USER'\" && $4 ~ /seat/ {print $1}')"
@@ -326,5 +338,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

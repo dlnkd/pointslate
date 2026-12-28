@@ -1,6 +1,8 @@
 /* The panel is laid out at one size, which pointslate_core::placement
    has too, and is drawn larger or smaller as a whole. */
-window.panel, window.message-window { background: none; }
+/* Nothing of the window itself is to be seen. A theme can give it a shadow and round corners, as KDE's Breeze does, and
+   that shows as a dark spot in the corners of the slate. */
+window.panel, window.message-window { background: none; border-radius: 0; box-shadow: none; }
 /* The space around the buttons is the user's choice, so it isn't here: see Scaled. */
 .slate { color: #ffffff; }
 /* Behind the buttons, and behind the words of a button. These are what the user can make see-through or put an image on. */
