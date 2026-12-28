@@ -32,7 +32,7 @@ The build of commit `0e0943b`, `PointSlate-test-0.1.0-0e0943b.flatpak`, SHA-256 
 
 ## What this did not show
 
-- **T10 with a real monitor,** two screens at all, and a real touchscreen.
+- **A real touchscreen.** T10 with a real monitor and two screens passed on 2026-12-28: [P16a](P16a.md).
 - **Fedora KDE.** The rounds ran on Kubuntu's Plasma 6.6, and dlnkd's PC has Plasma 6.8.4.
 - **A first install by somebody who never used Flatpak,** and an install without the internet: both need an administrator's password in this VM. [P24's record](P24.md) has the first for the build before the redesign.
 - **Waking from sleep.**

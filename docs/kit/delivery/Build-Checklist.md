@@ -100,7 +100,7 @@ Weeks 5 and 6 cover 20 hours. A new user can run the preset, move it and recover
 - **Estimate**  5 hours
 - **Dependencies**  P10
 - **Acceptance**  T10 passes after unplug, rotate, scaling change and restart. Controls remain reachable.
-- **Evidence**  [docs/evidence/P11.md](../../evidence/P11.md), commit `1a6732b`. In a test VM; T10 on a real desktop is open.
+- **Evidence**  [docs/evidence/P11.md](../../evidence/P11.md), commit `1a6732b`. In a test VM; T10 on a real desktop: [P16a](../../evidence/P16a.md).
 
 ### P12 · Guide first use
 
@@ -142,13 +142,14 @@ Weeks 7 and 8 cover 20 hours. A tester can change the panel without triggering a
 
 Added on 2026-12-22. Everything up to P15 was checked in virtual machines, with a simulated mouse and touchscreen. The full matrix stays with P25. This is one early run, so that a problem with real touch or a real monitor shows before testers meet it.
 
-- [ ] Run T01 and T02 with a real touchscreen, T10 with a real monitor that is unplugged, and the checks of `tools/vm` on Plasma 6.6.
+- [x] Run T01 and T02 with a real touchscreen, T10 with a real monitor that is unplugged, and the checks of `tools/vm` on Plasma 6.6.
 - **Estimate**  3 hours, from the reserve
 - **Dependencies**  P15
 - **Acceptance**  Record the result of each, or that the hardware wasn't there. Touch is only promised to testers if T01 and T02 passed with it.
 - **Added 2026-12-25**  On Plasma 6.6, look at the tray too. Plasma 6.8 shows PointSlate's icon there while it runs, with a Quit of its own, and doesn't ask the user about a program without a window ([P24](../../evidence/P24.md)). Note what 6.6 does.
 - **Under way 2026-12-27**  On a physical PC with Nobara 44 and Plasma 6.8.4, T01 and T02 passed with a real mouse, on the build `e679289`. A real touchscreen isn't there. dlnkd then changed the design ([record](../../evidence/Redesign-2026-12.md)), and T10 waits for a time that suits. On Plasma 6.6, PointSlate's icon is in the tray, now an icon of its own with its own menu.
-- **Evidence**  _Link the test result, build, image or decision here._
+- **Done 2026-12-28**  T10 passed on the same PC with a real monitor that was unplugged, on the build `0e0943b`. Touch was not run: the hardware wasn't there.
+- **Evidence**  [docs/evidence/P16a.md](../../evidence/P16a.md)
 
 ### P16 · Observe the first five users
 

@@ -29,7 +29,7 @@ On 2026-12-27 the program got another design ([record](evidence/Redesign-2026-12
 
 | System | Tried | Not tried |
 |---|---|---|
-| Nobara 44, Plasma 6.8.4, physical PC | The Flatpak of `e679289`, with a real mouse: T01 and T02 pass. Builds of the new design up to `466d0b6`, in daily use by dlnkd | T10 with a real monitor, a real touchscreen, and the rest of the first table |
+| Nobara 44, Plasma 6.8.4, physical PC | The Flatpak of `e679289`, with a real mouse: T01 and T02 pass. Builds of the new design up to `466d0b6`, in daily use by dlnkd. `0e0943b`: T10 with a real monitor that is unplugged ([P16a](evidence/P16a.md)) | A real touchscreen, and the rest of the first table |
 | openSUSE Tumbleweed, Plasma 6.8.4 | Plain build of P07: sleep, with and without a lock, and the console switch pass | Everything else |
 | Arch Linux, Plasma 6.8.4 | Plain build of P02, the panel without shortcuts: pass | Everything else |
 
