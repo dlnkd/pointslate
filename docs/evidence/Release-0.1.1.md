@@ -38,4 +38,6 @@ A corner pulled for a second, with large images behind the slate and a button:
 | `b895609` | 22 and 35 | 127 and 85 ms | 2.5 s | 180 and 202 MiB |
 | `8a8793c` | 85 and 90 | 26 ms | 1.4 s | 47 and 48 MiB |
 
-Not tried with this file: a real PC, Fedora KDE, touch, and waking from sleep. The app menu wasn't tried either, because the session in the VM began before Flatpak was installed there.
+On a real PC with KDE Plasma this file was installed over the earlier build and used, and resizing is smooth there. The rest of the checks were not run on that PC.
+
+Not tried with this file: Fedora KDE in the VM, touch, and waking from sleep. The app menu wasn't tried either, because the session in the VM began before Flatpak was installed there.
