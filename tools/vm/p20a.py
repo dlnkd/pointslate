@@ -1,6 +1,6 @@
 """The P20a checks, with T17: editing without the pointer and without dragging, what a screen reader says, large text, small screens,
 contrast, motion, touch and the sizes of what is pressed (see drive.py).
-Usage: p20a.py [keys|lists|order|order2|reader|reader2|text|small|contrast|motion|touch|still|sizes|dark|light]...
+Usage: p20a.py [keys|lists|order|order2|icons|reader|reader2|text|small|contrast|motion|touch|still|sizes|dark|light]...
 
 "reader" needs Orca in the VM, and reads what it would say from its log. "touch" adds a touchscreen to the VM.
 "text", "small", "motion", "dark" and "light" change settings of the VM's desktop, and put them back.
@@ -72,13 +72,28 @@ def again(): menu(); time.sleep(.3)
 def new(access=False): return begin(access=access)
 def tapped(): return log("^tap ")
 
+def to_icons():
+    """Tab until the keyboard is in the list of icons."""
+    for _ in range(45):
+        if focused().split("|", 1)[1:] and focused().split("|", 1)[1] in every_icon(): return True
+        key("tab"); time.sleep(.2)
+    return False
+def every_icon(): return [p["name"] for p in parts_(EDITOR) if p["role"] == "toggle button" and p["w"] == p["h"] == 36]
+def arrows(name, most=300):
+    """From the first icon to this one with the right arrow key, which also shows that each one is reached."""
+    key("home"); time.sleep(.3)
+    for _ in range(most):
+        if focused().endswith("|" + name): return True
+        key("right"); time.sleep(.05)
+    return False
+
 def keys_():
     """T17, keyboard-only editing: a button is chosen, changed, moved, removed and saved, without the pointer and without dragging."""
     new(); again(); ok("starting PointSlate again opens the editing window, with the keyboard in it", (frames(), focused() != "nothing"), (["PointSlate", EDITOR], True))
     ok("Tab goes to the draft", to(B[0], most=20), True); key("right"); time.sleep(.2); key("right"); time.sleep(.2); key("spc"); time.sleep(.4); ok("the arrow keys go to the third button, and Space selects it", ("Button 3" in names(), focused()), (True, "toggle button|" + B[2]))
     preset("Bookmark"); after = focused(); label("again"); ok("an action from the list, with the keyboard back on the list's button afterwards, and a label typed", ("Button 3, again, Ctrl+D" in p14.places(), after), (True, "toggle button|Action"))
     key("alt", "h"); time.sleep(.3); letter(10); ok("Shift and another key for the shortcut", ("Button 3, again, Ctrl+Shift+K" in p14.places(), focused()), (True, "toggle button|Shortcut"))
-    ok("Tab to a color, and Space", to("Rose"), True); key("spc"); time.sleep(.3); ok("Tab to an icon, and Space", to("Star"), True); key("spc"); time.sleep(.3); ok("both are marked", [p["name"] for p in parts_(EDITOR) if p["marked"] and p["name"] in SWATCHES + GLYPHS], ["Rose", "Star"])
+    ok("Tab to a color, and Space", to("Rose"), True); key("spc"); time.sleep(.3); ok("Tab to the list of icons, and the arrow keys to one", (to_icons(), arrows("Star")), (True, True)); key("spc"); time.sleep(.3); ok("both are marked", [p["name"] for p in parts_(EDITOR) if p["marked"] and p["name"] in SWATCHES + GLYPHS], ["Rose", "Star"])
     key("alt", "m"); time.sleep(.5); ok("Move: it says how, and the keyboard is on the button that moves", (said(HOW), focused()), (True, "toggle button|Button 3, again, Ctrl+Shift+K")); key("left"); key("left"); time.sleep(.3); shot(f"{OUT}/p20a-1-moving.png"); key("ret"); time.sleep(.8)
     ok("left, left, Enter: it swaps with New tab, and the keyboard went with it", (p14.first_six(p14.places()), focused()), (["again", "Next tab", "New tab", "Find", "Address", "Play / pause"], "toggle button|Button 1, again, Ctrl+Shift+K"))
     key("right"); time.sleep(.2); key("spc"); time.sleep(.3); key("alt", "r"); time.sleep(.8); ok("Remove: the place is empty, and the keyboard is on it", (p14.first_six(p14.places())[1], focused()), ("-", "toggle button|Empty place, row 1, column 2"))
@@ -107,13 +122,24 @@ def in_order(way, wanted):
     at = [way.index(name) for name in wanted if name in way]; missing = [name for name in wanted if name not in way]
     return missing or sum(b < a for a, b in zip(at, at[1:] + at[:1])) <= 1 or way
 def order2():
-    """The same with a button selected. Every icon is a stop of its own, more than 250 of them, so this looks from the draft forwards to the colors, and back to the window's buttons."""
-    new(); again(); act(B[0]); time.sleep(.3); act("Rose"); act(B[0]); time.sleep(.3); act(B[0]); key("alt", "l"); time.sleep(.3)
-    to(B[0], back=True); way = around(45); ok("with a button selected and changed: its fields from top to bottom", in_order(way, [B[0], "Label", "Width", "Action", "Shift", "Shortcut", "Record shortcut", "Rose", "Custom…"]), True)
-    key("alt", "l"); to(B[0], back=True); back = [B[0]]
-    for _ in range(16): key("shift", "tab"); time.sleep(.2); back.append(focused().split("|", 1)[1])
-    ok("and before the draft, going back: the slates, and then the window's buttons", in_order(back[::-1], ["Close", "Save slate", "Browser", "Name", B[0]]), True); print("      ", " / ".join(way), flush=True)
-    key("alt", "c"); time.sleep(.6); key("tab"); key("ret")
+    """The same with a button selected. The list of icons is one stop, and the arrow keys go through it."""
+    new(); again(); act(B[0]); time.sleep(.3); act("Rose"); time.sleep(.3); key("alt", "l"); time.sleep(.3); way = around(60); all_ = every_icon(); at = way[way.index("Icon") + 1:way.index("Quit PointSlate")]; print("       icons:", len(all_), flush=True)
+    ok("with a button selected and changed, Tab goes once around the window: its fields from top to bottom, one icon, and the window's buttons", (way[-1] != "… and on", in_order(way, ["Label", "Width", "Action", "Shift", "Shortcut", "Record shortcut", "Rose", "Custom…", "Icon", "Close", "Save slate", "Browser", "Name", B[0]]), len(at), at[0] in all_, len(all_) > 200), (True, True, 1, True, True)); print("      ", " / ".join(way), flush=True)
+def icons_():
+    """The list of icons with the keyboard: arrows, Home, End, Space, and what is the stop afterwards. And with the pointer and a search."""
+    new(); again(); act(B[0]); time.sleep(.3); key("alt", "l"); all_ = every_icon(); here = lambda: focused().split("|", 1)[-1]; chosen = lambda: [p["name"] for p in parts_(EDITOR) if p["marked"] and p["name"] in all_]
+    def press_(k): key(k); time.sleep(.25); return here()
+    was = chosen(); to_icons(); ok("Tab goes to the chosen icon", [here()], was); ok("Home and End: the first and the last", (press_("home"), press_("end")), (all_[0], all_[-1])); ok("and the last one is in sight", seen_icon(here()), True)
+    ok("at the ends the keys stay", (press_("right"), press_("down"), press_("home"), press_("left"), press_("up")), (all_[-1], all_[-1], all_[0], all_[0], all_[0])); one = press_("right"); down = press_("down"); ok("right, down and up", (one, all_.index(down) >= 11, press_("up")), (all_[1], True, all_[1]))
+    ok("none of that chose one", chosen(), was); key("tab"); time.sleep(.4); out = here(); key("shift", "tab"); time.sleep(.4); ok("Tab leaves the list, and back in it is the chosen one", (out in all_, [here()]), (False, was))
+    press_("home"); press_("right"); key("spc"); time.sleep(.5); ok("Space chooses, and the keyboard stays", (chosen(), here()), ([all_[1]], all_[1])); key("alt", "u"); time.sleep(.6); ok("Undo takes it back", chosen(), was)
+    key("alt", "l"); time.sleep(.2); act("Star"); time.sleep(.4); ok("pressed otherwise, the keyboard is on it, and goes on from there", (here(), press_("right") != "Star", here() in all_), ("Star", True, True))
+    for _ in range(3):
+        if focused() == "entry|Icon": break
+        key("shift", "tab"); time.sleep(.3)
+    text("arrow left"); time.sleep(.9); key("tab"); time.sleep(.4); found = here(); ok("after a search, Tab goes to the first that was found, and the arrow key to the next", (found, press_("right"), press_("end")), ("Arrow left", "Arrow left right", every_icon()[-1])); key("esc"); time.sleep(.6); key("tab"); key("ret")
+def seen_icon(name):
+    p = next(p for p in parts_(EDITOR) if p["name"] == name and p["role"] == "toggle button"); low = min(q["y"] for q in parts_(EDITOR) if q["name"] == "Close"); return 0 < p["y"] and p["y"] + p["h"] <= low
 def order():
     """T17, focus order: Tab goes through what can be used in the order it is read, column by column, Shift+Tab goes back the same way, and questions start on the answer that does no harm."""
     new(); again(); way = around(); ok("nothing selected: the slates, the draft, what belongs to the whole slate, and the window's buttons", in_order(way, ["Browser", *LEFT, "Columns", B[0], "Reset size and position", "Media player…", "Quit PointSlate", "Close"]), True); ok("and the keyboard is always on something", ("nothing" in way, "… and on" in way), (False, False))
@@ -320,7 +346,7 @@ def scheme(name):
     finally:
         if was != name: sh(f"plasma-apply-colorscheme {was}"); time.sleep(4)
 
-parts = {"keys": keys_, "lists": lists, "order": order, "order2": order2, "reader": reader, "reader2": reader2, "text": text_, "small": small, "contrast": contrast, "motion": motion, "touch": touch, "still": still, "sizes": sizes, "dark": lambda: scheme("BreezeDark"), "light": lambda: scheme("BreezeLight")}
+parts = {"keys": keys_, "lists": lists, "order": order, "order2": order2, "icons": icons_, "reader": reader, "reader2": reader2, "text": text_, "small": small, "contrast": contrast, "motion": motion, "touch": touch, "still": still, "sizes": sizes, "dark": lambda: scheme("BreezeDark"), "light": lambda: scheme("BreezeLight")}
 if __name__ == "__main__":
     try: run(parts, sys.argv[1:])
     finally: sh(f"pkill -x pointslate; rm -rf {CONFIG} {PLACE} {FILES}")

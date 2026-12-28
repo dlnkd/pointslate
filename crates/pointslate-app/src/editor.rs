@@ -672,7 +672,34 @@ impl TileEditor {
                     act();
                 }
             });
+            // A click doesn't put the keyboard on an icon that isn't the list's stop yet.
+            let weak = Rc::downgrade(&editor);
+            button.connect_clicked(move |button| {
+                if let Some(editor) = weak.upgrade() {
+                    editor.go_to_icon(button);
+                }
+            });
         }
+        let icon_keys = gtk::EventControllerKey::new();
+        icon_keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&editor);
+        icon_keys.connect_key_pressed(move |_, key, _, held| match weak.upgrade() {
+            Some(editor) if editor.icon_key(key, held) => glib::Propagation::Stop,
+            _ => glib::Propagation::Proceed,
+        });
+        editor.icon_rows.add_controller(icon_keys);
+        let icon_focus = gtk::EventControllerFocus::new();
+        let weak = Rc::downgrade(&editor);
+        icon_focus.connect_leave(move |_| {
+            // Not while GTK is still moving the keyboard.
+            let weak = weak.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(editor) = weak.upgrade() {
+                    editor.set_icon_stop();
+                }
+            });
+        });
+        editor.icon_rows.add_controller(icon_focus);
         let act = on(Self::read_mover);
         editor.mover.connect_toggled(move |_| act());
         let act = on(Self::read_width);
@@ -1089,6 +1116,60 @@ impl TileEditor {
         }
         self.no_icons.set_visible(count == 0);
         self.icon_view.vadjustment().set_value(0.0);
+        self.set_icon_stop();
+    }
+
+    /// The icons that are in the list now, in its order.
+    fn shown_icons(&self) -> Vec<&gtk::ToggleButton> {
+        self.icons.iter().map(|(_, button, _)| button).filter(|button| button.parent().is_some()).collect()
+    }
+
+    /// The list of icons is one stop for Tab, not one for each: the icon that has the keyboard, or else the chosen one,
+    /// or else the first. From there the arrow keys go to the others.
+    fn set_icon_stop(&self) {
+        let shown = self.shown_icons();
+        let stop = shown.iter().find(|button| button.is_focus()).or_else(|| shown.iter().find(|button| button.is_active()));
+        if let Some(stop) = stop.or(shown.first()) {
+            // This one first, so that there is always one.
+            stop.set_focusable(true);
+            for button in shown.iter().filter(|button| *button != stop) {
+                button.set_focusable(false);
+            }
+        }
+    }
+
+    /// Puts the keyboard on an icon, which also scrolls to it.
+    fn go_to_icon(&self, button: &gtk::ToggleButton) {
+        button.set_focusable(true);
+        button.grab_focus();
+        self.set_icon_stop();
+    }
+
+    /// The arrow keys, Home and End in the list of icons. Says whether it was one of them. They only go to an icon:
+    /// Space chooses it.
+    fn icon_key(&self, key: gdk::Key, held: gdk::ModifierType) -> bool {
+        let others =
+            gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK | gdk::ModifierType::SHIFT_MASK;
+        if held.intersects(others) {
+            return false;
+        }
+        let shown = self.shown_icons();
+        let Some(at) = shown.iter().position(|button| button.is_focus()) else { return false };
+        let (across, last) = (self.across.get(), shown.len() - 1);
+        let to = match key {
+            gdk::Key::Left | gdk::Key::KP_Left => at.saturating_sub(1),
+            gdk::Key::Right | gdk::Key::KP_Right => (at + 1).min(last),
+            gdk::Key::Up | gdk::Key::KP_Up => at.checked_sub(across).unwrap_or(at),
+            gdk::Key::Down | gdk::Key::KP_Down if at + across <= last => at + across,
+            // The last row can be shorter than the one above it.
+            gdk::Key::Down | gdk::Key::KP_Down if at / across < last / across => last,
+            gdk::Key::Down | gdk::Key::KP_Down => at,
+            gdk::Key::Home | gdk::Key::KP_Home => 0,
+            gdk::Key::End | gdk::Key::KP_End => last,
+            _ => return false,
+        };
+        self.go_to_icon(shown[to]);
+        true
     }
 
     /// Puts as many icons next to each other as there is room for.
@@ -1539,6 +1620,7 @@ impl TileEditor {
                 self.find_icon(button.icon);
             }
         }
+        self.set_icon_stop();
         if recording {
             self.does.set_label(HOW_TO_RECORD);
         }
