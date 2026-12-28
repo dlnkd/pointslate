@@ -1,6 +1,6 @@
 # PointSlate
 
-**Beta · for KDE Plasma 6 on Wayland · [download](https://github.com/dlnkd/pointslate/releases)**
+**Beta · for KDE Plasma 6 on Wayland · [download](https://github.com/dlnkd/pointslate/releases) · [dlnkd.com/pointslate](https://dlnkd.com/pointslate/)**
 
 PointSlate puts a small slate of buttons above your windows. A button presses a keyboard shortcut in the window you are working in, such as "reopen the closed tab", or asks your media player to play, pause or change the track. You use it with the mouse, without reaching for the keyboard, and the slate never takes the keyboard from the window you work in.
 
@@ -68,7 +68,7 @@ That builds the last commit in a new container, without the network for the prog
 | `crates/pointslate-app` | The program: the slate, the editing window, the tray icon, the keyboard through the portal, and media players |
 | `packaging/` | The Flatpak: its manifest, the entry for the desktop's menu, the icon, and the list of crates with their checksums |
 | `tools/` | What builds and checks it. `tools/vm/` has the checks that drive a test VM, and `tools/receiver` is a window that reports the keys it gets. |
-| `docs/` | Installing, using and updating it, reporting a problem, the support matrix, the third-party notices, the file format in `format/`, the record of each task in `evidence/`, and a draft of the project page in `site/` |
+| `docs/` | Installing, using and updating it, reporting a problem, the support matrix, the third-party notices, the file format in `format/`, the record of each task in `evidence/`, and the pictures for the project page in `site/` |
 
 ## License
 
