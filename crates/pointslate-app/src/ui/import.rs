@@ -69,7 +69,9 @@ pub(super) async fn read_up_to(file: &gio::File, most: usize) -> Result<Vec<u8>,
         let stream = file.read_future(glib::Priority::DEFAULT).await?;
         let (mut bytes, limit) = (Vec::new(), most + 1);
         while bytes.len() < limit {
-            let part = stream.read_bytes_future(limit - bytes.len(), glib::Priority::DEFAULT).await?;
+            // A short read of a large image should not allocate the entire remaining limit each time.
+            let chunk = (limit - bytes.len()).min(256 * 1024);
+            let part = stream.read_bytes_future(chunk, glib::Priority::DEFAULT).await?;
             if part.is_empty() {
                 break;
             }
@@ -296,6 +298,25 @@ mod tests {
     use pointslate_core::profile::{Key, Letter};
 
     use super::*;
+
+    #[test]
+    fn reads_across_chunks_and_stops_one_byte_past_the_limit() {
+        let (file, stream) = gio::File::new_tmp(Some("pointslate-read-XXXXXX")).unwrap();
+        let data = vec![42; 300_000];
+        stream.output_stream().write_all(&data, gio::Cancellable::NONE).unwrap();
+        stream.close(gio::Cancellable::NONE).unwrap();
+        let context = glib::MainContext::new();
+        context
+            .with_thread_default(|| {
+                for limit in [0, 262_144, data.len() - 1, data.len(), data.len() + 1] {
+                    let bytes = context.block_on(read_up_to(&file, limit)).unwrap();
+                    assert_eq!(bytes.len(), (limit + 1).min(data.len()));
+                    assert!(bytes == data[..bytes.len()]);
+                }
+            })
+            .unwrap();
+        file.delete(gio::Cancellable::NONE).unwrap();
+    }
 
     #[test]
     fn what_a_button_does_is_said_whatever_its_label_is() {

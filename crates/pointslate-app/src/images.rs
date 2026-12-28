@@ -22,8 +22,8 @@ const MOST_PIXELS: i64 = 120_000_000;
 const FOLDER: &str = "images";
 
 thread_local! {
-    /// The images that were shown since PointSlate started. None for one that isn't there.
-    static SHOWN: RefCell<HashMap<Image, Option<gdk::Texture>>> = RefCell::default();
+    /// Pictures own their textures. Share them while in use, without keeping discarded drafts alive.
+    static SHOWN: RefCell<HashMap<Image, Option<glib::WeakRef<gdk::Texture>>>> = RefCell::default();
 }
 
 /// An image that was read, as the file that PointSlate keeps.
@@ -102,16 +102,27 @@ pub fn keep(folder: &Folder, copy: &Copy) -> io::Result<()> {
 
 /// The image, to be drawn. None if its file is gone: then the color is there in its place.
 pub fn texture(image: &Image) -> Option<gdk::Texture> {
+    cached(image, || {
+        let content = Folder::of_the_app().read(&file_of(image), MAX_FILE).ok().flatten();
+        let texture = content.and_then(|content| gdk::Texture::from_bytes(&glib::Bytes::from_owned(content)).ok());
+        if texture.is_none() {
+            println!("images: one can't be read");
+        }
+        texture
+    })
+}
+
+fn cached(image: &Image, read: impl FnOnce() -> Option<gdk::Texture>) -> Option<gdk::Texture> {
     SHOWN.with_borrow_mut(|shown| {
-        let read = || {
-            let content = Folder::of_the_app().read(&file_of(image), MAX_FILE).ok().flatten();
-            let texture = content.and_then(|content| gdk::Texture::from_bytes(&glib::Bytes::from_owned(content)).ok());
-            if texture.is_none() {
-                println!("images: one can't be read");
-            }
-            texture
-        };
-        shown.entry(image.clone()).or_insert_with(read).clone()
+        match shown.get(image) {
+            Some(None) => return None,
+            Some(Some(weak)) if let Some(texture) = weak.upgrade() => return Some(texture),
+            _ => {}
+        }
+        shown.retain(|_, entry| entry.as_ref().is_none_or(|weak| weak.upgrade().is_some()));
+        let texture = read();
+        shown.insert(image.clone(), texture.as_ref().map(ObjectExt::downgrade));
+        texture
     })
 }
 
@@ -135,6 +146,22 @@ pub fn tidy<'a>(folder: &Folder, panels: impl Iterator<Item = &'a Profile>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn share_only_while_a_picture_uses_the_texture() {
+        let image = Image::new("a".repeat(32)).unwrap();
+        let load = || {
+            let pixels = glib::Bytes::from_static(&[0, 0, 0, 255]);
+            Some(gdk::MemoryTexture::new(1, 1, gdk::MemoryFormat::R8g8b8a8, &pixels, 4).upcast())
+        };
+        let first = cached(&image, load).unwrap();
+        let weak = first.downgrade();
+        let second = cached(&image, || panic!("already loaded")).unwrap();
+        assert_eq!(first, second);
+        drop((first, second));
+        assert!(weak.upgrade().is_none());
+        assert!(cached(&image, load).is_some());
+    }
 
     fn png(width: i32, height: i32) -> Vec<u8> {
         let image = gdk_pixbuf::Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, true, 8, width, height).expect("there is memory for it");

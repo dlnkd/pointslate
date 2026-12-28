@@ -481,7 +481,9 @@ impl Ui {
             if let Some(tap) = input::translate(event, |x, y| ui.tile_at(x, y)) {
                 ui.contact.set(tap.contact());
                 let now = Time((glib::monotonic_time() / 1000) as u32);
-                ui.send(Event::Tap(tap, now));
+                if changes_tap(tap, ui.panel.borrow().pressed()) {
+                    ui.send(Event::Tap(tap, now));
+                }
                 ui.follow_drag(tap, event);
             }
             if let Some(at) = input::right_click(event) {
@@ -678,7 +680,7 @@ impl Ui {
     }
 
     fn drags(&self, tile: Tile) -> bool {
-        self.button(tile).action == Action::Move
+        self.profile.borrow().buttons()[usize::from(tile.0)].action == Action::Move
     }
 
     fn any_tile_at(&self, x: f64, y: f64) -> Option<Tile> {
@@ -849,4 +851,47 @@ fn time_asleep() -> Duration {
     // The difference comes out a little too large, by the time between the two readings: microseconds, normally.
     let awake = read(ClockId::Monotonic);
     read(ClockId::Boottime).saturating_sub(awake)
+}
+
+/// Motion can only cancel a press. Still pass every move to follow_drag for resizing and cursor changes.
+fn changes_tap(event: tap::Event, pressed: Option<Tile>) -> bool {
+    match event {
+        tap::Event::Move(_, over) => pressed.is_some() && over != pressed,
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skipping_motion_preserves_the_tap_and_its_effects() {
+        use tap::Event::{Move, Press, Release};
+        let mouse = Contact::Mouse;
+        let tile = Some(Tile(0));
+        let mut panel = Panel::default();
+        let mut forwarded = 0;
+        for event in [
+            Move(mouse, tile),
+            Press(mouse, tile),
+            Move(mouse, tile),
+            Move(Contact::Touch(2), None),
+            Move(mouse, Some(Tile(1))),
+            Move(mouse, tile),
+            Release(mouse, tile),
+        ] {
+            let input = Event::Tap(event, Time(100));
+            let expected = panel::update(panel.clone(), input);
+            let actual = if changes_tap(event, panel.pressed()) {
+                forwarded += 1;
+                panel::update(panel, input)
+            } else {
+                (panel, Vec::new())
+            };
+            assert_eq!(actual, expected);
+            panel = actual.0;
+        }
+        assert_eq!(forwarded, 4);
+    }
 }
