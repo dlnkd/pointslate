@@ -214,7 +214,7 @@ impl Scaled {
         }
         let (width, height) = full_size(grid, padding);
         self.slate.set_size_request(width, height);
-        let factor = scale as f32 / 100.0;
+        let factor = scale as f32 / 1000.0;
         let transform = gsk::Transform::new().translate(&graphene::Point::zero()).scale(factor, factor);
         self.root.set_child_transform(&self.slate, Some(&transform));
         let (width, height) = size_at(scale, grid, padding);
@@ -225,7 +225,8 @@ impl Scaled {
 /// The scale of a picture of a panel in a window: small, and smaller for a panel with many buttons.
 pub fn picture_scale(grid: (u8, u8)) -> i32 {
     let (width, height) = full_size(grid, PADDING);
-    77.min(PICTURE.0 * 100 / width).min(PICTURE.1 * 100 / height).max(40)
+    // In whole percents.
+    10 * 77.min(PICTURE.0 * 100 / width).min(PICTURE.1 * 100 / height).max(40)
 }
 
 /// The most room that a picture takes.

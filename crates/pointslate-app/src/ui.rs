@@ -26,6 +26,7 @@ use crate::store;
 use crate::tile::{self, Scaled, TileView, Trouble};
 use crate::tray::{self, Tray, Wish};
 
+mod about;
 mod access;
 mod edit;
 mod export;
@@ -120,6 +121,8 @@ struct Ui {
     players: RefCell<Players>,
     /// The window that asks which player the media buttons are for.
     chooser: RefCell<Option<media::Chooser>>,
+    /// The window that says what PointSlate is.
+    about: RefCell<Option<gtk::ApplicationWindow>>,
     /// The window that shows a panel from a file before it is added.
     review: RefCell<Option<import::Review>>,
     /// Whether the desktop's window for choosing a file is open.
@@ -190,7 +193,7 @@ enum Wrote {
 /// The size of the panel, the screen it is on, and where its top left is there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Spot {
-    /// In percent.
+    /// In tenths of a percent.
     scale: i32,
     /// Its width and height at that scale.
     panel: (i32, i32),
@@ -462,6 +465,7 @@ impl Ui {
             bus: RefCell::default(),
             players: RefCell::default(),
             chooser: RefCell::default(),
+            about: RefCell::default(),
             review: RefCell::default(),
             choosing: Cell::default(),
             left_ready: Cell::default(),
@@ -586,6 +590,7 @@ impl Ui {
                     }
                     Wish::Use(name) => ui.use_panel(&name),
                     Wish::Edit => ui.open_editor(),
+                    Wish::About => ui.open_about(),
                     Wish::Quit => ui.quit(),
                 }
             }

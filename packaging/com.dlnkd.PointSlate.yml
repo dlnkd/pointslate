@@ -18,6 +18,9 @@ finish-args:
   - --socket=wayland
   - --talk-name=org.mpris.MediaPlayer2.*
   - --talk-name=org.kde.StatusNotifierWatcher
+  # Without access to devices there is no graphics card, and GTK would have one imitated by the processor. That is slow
+  # when the slate is resized, and takes about 80 MB more, which it keeps. GTK's own way to draw without a card is this.
+  - --env=GSK_RENDERER=cairo
 cleanup:
   - /include
   - /lib/pkgconfig

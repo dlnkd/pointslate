@@ -77,7 +77,7 @@ Flatpak keeps PointSlate in a sandbox. These are all of its permissions:
   settings.
 - **Nothing in the background.** It doesn't start with the session, and when you quit it, it is gone. While it runs,
   its icon is in the system tray, perhaps behind the tray's arrow. A click there hides the slate or shows it again. The
-  menu there has your slates, the editing window and Quit.
+  menu there has your slates, the editing window, About and Quit.
 
 ## Where it keeps things
 

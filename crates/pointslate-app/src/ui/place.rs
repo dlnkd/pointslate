@@ -29,6 +29,11 @@ struct Pull {
     size: (i32, i32),
 }
 
+/// A scale for the log.
+fn percent(scale: i32) -> f64 {
+    f64::from(scale) / 10.0
+}
+
 impl Ui {
     /// A screen came, went, turned or changed its size. A tap in progress ends at once: other tiles may be under the
     /// pointer now, and the desktop may have moved the windows. Where the panel goes is decided afterwards.
@@ -110,7 +115,7 @@ impl Ui {
         let spot = Spot { scale, panel, screen, at };
         let before = self.spot.replace(spot.clone());
         if spot != before {
-            println!("panel: at {},{} {}x{} {scale}% on {:?}", at.0, at.1, panel.0, panel.1, spot.screen);
+            println!("panel: at {},{} {}x{} {}% on {:?}", at.0, at.1, panel.0, panel.1, percent(scale), spot.screen);
             if (scale, panel) != (before.scale, before.panel) {
                 self.resize();
             }
@@ -281,7 +286,7 @@ impl Ui {
             self.update_pointer(Pointer::resized);
         }
         let scale = self.spot.borrow().scale;
-        println!("panel: dropped at {},{} {scale}% by {:?}", to.0, to.1, drag.contact);
+        println!("panel: dropped at {},{} {}% by {:?}", to.0, to.1, percent(scale), drag.contact);
         let several = screens.len() > 1;
         self.remember(|placement| {
             placement.place = Place::At(to.0, to.1);

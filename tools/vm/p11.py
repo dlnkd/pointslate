@@ -13,7 +13,7 @@ ONE, TWO = "Virtual-1", "Virtual-2"
 def saved(): return json.loads(sh(f"cat {STATE}/placement.json"))
 def spot():
     """What the panel says about itself: place, size, scale, screen, and that screen's width and height."""
-    m = re.fullmatch(r'panel: at (-?\d+),(-?\d+) (\d+)x(\d+) (\d+)% on Some\(\("(.*)", (\d+), (\d+)\)\)', log("^panel: at")[-1]); return m and ((int(m[1]), int(m[2])), (int(m[3]), int(m[4])), int(m[5]), m[6], (int(m[7]), int(m[8])))
+    m = re.fullmatch(r'panel: at (-?\d+),(-?\d+) (\d+)x(\d+) ([\d.]+)% on Some\(\("(.*)", (\d+), (\d+)\)\)', log("^panel: at")[-1]); return m and ((int(m[1]), int(m[2])), (int(m[3]), int(m[4])), round(float(m[5])), m[6], (int(m[7]), int(m[8])))
 def kscreen(*settings): sh("kscreen-doctor " + " ".join(settings)); time.sleep(3)
 def full():
     """All screens, in one picture the right way up."""

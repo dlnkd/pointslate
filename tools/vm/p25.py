@@ -72,10 +72,26 @@ def resize():
     ok("saved", 149 <= saved()["scale"] <= 151, True); w = where(); click(*w["tile"]); time.sleep(.4); ok("Address is where it looks, and works", (keys() - n, log("^tap")[-1].split(": ")[1]), (2, "Sent Ctrl+L."))
     l, t, r, b = got; drag((l + 4, b - 4), (l + 164, b - 86)); got = box(); ok("the bottom left corner: smaller, and the top right stays", near((got[2], got[1], size(got)[0]), (r, t, 491), 4) or got, True)
     l, t, r, b = got; drag((l + 4, t + 4), (l - 150, t - 80)); got = box(); ok("the top left corner: larger, and the bottom right stays", near(got[2:], (r, b), 3) and size(got)[0] > 600 or got, True)
-    l, t, r, b = got; drag((r - 4, b - 4), (l + 20, t + 20)); got = box(); shot(f"{OUT}/p25-small.png"); ok("not smaller than its words can be read", (size(got), saved()["scale"]), ((304, 156), 70)); ok("the top left stays", near(got[:2], (l, t), 2), True)
+    l, t, r, b = got; drag((r - 4, b - 4), (l + 20, t + 20)); got = box(); shot(f"{OUT}/p25-small.png"); ok("not smaller than its words can be read", (near(size(got), (304, 156), 2) or size(got), saved()["scale"]), (True, 70)); ok("the top left stays", near(got[:2], (l, t), 2), True)
     drag((got[2] - 3, got[3] - 3), (W - 2, H - 2), steps=60); got = box(); ok("not off the screen", got[2] <= W and got[3] <= H and size(got)[0] > 500 or got, True)
     ok("nothing sent, and the app kept the keyboard", (keys() - n, focus() - f), (2, 0)); want = box()
     sh("pkill -x pointslate; sleep .4"); panel(); ok("it has that size after a new start", near(box(), want, 1), True)
+
+def anon(): return round(int(sh("awk '/^RssAnon/{print $2}' /proc/$(pgrep -x pointslate)/status")) / 1024)
+def smooth():
+    """Pulling a corner follows the pointer in small steps, and leaves no memory behind. Without a graphics card, as in the Flatpak, or with GSK_RENDERER=cairo."""
+    begin(allow=False); w = where(); drag(w["gap"], (w["gap"][0] - 180, w["gap"][1] - 100)); l, t, r, b = box(); mem = []
+    for n in range(6):
+        drag((l + 4, t + 4), (l - 256, t - 129), steps=80); L, T, *_ = box(); drag((L + 4, T + 4), (l + 4, t + 4), steps=80); mem.append(anon())
+    ok("the size from before", near(box(), (l, t, r, b), 2) or box(), True); print("     ", mem, "MiB after each time larger and smaller"); ok("the memory stays the same", mem[-1] - mem[1] <= 3 or mem, True)
+
+def about():
+    s = begin(); at = icon(); n = keys(); pick = lambda: (click(*at, which="right"), time.sleep(1), key("up"), key("up"), key("ret"), time.sleep(1.2))
+    pick(); shot(f"{OUT}/p25-about.png"); got = names(); version = sh(RUN + " --version").removeprefix("pointslate ")
+    ok("About is in the menu, and says the version", (f"Version {version}" in got, [name for name in ("Project page", "Source code", "Report a problem", "What it is built from") if name not in got]), (True, []))
+    click(*s["tile"]); time.sleep(.4); ok("the slate sends nothing while it is open", keys(), n); pick(); ok("chosen again: still one window", names().count("Source code"), got.count("Source code"))
+    key("esc"); time.sleep(.8); ok("Escape closes it", "Source code" in names(), False); click(400, 200); click(*s["tile"]); time.sleep(.4); ok("and the slate works again", keys(), n + 2)
+    pick(); key("ret"); time.sleep(.8); ok("Enter closes it too", "Source code" in names(), False)
 
 def preset():
     """Chooses the last action of the list, with the keyboard."""
@@ -338,5 +354,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "smooth": smooth, "about": about, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

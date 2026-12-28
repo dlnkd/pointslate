@@ -23,12 +23,14 @@ pub const GAP: i32 = 6;
 pub const PADDING: i32 = 16;
 pub const PADDINGS: std::ops::RangeInclusive<i32> = 4..=80;
 
-/// How small and how large the user can make the panel, in percent. The words on its buttons can still be read at the
-/// least.
-pub const SCALES: std::ops::RangeInclusive<i32> = 70..=300;
+/// A scale is in tenths of a percent, so 1000 is the normal size. In whole percents the panel would jump by several pixels
+/// at a time while a corner is pulled.
+///
+/// This is how small and how large the user can make the panel. The words on its buttons can still be read at the least.
+pub const SCALES: std::ops::RangeInclusive<i32> = 700..=3000;
 /// A panel with too many buttons for its screen gets smaller than that, so that all of them can be reached. But not
 /// smaller than this.
-const LEAST: i32 = 25;
+const LEAST: i32 = 250;
 
 /// The width and height of a panel with this many columns and rows, and this much space around them, at 100%.
 pub const fn full_size((columns, rows): (u8, u8), padding: i32) -> (i32, i32) {
@@ -39,13 +41,13 @@ pub const fn full_size((columns, rows): (u8, u8), padding: i32) -> (i32, i32) {
 /// The same at another scale. Everything on the panel gets larger and smaller together.
 pub const fn size_at(scale: i32, grid: (u8, u8), padding: i32) -> (i32, i32) {
     let (width, height) = full_size(grid, padding);
-    ((width * scale + 99) / 100, (height * scale + 99) / 100)
+    ((width * scale + 999) / 1000, (height * scale + 999) / 1000)
 }
 
 /// The scale up to this one at which all of a panel is on a screen.
 pub fn fit(scale: i32, grid: (u8, u8), padding: i32, (width, height): (i32, i32)) -> i32 {
     let full = full_size(grid, padding);
-    scale.min(width * 100 / full.0).min(height * 100 / full.1).max(LEAST)
+    scale.min(width * 1000 / full.0).min(height * 1000 / full.1).max(LEAST)
 }
 
 /// The corner of the panel that the user took hold of, to make the panel larger or smaller.
@@ -61,7 +63,7 @@ impl Grip {
 
     /// The corner at a position on a panel of this size, if it is in one.
     pub fn at((x, y): (f64, f64), scale: i32, (width, height): (i32, i32)) -> Option<Self> {
-        let long = Self::LONG * f64::from(scale) / 100.0;
+        let long = Self::LONG * f64::from(scale) / 1000.0;
         let (left, top) = (x < long, y < long);
         ((left || f64::from(width) - x < long) && (top || f64::from(height) - y < long)).then_some(Self { left, top })
     }
@@ -84,7 +86,7 @@ impl Grip {
         let wanted = (width * w + height * h) / (w * w + h * h);
         let end = (at.0 + size.0, at.1 + size.1);
         let room = (if self.left { end.0 } else { screen.0 - at.0 }, if self.top { end.1 } else { screen.1 - at.1 });
-        let scale = ((wanted * 100.0).round() as i32).clamp(*SCALES.start(), *SCALES.end());
+        let scale = ((wanted * 1000.0).round() as i32).clamp(*SCALES.start(), *SCALES.end());
         let scale = fit(scale, grid, padding, room);
         let size = size_at(scale, grid, padding);
         (scale, (if self.left { end.0 - size.0 } else { at.0 }, if self.top { end.1 - size.1 } else { at.1 }))
@@ -108,7 +110,8 @@ pub enum Place {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placement {
     pub place: Place,
-    /// In percent, as the user left it. On a small screen the panel can be smaller: see [`fit`].
+    /// As the user left it. On a small screen the panel can be smaller: see [`fit`]. The file has it in whole percents, as
+    /// it always did, so that older builds can read it: after the next start the panel can be a few pixels larger or smaller.
     pub scale: i32,
     /// The space around the buttons, in pixels at 100%.
     pub padding: i32,
@@ -119,7 +122,7 @@ pub struct Placement {
 
 impl Default for Placement {
     fn default() -> Self {
-        Self { place: Place::Corner(Corner::BottomRight), scale: 100, padding: PADDING, screen: None }
+        Self { place: Place::Corner(Corner::BottomRight), scale: 1000, padding: PADDING, screen: None }
     }
 }
 
@@ -155,7 +158,7 @@ impl Placement {
             Place::Corner(corner) => format!("\"corner\":\"{}\"", corner.name()),
             Place::At(x, y) => format!("\"x\":{x},\"y\":{y}"),
         };
-        format!("{{\"version\":4,{place},\"scale\":{},\"padding\":{},\"screen\":{screen}}}\n", self.scale, self.padding)
+        format!("{{\"version\":4,{place},\"scale\":{},\"padding\":{},\"screen\":{screen}}}\n", (self.scale + 5) / 10, self.padding)
     }
 
     /// Returns None for anything that no version of PointSlate writes. The panel then goes to its normal place.
@@ -169,7 +172,10 @@ impl Placement {
             let screen = Some(screen.text()?).filter(|name| !name.is_empty());
             Some(Self { place, scale, padding: PADDING, screen })
         };
-        let scale = |scale: &Tree| scale.int().and_then(|n| i32::try_from(n).ok()).filter(|n| (LEAST..=*SCALES.end()).contains(n));
+        let scale = |scale: &Tree| {
+            let tenths = scale.int().and_then(|n| i32::try_from(n).ok())?.checked_mul(10)?;
+            (LEAST..=*SCALES.end()).contains(&tenths).then_some(tenths)
+        };
         let corner = |corner: Tree| corner.one_of(Corner::ALL, Corner::name).map(Place::Corner);
         // Nobody has a screen that is larger. What doesn't fit on this one is put right by [`Place::on`].
         let part = |number: &Tree| number.int().and_then(|n| i32::try_from(n).ok()).filter(|n| (0..=100_000).contains(n));
@@ -191,9 +197,9 @@ impl Placement {
         }
         // The three sizes that there were before.
         let old = |size: &Tree| match size.as_str()? {
-            "compact" => Some(77),
-            "standard" => Some(100),
-            "large" => Some(126),
+            "compact" => Some(770),
+            "standard" => Some(1000),
+            "large" => Some(1260),
             _ => None,
         };
         // From a test build before 0.2.0.

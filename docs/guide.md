@@ -24,7 +24,7 @@ Nothing is sent while the screen is locked or the editing window is open. After 
 - **Move it:** drag it by any place that isn't a button, such as the edge or the gap between two buttons.
 - **Make it larger or smaller:** pull a corner. Everything on it grows and shrinks together.
 - **Hide it:** click PointSlate's icon in the tray. Another click brings it back.
-- **The tray icon's menu** (right click) has all of your slates, **Edit slates** and **Quit**.
+- **The tray icon's menu** (right click) has all of your slates, **Edit slates**, **About PointSlate**, which says the version you have, and **Quit**.
 - **Lost it?** Start PointSlate again, or click its icon: that shows the slate. **Reset size and position**, in the editing window, puts it back at the bottom right.
 
 ## Changing a slate

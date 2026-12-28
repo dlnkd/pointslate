@@ -26,6 +26,8 @@ pub enum Wish {
     /// To have the panel of this name on the screen. By its name, because the list can change while the menu is open.
     Use(String),
     Edit,
+    /// To know what PointSlate is, and which version.
+    About,
     Quit,
 }
 
@@ -35,6 +37,7 @@ const EDIT: i32 = 2;
 const LINE: i32 = 3;
 const QUIT: i32 = 4;
 const SECOND_LINE: i32 = 5;
+const ABOUT: i32 = 6;
 /// The first panel. The others follow, and there are up to twelve.
 const PANELS: i32 = 10;
 
@@ -49,7 +52,7 @@ const SIZES: [i32; 7] = [16, 22, 24, 32, 44, 48, 64];
 
 /// Draws PointSlate's icon, as packaging/com.dlnkd.PointSlate.svg has it. The tray gets this instead of the icon's name:
 /// after PointSlate was installed, Plasma finds an icon by that name only once the user has logged in again.
-fn picture(size: i32) -> Result<Vec<u8>, cairo::Error> {
+pub fn picture(size: i32) -> Result<Vec<u8>, cairo::Error> {
     let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, size, size)?;
     {
         let context = cairo::Context::new(&surface)?;
@@ -109,7 +112,7 @@ pub struct Shown {
 impl Shown {
     fn entries(&self) -> Vec<i32> {
         let panels = (PANELS..).zip(&self.panels).map(|(entry, _)| entry);
-        [TOGGLE, LINE].into_iter().chain(panels).chain([SECOND_LINE, EDIT, QUIT]).collect()
+        [TOGGLE, LINE].into_iter().chain(panels).chain([SECOND_LINE, EDIT, ABOUT, QUIT]).collect()
     }
 
     fn panel(&self, entry: i32) -> Option<(usize, &String)> {
@@ -121,6 +124,7 @@ impl Shown {
         match entry {
             TOGGLE => Some(Wish::Toggle),
             EDIT => Some(Wish::Edit),
+            ABOUT => Some(Wish::About),
             QUIT => Some(Wish::Quit),
             _ => self.panel(entry).map(|(_, name)| Wish::Use(name.clone())),
         }
@@ -132,6 +136,7 @@ impl Shown {
             0 => HashMap::from([("children-display".to_owned(), text("submenu"))]),
             TOGGLE => label(if self.hidden { "_Show slate" } else { "_Hide slate" }),
             EDIT => label("_Edit slates…"),
+            ABOUT => label("_About PointSlate"),
             LINE | SECOND_LINE => HashMap::from([("type".to_owned(), text("separator"))]),
             QUIT => label("_Quit PointSlate"),
             _ => self.panel(entry).map_or_else(HashMap::new, |(index, name)| {
@@ -420,7 +425,9 @@ mod tests {
         assert_eq!(label(PANELS + 1, false), "my__own", "not a letter to press");
         let wishes: Vec<_> = shown(false).entries().into_iter().map(|entry| shown(false).wish(entry)).collect();
         let panel = |name: &str| Some(Wish::Use(name.to_owned()));
-        assert_eq!(wishes, [Some(Wish::Toggle), None, panel("Browser"), panel("my_own"), None, Some(Wish::Edit), Some(Wish::Quit)]);
+        let last = [Some(Wish::Edit), Some(Wish::About), Some(Wish::Quit)];
+        assert_eq!(wishes[..5], [Some(Wish::Toggle), None, panel("Browser"), panel("my_own"), None]);
+        assert_eq!(wishes[5..], last);
         assert_eq!(
             [0, PANELS + 2, -1, i32::MIN].map(|entry| shown(false).wish(entry)),
             [None, None, None, None],
@@ -453,8 +460,8 @@ mod tests {
     #[test]
     fn the_whole_menu_has_every_entry() {
         let menu = Menu { tell: Arc::new(|_| {}), shared: Arc::new(Shared { shown: Mutex::new(shown(false)), ..Shared::default() }) };
-        assert_eq!(menu.get_layout(0, -1, Vec::new()).1.2.len(), 7);
+        assert_eq!(menu.get_layout(0, -1, Vec::new()).1.2.len(), 8);
         assert_eq!(menu.get_layout(0, 0, Vec::new()).1.2.len(), 0, "only the menu itself was asked for");
-        assert_eq!(menu.get_group_properties(Vec::new(), Vec::new()).len(), 7);
+        assert_eq!(menu.get_group_properties(Vec::new(), Vec::new()).len(), 8);
     }
 }

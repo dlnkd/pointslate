@@ -97,7 +97,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("pointslate-test-{}", std::process::id()));
         let path = folder.join("state").join("placement.json");
         assert_eq!(load_from(&path), Placement::default(), "there is no file yet");
-        let first = Placement { place: Place::At(40, 300), scale: 126, padding: 30, screen: Some("DP-1".to_owned()) };
+        let first = Placement { place: Place::At(40, 300), scale: 1260, padding: 30, screen: Some("DP-1".to_owned()) };
         save_to(&path, &first).expect("the folder is made as needed");
         assert_eq!(load_from(&path), first);
         // An interrupted attempt left something behind.
