@@ -21,13 +21,14 @@ Result: **built, checked in the test VM, and in use by dlnkd on a real PC.** Thi
 
 ## Checks
 
-The build of commit `d8ead2a`, `PointSlate-test-0.1.0-d8ead2a.flatpak`, SHA-256 `c1fbe580c3d0806f7eb8552173f8d1023a04b7f14030dd3ee162206bee735947`. `check.sh` passes for it. `tools/vm/p25.py` ran on Kubuntu 26.04 with Plasma 6.6, with simulated input. Not every part was repeated for the last commit, so the table says which build each one was last run with:
+The build of commit `0e0943b`, `PointSlate-test-0.1.0-0e0943b.flatpak`, SHA-256 `0e1e5df541065a318a1efcf172dae89a43e4a213eb6b847bfee82a6d3c886c39`. It differs from `d8ead2a` only in how the keyboard goes through the list of icons. `check.sh` passes for it. `tools/vm/p25.py` ran on Kubuntu 26.04 with Plasma 6.6, with simulated input. Not every part was repeated for the last commit, so the table says which build each one was last run with:
 
 | Build | Parts, and how many checks passed in each: all of them |
 |---|---|
+| `0e0943b`, as the Flatpak | icons 5 |
 | `d8ead2a`, as the Flatpak | hand 6, drag 13, resize 16, tray 15, send 8, says 12, player 4, over 8, many 3, through 6, lock 4, edit 13 |
 | `9c469e3` | handle 8 |
-| `466d0b6` | narrow 3, pictures 6, ink 5, icons 5, steady 2, steady12 1, colors 8, columns 4, record 11, right 8, wide 6; as the Flatpak: blank 10, noicon 4 |
+| `466d0b6` | narrow 3, pictures 6, ink 5, steady 2, steady12 1, colors 8, columns 4, record 11, right 8, wide 6; as the Flatpak: blank 10, noicon 4 |
 
 ## What this did not show
 
@@ -59,7 +60,7 @@ The checks of the tasks before (`tools/vm/p02.py` to `p24.py`) were written for 
 | P17: none, one, two, leaves, handover, cannot, slow, real | 7, 20, 21, 20, 12, 13, 8, 7 |
 | P18: valid, honest, reject, reject2, cancel, limit | 15, 6, 25, 19, 3, 1 |
 | P19: examples, edited, state, replace, cancel, locked | 14, 7, 9, 6, 2, 2 |
-| P20a: keys, lists, order, order2, reader, reader2, text, small, contrast, motion, touch, still, sizes, dark, light | 16, 12, 9, 2, 17, 12, 13, 5, 3, 4, 9, 6, 5, 3, 3 |
+| P20a: keys, lists, order, order2, icons, reader, reader2, text, small, contrast, motion, touch, still, sizes, dark, light | 16, 12, 9, 1, 11, 17, 12, 13, 5, 3, 4, 9, 6, 5, 3, 3 |
 | P21: first, switch, hold, change, delete, limit, editor, conflict | 3, 7, 4, 12, 5, 7, 5, 4 |
 | P22: session, keyboard | 8, 5 |
 | P23: first, update, newer, twice | 4, 23, 12, 7 |
@@ -84,7 +85,10 @@ Four mistakes in PointSlate, all corrected in `d8ead2a`:
 - **The Shift box was read as "S_hift"** by a screen reader.
 - **When a slate from a file was shown,** the keyboard was on nothing useful, not in the name.
 
+And one in `0e0943b`:
+
+- **Tab stopped at every icon,** all 245 of them, before it got to Close and Save slate. The list is one stop now, on the chosen icon. The arrow keys, Home and End go through it, and Space chooses. P20a's order2 and icons ran on this build's Flatpak, and its keys, small, still, touch and reader, and P14's keyboard, on the same program as a plain build.
+
 Not corrected:
 
-- **With a button selected, Tab stops at every icon,** more than 250 of them, before it gets to Close and Save slate. Alt+C and Alt+S press them from anywhere, and Shift+Tab gets there sooner.
 - **Orca 50.2, which Kubuntu 26.04 has, cuts some messages short** to read where the keyboard went: "Moved to…", "… was removed" and "The last change was taken back.". Orca 51.2 let them finish in P20a's test of the old design.

@@ -74,7 +74,7 @@ dlnkd tried the build on a real PC for P16a and changed the design, in rounds. T
 - **A slate is only its buttons.** The header with the grip, the name, the status and Edit is gone, and so are arming, pausing and collapsing. What was called a panel is a slate for the user. The code, its log and its files still say panel.
 - **The rest is in the tray icon's menu and in one editing window,** which has every slate.
 - **What version 1 has grew** with it: see "Shape" above. The file format has versions 3, 4 and 5 for that.
-- **The older checks in `tools/vm`** had to change with it. All of them are changed, and what could run in the Kubuntu VM passes with the build of `d8ead2a`. The [record](docs/evidence/Redesign-2026-12.md) lists what couldn't: mostly parts that need an administrator's password in the VM. Those come before anybody else gets a build.
+- **The older checks in `tools/vm`** had to change with it. All of them are changed, and what could run in the Kubuntu VM passes with the build of `d8ead2a` or `0e0943b`. The [record](docs/evidence/Redesign-2026-12.md) lists what couldn't: mostly parts that need an administrator's password in the VM. Those come before anybody else gets a build.
 - **P16a goes on after this.** T01 and T02 passed with a real mouse on the build before the redesign. T10, unplugging a real monitor, is still to do. A real touchscreen isn't there.
 
 ## Notes for this setup
