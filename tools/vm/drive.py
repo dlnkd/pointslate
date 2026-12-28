@@ -175,6 +175,9 @@ def layouts(names):
         print(f"      KWin missed the change to {names} and still uses {used()}: trying again"); write([("de" if pairs[0][0] == "us" else "us", "")]); write(pairs)
     else: raise RuntimeError(f"KWin doesn't take the layouts {names}")
     layout(0)
+def tells():
+    """Whether this Plasma says which layout is on. 6.6 doesn't, so with several layouts that differ PointSlate sends nothing there."""
+    return tuple(int(n) for n in re.findall(r"\d+", sh("plasmashell --version"))[:2]) >= (6, 7)
 def layout(n):
     sh(f"busctl --user call org.kde.keyboard /Layouts org.kde.KeyboardLayouts setLayout u {n}"); time.sleep(.6)
 def request(answer, french=False):

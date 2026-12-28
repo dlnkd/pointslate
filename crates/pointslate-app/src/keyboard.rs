@@ -461,7 +461,10 @@ impl State {
     fn find(&self, chord: Chord, keys: Keys) -> Option<Result<Vec<u32>, Problem>> {
         // A layout that was once right is no good if the desktop wouldn't tell about a change.
         let group = keys.group.filter(|_| self.reports);
-        Some(chord::keys(chord, self.keymap.as_ref()?, Keys { group, ..keys }).map_err(|problem| match problem {
+        // Nor is a key that was held when access was given: it may have been let go since. KWin is asked before anything is
+        // sent, see `send`.
+        let held = if self.reports { keys.held } else { 0 };
+        Some(chord::keys(chord, self.keymap.as_ref()?, Keys { group, held, ..keys }).map_err(|problem| match problem {
             Problem::UnknownLayout if self.tested && !self.reports => Problem::UnreportedLayout,
             problem => problem,
         }))

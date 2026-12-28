@@ -51,7 +51,8 @@ pub fn keys(chord: Chord, keymap: &Keymap, now: Keys) -> Result<Vec<u32>, Proble
     if now.held != 0 || now.locked & !harmless != 0 {
         return Err(Problem::Modifiers);
     }
-    match now.group {
+    // With one layout there is no question which one is on.
+    match now.group.or((keymap.num_layouts() == 1).then_some(0)) {
         Some(group) => {
             on_layout(chord, keymap, group, now.locked).ok_or_else(|| Problem::NotOnLayout(keymap.layout_get_name(group).to_owned()))
         }
@@ -273,6 +274,7 @@ mod tests {
         assert_eq!(keys(ctrl('z'), &both, unknown), Err(Problem::UnknownLayout));
         assert_eq!(keys(ctrl('z'), &keymap("de", "", ""), unknown), Ok(vec![LEFT_CTRL, Y]), "there is only one");
         assert_eq!(keys(ctrl('l'), &keymap("us,ru", ",", ""), unknown), Err(Problem::UnknownLayout));
+        assert_eq!(keys(ctrl('l'), &keymap("ru", "", ""), unknown), Err(Problem::NotOnLayout("Russian".into())));
         assert_eq!(keys(ctrl('l'), &keymap("ru,us", ",", ""), unknown), Err(Problem::UnknownLayout));
     }
 
