@@ -6,7 +6,7 @@ Everything a tester needs is in this folder, and the build that goes with it is 
 
 | File | What it is |
 |---|---|
-| `PointSlate-test-0.1.0-9c469e3.flatpak` | The test build. In `~/claude/PointSlate-test-0.1.0-9c469e3/`, with its SHA-256. `tools/kit.py make` puts that folder together, and stops if a page names another build. While the consent note has places to fill in, the folder also has a file `NOT-READY.txt` that lists them. Fill them in here, in `docs/tester/`, and then make the folder anew: in a new folder, or after the old one is removed. |
+| `PointSlate-test-0.1.0-d8ead2a.flatpak` | The test build. In `~/claude/PointSlate-test-0.1.0-d8ead2a/`, with its SHA-256. `tools/kit.py make` puts that folder together, and stops if a page names another build. While the consent note has places to fill in, the folder also has a file `NOT-READY.txt` that lists them. Fill them in here, in `docs/tester/`, and then make the folder anew: in a new folder, or after the old one is removed. |
 | [Consent.md](Consent.md) | What the test is, what installing and PointSlate do on their computer, what you ask for and what happens to it. **To read first.** |
 | [Quick-Start.md](Quick-Start.md) | The setup guide: what is needed, install, the first minute, what every part does, the known issues, a newer build, and how to remove it. |
 | [Tasks.md](Tasks.md) | The five tasks from the pilot worksheet, and the short text to send back. |
@@ -30,11 +30,11 @@ And one thing to do first, if you can: **P16a**, with a real touchscreen, and a 
 
 ## The build
 
-- **File:** `PointSlate-test-0.1.0-9c469e3.flatpak`, SHA-256 `fd68af9d3d7e021c31df16f8964b4a68cf6f4c54db86ff7185b6546a965c8ef8`.
+- **File:** `PointSlate-test-0.1.0-d8ead2a.flatpak`, SHA-256 `c1fbe580c3d0806f7eb8552173f8d1023a04b7f14030dd3ee162206bee735947`.
 - **It is labeled as a test build** where a tester meets it: in the file's name, in the desktop's menu ("PointSlate (test build)"), in the desktop's question about the keyboard, which names it so, and at the top of the four pages that a tester reads. The program in it is the same as in a build of that commit without the label. `flatpak run com.dlnkd.PointSlate --version` says which commit it is.
 - **How it was made:** `tools/build-flatpak.sh --test`, on a clean runner, with the program built without the network. The license texts of everything in the program are in the package.
 - **What was tried with this build** is in [the redesign's record](../evidence/Redesign-2026-12.md).
-- **Not tried with it:** a first install by a user who has nothing yet, the quick start's commands and the tasks as they are written now, Fedora KDE, touch, and two screens. [P24's record](../evidence/P24.md) has the first two for the build before the redesign. `tools/vm/p24.py` has to pass with this one before it goes to anybody.
+- **Not tried with it:** a first install by a user who has nothing yet, Fedora KDE, touch, and two screens. [P24's record](../evidence/P24.md) has the first for the build before the redesign. The quick start's first minute and the tasks were gone through with it in a VM by `tools/vm/p24.py`. Its part "follow", the first install, has to pass with this build before you send it.
 
 There are older test builds, on this PC and on the server. Don't hand those out. The ones of 2026-12-27 before this one are from the middle of the redesign, and the ones before that day have another design. The one of commit `7f1891d` is from before the editor could be used with the keyboard, and `PointSlate-f168e9d.flatpak` doesn't install where Flathub isn't set up. A tester who has one of those should remove it first, as its own quick start says: it is on another branch, and both would be installed.
 

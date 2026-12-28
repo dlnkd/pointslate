@@ -1,6 +1,6 @@
 # PointSlate · Before you test
 
-For the test build `PointSlate-test-0.1.0-9c469e3.flatpak`.
+For the test build `PointSlate-test-0.1.0-d8ead2a.flatpak`.
 
 Please read this before you install anything. If something here isn't fine with you, don't take part, and nothing more is needed. If you send me your results, I take it that you have read this and agree.
 
@@ -66,4 +66,4 @@ PointSlate is free, with all of its features, and it stays that way. You never h
 
 [TO FILL IN: how a tester reaches you.]
 
-Test build: `PointSlate-test-0.1.0-9c469e3.flatpak`, of 2026-12-27.
+Test build: `PointSlate-test-0.1.0-d8ead2a.flatpak`, of 2026-12-27.

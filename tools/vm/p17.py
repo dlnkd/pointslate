@@ -1,5 +1,5 @@
 """The P17 checks, with T14: the media buttons ask one player, which the user has seen named or has chosen, and never another one
-(see drive.py). Usage: p17.py [none|one|two|leaves|handover|cannot|real]...
+(see drive.py). Usage: p17.py [none|one|two|leaves|handover|cannot|slow|real]...
 
 The players are tools/vm/fake_player.py, which play nothing and write down what they are asked. "real" uses Elisa.
 The panel is the Browser one with two of its buttons changed: Previous track, Next track and Play / pause are media buttons.
@@ -190,6 +190,9 @@ def cannot():
     s = start_(("one", "Fake One", "--no pause", "--status Playing")); tap_(s, "play"); ok("playing, and can't pause: not sent", (asked("one"), note()), ([], "Fake One can't play or pause right now. Nothing was sent."))
     s = start_(("one", "Fake One", "--no play", "--status Playing")); tap_(s, "play"); ok("playing, and can pause: sent", asked("one"), ["PlayPause"])
     s = start_(("one", "Fake One", "--refuse Previous")); tap_(s, "next"); ok("a player that answers with an error", note(), "Fake One answered with an error. It may not have done it.")
+
+def slow():
+    """T14, a player that doesn't answer, and one that is slow to."""
     s = start_(("one", "Fake One", "--silent-on Next")); click(*s["find"]); time.sleep(.5); click(*s["play"]); time.sleep(3)
     ok("a player that doesn't answer: a tap in the meantime is ignored", (asked("one"), [line.split(": ", 1)[1] for line in log("^tap ")][-2:]), (["Next"], ["Still sending the last one. This tap was ignored.", "Fake One didn't answer. It may not have done it."]))
     ok("after two seconds the panel says so", note(), "Fake One didn't answer. It may not have done it."); tap_(s, "play"); ok("and goes on", asked("one"), ["Next", "PlayPause"])
@@ -211,7 +214,7 @@ def real():
     sh("pkill -x elisa"); time.sleep(1.5); ok("Elisa closes: the tiles stop", media(), (all_say("No player"), [False] * 3)); tap_(s, "play"); ok("and a tap explains", note(), closed("Elisa"))
     ok("no key in any of it", keys(), [])
 
-parts = {"none": none, "one": one, "two": two, "leaves": leaves, "handover": handover, "cannot": cannot, "real": real}
+parts = {"none": none, "one": one, "two": two, "leaves": leaves, "handover": handover, "cannot": cannot, "slow": slow, "real": real}
 __all__ = exports(parts)
 if __name__ == "__main__":
     try: run(parts, sys.argv[1:])
