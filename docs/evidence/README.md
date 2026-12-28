@@ -1,6 +1,6 @@
 # The records
 
-One page for each task that was finished: what was built, how it was checked, and what the checks could not show. They were written at the time and are left as they were, so older ones describe an older design. [Redesign-2026-12.md](Redesign-2026-12.md) is the newest about the program, and [P16a.md](P16a.md) the newest about real hardware.
+One page for each task that was finished: what was built, how it was checked, and what the checks could not show. They were written at the time and are left as they were, so older ones describe an older design. [Beta-0.1.0.md](Beta-0.1.0.md) is about the first public build, [Redesign-2026-12.md](Redesign-2026-12.md) about the design that it has, and [P16a.md](P16a.md) about real hardware.
 
 Some words in them need explaining:
 
