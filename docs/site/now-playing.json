@@ -1,0 +1,52 @@
+{
+  "version": 5,
+  "name": "Now playing",
+  "grid": {
+    "columns": 4,
+    "rows": 1
+  },
+  "background": {
+    "opacity": 78
+  },
+  "buttons": [
+    {
+      "id": "prev",
+      "slot": 0,
+      "span": 1,
+      "label": "Previous",
+      "icon": "previous",
+      "color": "slate",
+      "opacity": 88,
+      "action": {
+        "type": "media",
+        "command": "previous"
+      }
+    },
+    {
+      "id": "toggle",
+      "slot": 1,
+      "span": 2,
+      "label": "Play / pause",
+      "icon": "play",
+      "color": "#ffe3be",
+      "opacity": 88,
+      "action": {
+        "type": "media",
+        "command": "play_pause"
+      }
+    },
+    {
+      "id": "next",
+      "slot": 3,
+      "span": 1,
+      "label": "Next",
+      "icon": "next",
+      "color": "slate",
+      "opacity": 88,
+      "action": {
+        "type": "media",
+        "command": "next"
+      }
+    }
+  ]
+}

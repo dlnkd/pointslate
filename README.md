@@ -6,7 +6,9 @@ PointSlate puts a small slate of buttons above your windows. A button presses a 
 
 > **AI disclosure:** an AI coding assistant (Claude) wrote the code in PointSlate. I designed and tested it.
 
-![A slate of six buttons in the corner of the screen, over a browser](docs/site/panel.png)
+![The Browser slate on a colorful desktop: New tab (Ctrl+T), Next tab (Ctrl+Tab), Reopen tab (Ctrl+Shift+T), Find (Ctrl+F), Address (Ctrl+L), and Play / pause for the music player Elisa](docs/site/browser.jpg)
+
+*A screenshot of the Browser slate, made larger. Wallpaper by Milad Fakurian. [See it at its normal size over Firefox](docs/site/panel.png).*
 
 ## Where it stands
 
@@ -34,6 +36,18 @@ If you don't have the GNOME 51 runtime yet, Flatpak fetches it from Flathub: abo
 - **You make the buttons your own.** Each has a label, a shortcut or a media command, a width, a color or an image, and one of 244 icons, or none. A shortcut can be any of Ctrl, Alt, Shift and Meta with a key, and you can record it by pressing it.
 - **You choose how a slate looks:** how many columns, how much space around the buttons, an image behind them, and how much shows through.
 - **You can pass a slate on as a file.** Before one from a file is added, PointSlate shows every button and what it really does. Images aren't in the file.
+
+### Try a one-row music slate
+
+![Now playing preview with a double-width Play / pause button between Previous and Next](docs/site/now-playing.webp)
+
+Save [Now playing](docs/site/now-playing.json) using GitHub’s **Download raw file** button, then choose **Edit slates → Import…**. The middle button is twice as wide as its neighbors. The player name follows your selection in PointSlate.
+
+*Rendered preview with Elisa as the example player. The desktop wallpaper by Paweł Czerwiński shows through the slate and stays separate from the file.*
+
+### Edit a shortcut
+
+Right-click **Reopen tab** to change its shortcut, color or icon. Choose **Record shortcut**, press the new combination and select **Save slate**.
 
 ![The editing window: the list of slates, a draft of the marked one, and the selected button's label, shortcut, color and icon](docs/site/editor.png)
 
