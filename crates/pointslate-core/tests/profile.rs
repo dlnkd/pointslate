@@ -1,4 +1,4 @@
-//! The file format, checked against the kit's schema, examples and expected results in `docs/kit/spec`.
+//! The file format, checked against the kit's schema, examples and expected results in `docs/format`.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -11,7 +11,7 @@ use pointslate_core::profile::{
 use serde_json::{Value, json};
 
 fn spec(file: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/kit/spec").join(file)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/format").join(file)
 }
 
 fn parse(file: &str) -> Value {

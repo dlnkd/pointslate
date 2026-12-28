@@ -8,7 +8,7 @@ import sys
 
 from p21 import *
 
-KIT = os.path.join(os.path.dirname(__file__), "../../docs/kit/spec")
+KIT = os.path.join(os.path.dirname(__file__), "../../docs/format")
 FILES = sh("echo $HOME") + "/ps/import"
 INTRO18 = "This is the slate in the file. Nothing of it is in use until you add it, and its buttons can't be pressed here."
 EXISTS = "A slate with this name already exists. Give this one another name to add it."

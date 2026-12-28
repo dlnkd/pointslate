@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the desktop details each test record needs (see docs/kit/delivery/Release-Tests.md).
+# Prints the desktop details each test record needs.
 # Leaves out host names, user names, serial numbers and device names.
 set -uo pipefail
 row() { printf '| %s | %s |\n' "$1" "${2:-unknown}"; }

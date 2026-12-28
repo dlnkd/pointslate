@@ -1,18 +1,31 @@
 # PointSlate
 
-**In development · test builds only · for KDE Plasma 6 on Wayland**
+**Beta · for KDE Plasma 6 on Wayland · [download](https://github.com/dlnkd/pointslate/releases)**
 
 PointSlate puts a small slate of buttons above your windows. A button presses a keyboard shortcut in the window you are working in, such as "reopen the closed tab", or asks your media player to play, pause or change the track. You use it with the mouse, without reaching for the keyboard, and the slate never takes the keyboard from the window you work in.
+
+> **AI disclosure:** an AI coding assistant (Claude) wrote the code in PointSlate. I designed and tested it.
 
 ![A slate of six buttons in the corner of the screen, over a browser](docs/site/panel.png)
 
 ## Where it stands
 
-There is no release yet, and nothing to download. PointSlate has been tried by its own checks in virtual machines, and by its author on one PC. Nobody else has used it. Builds so far are test builds with the version 0.1.x. The first release will be 1.0.0.
+PointSlate is a beta, with the version 0.1.x. It has been tried by its own checks in virtual machines, and by its author on one PC. Nobody else has used it yet, so please [say what goes wrong](docs/report.md). 1.0.0 comes when other people have used it.
 
 - It is for KDE Plasma 6 in a Wayland session, and for nothing else. The current design was checked with Plasma 6.6 on Kubuntu 26.04, and its author uses it with Plasma 6.8. Earlier builds were tested more widely: see the [support matrix](docs/support-matrix.md).
 - It is used with a mouse. Touchscreens, and waking from sleep, are untested on real hardware.
-- [PLAN.md](PLAN.md) says what is done and what comes next. [docs/evidence/](docs/evidence/) has a record of each task: what was built, how it was checked, and what the checks could not show.
+- [PLAN.md](PLAN.md) says what is done and what comes next. [docs/evidence/](docs/evidence/README.md) has a record of each task: what was built, how it was checked, and what the checks could not show.
+
+## Installing it
+
+You need KDE Plasma 6 in a Wayland session, a 64-bit Intel or AMD processor, and Flatpak. Download the `.flatpak` file and its `.sha256` file from the [releases](https://github.com/dlnkd/pointslate/releases), then, in the folder where they are:
+
+    sha256sum -c PointSlate-*.flatpak.sha256
+    flatpak install --user PointSlate-*.flatpak
+
+If you don't have the GNOME 51 runtime yet, Flatpak fetches it from Flathub: about 600 MB, once. Then start PointSlate from the desktop's menu, or with `flatpak run com.dlnkd.PointSlate`.
+
+[docs/install.md](docs/install.md) has the details and how to remove it, and [docs/guide.md](docs/guide.md) shows the first minute and everything after it.
 
 ## What it does
 
@@ -55,8 +68,7 @@ That builds the last commit in a new container, without the network for the prog
 | `crates/pointslate-app` | The program: the slate, the editing window, the tray icon, the keyboard through the portal, and media players |
 | `packaging/` | The Flatpak: its manifest, the entry for the desktop's menu, the icon, and the list of crates with their checksums |
 | `tools/` | What builds and checks it. `tools/vm/` has the checks that drive a test VM, and `tools/receiver` is a window that reports the keys it gets. |
-| `docs/` | Installing and updating, the support matrix, the third-party notices, the record of each task in `evidence/`, the pages for testers in `tester/`, and a draft of the project page in `site/` |
-| `docs/kit/` | The planning kit that the project started from, under its working name Pinrow: the plan, the design, the specification, the tasks and the tests |
+| `docs/` | Installing, using and updating it, reporting a problem, the support matrix, the third-party notices, the file format in `format/`, the record of each task in `evidence/`, and a draft of the project page in `site/` |
 
 ## License
 

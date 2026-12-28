@@ -6,7 +6,7 @@ import sys
 
 from drive import *
 
-SPEC = os.path.join(os.path.dirname(__file__), "../../docs/kit/spec/examples/valid-browser.json")
+SPEC = os.path.join(os.path.dirname(__file__), "../../docs/format/examples/valid-browser.json")
 SWATCHES = {"mint": "9ceacd", "sky": "b3d9fe", "lilac": "cdc3ff", "amber": "ffd28d", "rose": "ffbebc", "slate": "32445c"}
 NONE, ENDED = "Nothing was sent: there is no keyboard access.", "Keyboard access has ended. The next press on the slate asks for it again."
 CTRL_L, CTRL_TAB = ["down Control_L", "down l", "up l", "up Control_L"], ["down Control_L", "down Tab", "up Tab", "up Control_L"]

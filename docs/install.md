@@ -37,9 +37,12 @@ Then:
 
     flatpak install --user PointSlate-<version>-<commit>.flatpak
 
-That is for this user only, without a password. Flatpak asks three things: whether it may add Flathub as the place for
-the runtime, whether to install that runtime, and whether to go on with what it lists. Enter says yes to each. Someone
-who has Flathub and the runtime already is only asked the last of the three.
+That is for this user only, without a password. Flatpak asks up to three things. Enter says yes to each:
+
+1. `Configure this as new remote 'flathub' [Y/n]:` only comes if you don't have Flathub yet. The runtime comes from
+   there.
+2. `Do you want to install it? [Y/n]:` is about that runtime, if you don't have it.
+3. `Proceed with these changes to the user installation? [Y/n]:` comes after a list of what will be fetched.
 
 Start PointSlate from the desktop's menu, or with `flatpak run com.dlnkd.PointSlate`.
 

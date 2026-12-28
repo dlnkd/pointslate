@@ -1,14 +1,14 @@
 # The project page · Draft
 
-Draft copy for PointSlate's page on dlnkd.com, at the stage "test build" of the [website brief](../kit/delivery/Website-Brief.md). **Nothing here is published,** and no domain, hosting or link has been changed. What is in square brackets is for dlnkd to decide. Below the line is the page itself.
+Draft copy for PointSlate's page on dlnkd.com. **It isn't published.** Below the line is the page itself.
 
-What the page has to keep, from the brief: the status next to the name; the permission explained before anybody installs; help and reporting without a payment flow; no sign-in, no email address and no waiting to get the file; and no promise that the tested record doesn't back.
+What the page has to keep: the status next to the name; the permission explained before anybody installs; help and reporting without a payment; no sign-in, no email address and no waiting to get the file; and no promise that the tested record doesn't back.
 
 ---
 
 # PointSlate
 
-**Test build · for KDE Plasma 6 on Wayland**
+**Beta · for KDE Plasma 6 on Wayland**
 
 Your shortcuts, one tap away. PointSlate puts a small slate of buttons above your windows. A button presses a keyboard shortcut in the window you are working in, such as "reopen the closed tab", or asks your media player to play, pause or change the track. You use it with the mouse, from the couch or at the desk, without reaching for the keyboard.
 
@@ -44,7 +44,7 @@ Other desktops aren't supported.
 
 ## Where it stands
 
-PointSlate is a test build: unfinished, and tried by its checks in virtual machines and by its author on one PC. Nobody else has used it yet.
+PointSlate is a beta, tried by its checks in virtual machines and by its author on one PC. Nobody else has used it yet.
 
 - Touchscreens, and waking from sleep, are untested on real hardware.
 - A shortcut whose letter isn't on your keyboard layout isn't sent, and its button says so.
@@ -52,36 +52,30 @@ PointSlate is a test build: unfinished, and tried by its checks in virtual machi
 - A slate itself can't be used with the keyboard, and a screen reader says nothing for it. Its windows can, and are read.
 - It doesn't update itself: a newer build is a newer file.
 
-## Get the test build
+## Get the beta
 
-[How somebody gets the file is yours to decide. There is no public download yet. Until five people have tried it and a candidate is frozen, the build goes to testers one by one, with the consent note and the quick start next to it.]
+The file is on [GitHub](https://github.com/dlnkd/pointslate/releases). No account is needed.
 
-The file comes with its SHA-256, a quick start, and the steps to remove everything again.
+It comes with its SHA-256. The project's pages show [how to install and remove it](https://github.com/dlnkd/pointslate/blob/main/docs/install.md) and [how to use it](https://github.com/dlnkd/pointslate/blob/main/docs/guide.md).
 
 ## Free
 
 Every feature is free, for everybody: all buttons, all slates, import and export, and every fix. There is nothing to unlock, no account and no reminder in the app.
 
-[A link to leave a one-time tip, if and when there is one, belongs on the site's own support section and not here in the way of the download. See the brief.]
-
 ## Help, and telling me what went wrong
 
-[How to reach you: yours to decide.]
+Open an [issue on GitHub](https://github.com/dlnkd/pointslate/issues). [This page](https://github.com/dlnkd/pointslate/blob/main/docs/report.md) says what helps.
 
 If a button ever presses something that you didn't press it for, quit PointSlate and tell me. That matters more than anything else.
 
 ## What it is built from
 
-PointSlate is free software under the MIT license. It is written in Rust, with GTK 4, and built from other people's free software, which is listed in [its third-party page](../third-party.md), with the license texts in the package. [Its source is on dlnkd's GitHub. The address goes here once the repository is there.]
+PointSlate is free software under the MIT license. It is written in Rust, with GTK 4, and built from other people's free software, which is listed in [its third-party page](../third-party.md), with the license texts in the package. Its source is on [GitHub](https://github.com/dlnkd/pointslate).
 
 ---
 
 ## Before this page goes anywhere
 
-- [ ] The five-user test (P16) has been done, and the page's "Where it stands" says what it found.
-- [ ] A real touchscreen has been tried (P25), or the page still says that it hasn't.
-- [x] The license is decided and named: MIT, on 2026-12-24.
-- [ ] The source of the build that the page offers is at the same place as the file.
-- [ ] The way to get the build and the way to reach you are filled in, and both work without signing in.
 - [ ] Every sentence above still matches the newest record in `docs/evidence/`.
 - [ ] The pictures are of the build that the page offers.
+- [ ] The links work without signing in.

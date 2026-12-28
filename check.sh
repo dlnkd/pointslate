@@ -42,7 +42,7 @@ python3 tools/third_party.py --check
 python3 tools/licenses.py --check "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/
 # The kit's checker for panel files, by itself and against PointSlate's.
 if python3 -c 'import jsonschema' 2>/dev/null; then
-  python3 -B docs/kit/spec/check_examples.py | tail -1
+  python3 -B docs/format/check_examples.py | tail -1
   python3 tools/compare_checkers.py
 else
   echo "SKIPPED: the comparison with the kit's checker needs Python's jsonschema. --fresh includes it."

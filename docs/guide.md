@@ -1,40 +1,8 @@
-# PointSlate · Quick start for testers
-
-This page goes with the test build `PointSlate-test-0.1.0-0e0943b.flatpak`. It is a test build: unfinished, and only for the people it was given to. Please read [Consent.md](Consent.md) before you install it.
+# Using PointSlate
 
 PointSlate puts a small slate of buttons above your windows. A button sends a keyboard shortcut, such as Reopen tab, to the window you are working in. Other buttons ask your media player to play, pause or change the track. You can change the buttons and how they look, keep several slates, and pass a slate on as a file.
 
-## What you need
-
-- **A 64-bit Intel or AMD processor** (x86-64). There is no build for ARM.
-- **KDE Plasma 6 in a Wayland session.** `echo $XDG_SESSION_TYPE` in a terminal has to say `wayland`. This build was checked on Kubuntu 26.04 with Plasma 6.6, and its author uses it with Plasma 6.8. Earlier builds were also tested on Fedora KDE 45.
-- **Flatpak.** Fedora has it. On Kubuntu, install it first with `sudo apt install flatpak`, then log out and in again, so that the app menu learns of what Flatpak installs.
-- **A mouse.** Touchscreens haven't been tested on real hardware yet.
-- **The internet, to install,** and room for the runtime if you don't have it: the GNOME 51 runtime that the build runs on is about 600 MB to download, once, and about 1.7 GB on the disk. PointSlate itself never uses a network.
-
-Other desktops aren't supported and weren't tried. In a session without Wayland, PointSlate can't show anything: your desktop shows a notification that says so, "PointSlate can't start here."
-
-## Check the file
-
-Open a terminal in the folder where you saved the file that I sent you.
-
-    sha256sum PointSlate-test-0.1.0-0e0943b.flatpak
-
-It has to print `0e1e5df541065a318a1efcf172dae89a43e4a213eb6b847bfee82a6d3c886c39`. If it prints something else, don't install the file, and tell me.
-
-## Install and start
-
-    flatpak install --user PointSlate-test-0.1.0-0e0943b.flatpak
-
-Flatpak asks up to three things. Enter says yes to each:
-
-1. `Configure this as new remote 'flathub' [Y/n]:` only comes if you don't have Flathub yet. PointSlate runs on the GNOME 51 runtime, which comes from there.
-2. `Do you want to install it? [Y/n]:` is about that runtime, if you don't have it.
-3. `Proceed with these changes to the user installation? [Y/n]:` comes after a list of what will be fetched. The sizes in that list are upper limits, and add up to more than is fetched: if you have none of it yet, that is about 600 MB, and about 1.7 GB on the disk. PointSlate itself is the file that you have, of 1.5 MB, and takes about 8 MB on the disk.
-
-Before the list, Flatpak shows what PointSlate may do: `wayland`, which is showing windows, and `dbus access` to `org.mpris.MediaPlayer2.*`, which is talking to media players, and to `org.kde.StatusNotifierWatcher`, which is the icon in the tray. That is all of it.
-
-Start PointSlate from the app menu, where it is called "PointSlate (test build)", or with `flatpak run com.dlnkd.PointSlate`. If Flatpak itself was new on your computer, the app menu should have PointSlate after you have logged in again. That wasn't tried on Kubuntu: the command starts it either way.
+[Installing PointSlate](install.md) says what it needs, how to install it, and how to remove it.
 
 ## The first minute
 
@@ -86,8 +54,8 @@ A media button shows the name of the player it is for, such as "Elisa", under it
 
 ## Known issues
 
-- **Touch** is untested on real hardware. Please say so if you try it.
-- **Two screens** haven't been tried with this design.
+- **Touch** is untested on real hardware. If you try it, please [say how it went](report.md).
+- **Two screens** were tried on one PC. Unplug the slate's screen and the slate moves to the other one, and goes back when the screen does.
 - **A shortcut whose letter isn't on your keyboard layout,** as on a Russian layout, isn't sent. Its button says so. On Plasma 6.6, with several layouts, a shortcut is only sent if its letter is on the same key in all of them, and its button says so too.
 - **Slates can't be put in another order,** and a deleted slate can't be brought back.
 - **Older builds can't read** a slate that uses what is new in this one.
@@ -97,28 +65,8 @@ A media button shows the name of the player it is for, such as "Elisa", under it
 - **The slate can't be used with the keyboard,** and a screen reader says nothing for it. PointSlate's windows can be used with the keyboard, and a screen reader reads them.
 - **The editing window scrolls** on a screen that isn't high enough for it.
 - **The slate's text doesn't follow your desktop's text size.** Pull a corner of the slate to make it larger.
-- **It doesn't update itself.** See the next section.
-- **Waking from sleep** was not tried with this build.
-
-## A newer test build
-
-A newer build is a newer file. Install it the same way, over this one, then quit PointSlate and start it again:
-
-    flatpak install --user PointSlate-test-<newer>.flatpak
-
-Your slates and the slate's place stay. This tells you which build is installed:
-
-    flatpak run com.dlnkd.PointSlate --version
-
-It answers `pointslate`, the version, and in brackets twelve characters that name the build. The first seven of those are at the end of the file's name.
-
-## Remove it
-
-    flatpak uninstall --user --delete-data com.dlnkd.PointSlate
-
-Flatpak asks two things. `Proceed with these changes to the user installation? [Y/n]:` takes Enter for yes. `Delete data for com.dlnkd.PointSlate? [y/n]:` wants a `y`: after Enter alone it asks again.
-
-That takes PointSlate and what it saved. The runtime stays, in case other programs use it: `flatpak uninstall --user --unused` removes it if none does. If Flathub was added for this and you don't want it, `flatpak remote-delete --user flathub` removes it once nothing from it is installed any more.
+- **It doesn't update itself.** See [Updating PointSlate, and going back](update.md).
+- **Waking from sleep** is untested.
 
 ## What it keeps and what it can reach
 
@@ -126,8 +74,8 @@ PointSlate saves your slates and a copy of them from before the last save, the s
 
 It can't see which keys you type. Your desktop does tell it whether Shift, Ctrl, Alt or Meta is held down, so that it sends nothing then, and which keyboard layout is on.
 
-PointSlate is free software under the MIT license. It is built from other people's free software: [this page](../third-party.md) lists it, and the license texts are in the package, in `~/.local/share/flatpak/app/com.dlnkd.PointSlate/current/active/files/share/licenses/`.
+PointSlate is free software under the MIT license. It is built from other people's free software: [this page](third-party.md) lists it, and the license texts are in the package, in `~/.local/share/flatpak/app/com.dlnkd.PointSlate/current/active/files/share/licenses/`.
 
-It prints a line for what it does, such as which shortcut a tap sent. Your system keeps those lines in its journal on your computer, as it does for other programs. They don't have what you type, and nothing sends them anywhere. [Report.md](Report.md) says what is in them.
+It prints a line for what it does, such as which shortcut a tap sent. Your system keeps those lines in its journal on your computer, as it does for other programs. They don't have what you type, and nothing sends them anywhere. [the page about problems](report.md) says what is in them.
 
-Something went wrong? See [Report.md](Report.md).
+Something went wrong? See [the page about problems](report.md).

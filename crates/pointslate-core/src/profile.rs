@@ -1,6 +1,7 @@
 //! What is on a panel, and the strict reader for its file format.
 //!
-//! Version 1 is the kit's (`docs/kit/spec/panel.schema.json`): three columns and two rows. Version 3 is the same with as
+//! Version 1 is the one that the project was planned with (`docs/format/panel.schema.json`; "the kit" in the code and the
+//! records is that plan): three columns and two rows. Version 3 is the same with as
 //! many of both as the panel needs, up to [`MAX_COLUMNS`] and [`MAX_ROWS`]. Version 4 also has the shortcuts beyond
 //! Ctrl, Shift and a letter, and the user's own colors. Version 5 has everything about how a panel looks: images, how much
 //! shows through, buttons of any width, more pictures and buttons without the line under their name. It also has the button

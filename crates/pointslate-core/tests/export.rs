@@ -9,7 +9,7 @@ use pointslate_core::profile::{MAX_BUTTONS, MAX_SIZE, Profile, Slot};
 use serde_json::{Value, json};
 
 fn spec(file: &str) -> Vec<u8> {
-    fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/kit/spec").join(file)).expect("the kit has it")
+    fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/format").join(file)).expect("the kit has it")
 }
 
 fn value(json: &[u8]) -> Value {

@@ -1,6 +1,6 @@
 # Test record · T01 to T04
 
-A copy of the first gate from the kit's [release tests](../kit/delivery/Release-Tests.md), for the build below.
+A copy of the first gate from the kit's release tests, for the build below.
 
 | Field | Record |
 |---|---|

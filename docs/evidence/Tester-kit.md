@@ -1,6 +1,6 @@
 # The test build for P16 · What was tried
 
-2026-12-23, in the test VM: Fedora KDE 45 with Plasma 6.8.4, Flatpak 1.18.6. This is not a task of the plan. It is the record for the test build and the pages in [docs/tester/](../tester/README.md), which P16 needs before the first tester.
+2026-12-23, in the test VM: Fedora KDE 45 with Plasma 6.8.4, Flatpak 1.18.6. This is not a task of the plan. It is the record for the test build and the pages in `docs/tester/`, which P16 needs before the first tester.
 
 ## The build
 

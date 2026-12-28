@@ -9,12 +9,12 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "docs/kit/spec"))
+sys.path.insert(0, str(ROOT / "docs/format"))
 from check_examples import validate  # noqa: E402
 
 COUNT = int(sys.argv[1]) if len(sys.argv) > 1 else 10_000
 random.seed(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
-EXAMPLES = [path.read_bytes() for path in sorted((ROOT / "docs/kit/spec/examples").glob("*.json"))]
+EXAMPLES = [path.read_bytes() for path in sorted((ROOT / "docs/format/examples").glob("*.json"))]
 PANELS = [json.loads(raw) for raw in EXAMPLES]
 # These say that a file can't even be read. With several such faults, it depends on the reader which one it meets first.
 UNREADABLE = {"json", "number", "duplicate-key", "depth"}

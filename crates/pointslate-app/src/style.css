@@ -1,4 +1,4 @@
-/* Colours from docs/kit/design/Interaction-Spec.md. The panel is laid out at one size, which pointslate_core::placement
+/* The panel is laid out at one size, which pointslate_core::placement
    has too, and is drawn larger or smaller as a whole. */
 window.panel, window.message-window { background: none; }
 /* The space around the buttons is the user's choice, so it isn't here: see Scaled. */
