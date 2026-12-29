@@ -30,4 +30,6 @@ P10's "denied" and P20a's "order" failed at first, because the window has one mo
 - After Plasma's part of the portal, the portal itself and the permission store were all restarted, the next start still had the permission.
 - Plasma 6.6 remembers the permission even if the box in its own question is off. So PointSlate only asks for that if its own box is ticked.
 
-Not tried with this file: whether the permission is still there after logging out or restarting the computer, a start with more than one keyboard layout and a remembered permission, a real PC, Fedora KDE, touch, and waking from sleep.
+On a real PC with Plasma 6.8, its user found that the permission was still there after the computer was restarted.
+
+Not tried with this file: a start with more than one keyboard layout and a remembered permission, Fedora KDE, touch, and waking from sleep.
