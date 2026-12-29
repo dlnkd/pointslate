@@ -103,6 +103,41 @@ def photos():
         at = icon(); click(*at, which="right"); time.sleep(.7); [key("up") for _ in range(3)]; key("ret"); time.sleep(1.5); act(first()); image("slate", one); time.sleep(1); image("button", other); time.sleep(1); store(); close(); time.sleep(.5); mem.append(anon())
     ok("four photos were chosen", sum("one was chosen" in line for line in log("^images")), 4); ok("only the two that are shown stay in the memory", mem[-1] <= 42 or mem, True); print("     ", mem, "MiB after each time")
 
+TICKED = """import gi; gi.require_version('Atspi', '2.0'); from gi.repository import Atspi; Atspi.set_timeout(800, 800)
+def walk(o):
+    yield o
+    for n in range(o.get_child_count()): yield from walk(o.get_child_at_index(n))
+desk = Atspi.get_desktop(0)
+for n in range(desk.get_child_count()):
+    if desk.get_child_at_index(n).get_name() == 'pointslate':
+        for o in walk(desk.get_child_at_index(n)):
+            if o.get_role_name() == 'check box' and o.get_name() == "Don't ask again at the next start": print(o.get_state_set().contains(Atspi.StateType.CHECKED))"""
+KEPT = f"{STATE}/permission"
+def box_(): return sh(f"echo {base64.b64encode(TICKED.encode()).decode()} | base64 -d | timeout 20 python3 -")
+def file(): return sh(f"stat -c %a {KEPT} 2>/dev/null; true")
+def start(): sh("pkill -x pointslate; sleep .5"); panel(); time.sleep(1.8); return portal("request"), portal("session"), "Set up shortcuts" in names()
+def press(s): click(400, 200); n = keys(); click(*s["tile"]); time.sleep(.6); return keys() - n
+def ask(s): click(*s["tile"]); time.sleep(1.2)
+def enable(): act("Enable shortcuts"); time.sleep(2.3); return portal("request")
+def remember():
+    """The permission that the user lets PointSlate keep: the next start has it without a question, until it is forgotten or the desktop doesn't know it."""
+    fresh(); sh(f"rm -f {KEPT}"); s = where(); ask(s); ok("the box is there, and off", box_(), "False"); ok("without it the desktop asks", enable(), 1); key("alt", "a"); time.sleep(1.6)
+    ok("and nothing is kept", (press(s), file()), (2, "")); ok("so the next start has no permission, and asks nothing by itself", start(), (0, 0, False))
+    ask(s); key("shift", "tab"); key("spc"); time.sleep(.4); ok("the keyboard can tick it", box_(), "True"); shot(f"{OUT}/p25-remember.png"); ok("ticked, the desktop still asks", enable(), 1); shot(f"{OUT}/p25-remember-plasma.png"); key("alt", "a"); time.sleep(1.6)
+    ok("it works, and what is kept is for this user only", (press(s), file()), (2, "600"));
+    for n in (1, 2): ok(f"start {n}: no question and no window, and the first press sends", (start(), press(s)), ((0, 1, False), 2))
+    word = sh(f"head -1 {KEPT}"); ok("the desktop's word for it isn't in the log", (len(word) > 8, log(word)), (True, []))
+    end_access(); time.sleep(.5); ok("End in Plasma's tray ends it", (portal("session"), press(s), "Set up shortcuts" in names(), box_()), (0, 0, True, "True")); key("esc"); time.sleep(.6)
+    ok("the next start has it again", start(), (0, 1, False)); quiet()
+def forget():
+    """The same, from the other end: how such a permission goes."""
+    fresh(); sh(f"rm -f {KEPT}"); s = where(); ask(s); key("alt", "d"); enable(); key("alt", "a"); time.sleep(1.6); ok("there is one", file(), "600")
+    menu(); shot(f"{OUT}/p25-forget.png"); act("Forget permission"); ok("forgotten", (file(), "PointSlate asks for the keyboard at its next start." in names(), "Forget permission" in names()), ("", True, False)); shot(f"{OUT}/p25-forgotten.png"); close()
+    ok("it lasts until the end", press(s), 2); ok("and the next start has none", start(), (0, 0, False)); menu(); ok("nothing to forget: the button isn't there", "Forget permission" in names(), False); close()
+    sh(f"printf '00000000-0000-4000-8000-000000000000\\nreports\\n' > {KEPT}"); ok("one that the desktop doesn't know: it asks at the start", start(), (1, 1, False)); key("alt", "d"); time.sleep(1.5)
+    ok("No there: it is forgotten, and no window opens", (file(), "Set up shortcuts" in names(), sh("pgrep -c -x pointslate")), ("", False, "1")); ask(s); ok("a press asks as ever, with the box off", box_(), "False")
+    key("alt", "d"); enable(); key("alt", "a"); time.sleep(1.6); end_access(); ask(s); key("alt", "d"); time.sleep(.3); ok("the box taken off: the desktop asks again", (box_(), enable()), ("False", 1)); key("alt", "a"); time.sleep(1.6); ok("and nothing is kept any more", (press(s), file()), (2, ""))
+    quiet()
 def about():
     s = begin(); at = icon(); n = keys(); pick = lambda: (click(*at, which="right"), time.sleep(1), key("up"), key("up"), key("ret"), time.sleep(1.2))
     pick(); shot(f"{OUT}/p25-about.png"); got = names(); version = sh(RUN + " --version").removeprefix("pointslate ")
@@ -372,5 +407,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "smooth": smooth, "about": about, "windows": windows, "photos": photos, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "smooth": smooth, "about": about, "remember": remember, "forget": forget, "windows": windows, "photos": photos, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

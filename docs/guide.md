@@ -7,7 +7,7 @@ PointSlate puts a small slate of buttons above your windows. A button sends a ke
 ## The first minute
 
 1. **The slate** is at the bottom right of your screen: six buttons for a browser, and nothing else. Its icon is in your desktop's tray, perhaps behind the tray's arrow.
-2. **Press New tab.** Nothing is sent yet. A window explains the permission that PointSlate needs. Press **Enable shortcuts** there, and your desktop asks you for it. Plasma's question is called "Remote Control Requested" and speaks of moving the pointer and typing keystrokes: it says that whatever a program asks for. PointSlate only asks for the keyboard. It can't see your screen or which keys you type, and the permission ends when you quit. If you say no, in either window, nothing is sent, and the next press on a button asks again.
+2. **Press New tab.** Nothing is sent yet. A window explains the permission that PointSlate needs. Press **Enable shortcuts** there, and your desktop asks you for it. Plasma's question is called "Remote Control Requested" and speaks of moving the pointer and typing keystrokes: it says that whatever a program asks for. PointSlate only asks for the keyboard. It can't see your screen or which keys you type, and the permission ends when you quit, unless you tick **Don't ask again at the next start**. If you say no, in either window, nothing is sent, and the next press on a button asks again.
 
    While these two windows are open, the slate goes behind your other windows, so that it can't lie over them. It comes back when they are closed.
 3. **Click the window you want to control,** for example Firefox.
@@ -18,6 +18,15 @@ A shortcut goes to the window that has the keyboard, usually the one you clicked
 When a button did what it says, the slate says nothing. When it couldn't, a short message next to the slate says why, and goes away by itself.
 
 Nothing is sent while the screen is locked or the editing window is open. After you quit PointSlate and start it again, the first press asks for the permission again. That is right: it ended when you quit.
+
+### If you don't want to be asked at every start
+
+Tick **Don't ask again at the next start** in the window that explains the permission, before you press Enable shortcuts. Plasma's question then has a box of its own, for allowing it in future sessions. Leave that one ticked. From the next start on, the slate works at once.
+
+- **To be asked again,** open the editing window and press **Forget permission**. The permission you have now lasts until you quit.
+- **Choosing End in Plasma's tray icon** ends the permission for now only. The next start has it again, unless you forget it.
+- **Your desktop has the last word.** If it no longer knows the permission, it asks right when PointSlate starts. If you say no there, PointSlate forgets it too.
+- **With more than one keyboard layout,** a button can say "Which layout?" after such a start. Press Shift once on your keyboard.
 
 ## Moving, resizing and hiding it
 

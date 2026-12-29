@@ -155,13 +155,22 @@ fn portal_error(error: ashpd::Error) -> Refusal {
     }
 }
 
+/// For a user who doesn't want to be asked again at the next start.
+#[derive(Clone, Copy)]
+pub struct Remember<'a> {
+    /// What the desktop gave the last time. If it still counts, the desktop doesn't ask.
+    pub token: Option<&'a str>,
+    /// Told what it gives this time. None if it won't remember.
+    pub keep: &'a dyn Fn(Option<&str>),
+}
+
 impl Keyboard {
     /// Asks the user for keyboard access, and waits until a keyboard is ready. Returns it with what [`Self::watch`]
-    /// needs.
-    pub async fn open(parent: Option<WindowIdentifier>) -> Result<(Self, Closed), Refusal> {
+    /// needs. Without `remember`, the permission ends with PointSlate.
+    pub async fn open(parent: Option<WindowIdentifier>, remember: Option<Remember<'_>>) -> Result<(Self, Closed), Refusal> {
         let portal = Self::portal().await?;
         let session = Rc::new(portal.create_session(Default::default()).await.map_err(portal_error)?);
-        match Self::connect(&portal, &session, parent).await {
+        match Self::connect(&portal, &session, parent, remember).await {
             Ok((link, socket, closed)) => {
                 let modifiers = RefCell::new(Modifiers::connect());
                 Ok((Self { session, socket, link: RefCell::new(link), modifiers, notices: RefCell::default() }, closed))
@@ -203,8 +212,13 @@ impl Keyboard {
         portal: &RemoteDesktop,
         session: &Rc<Session<RemoteDesktop>>,
         parent: Option<WindowIdentifier>,
+        remember: Option<Remember<'_>>,
     ) -> Result<(Link, UnixStream, Closed), Refusal> {
-        let devices = SelectDevicesOptions::default().set_devices(DeviceType::KEYBOARD).set_persist_mode(PersistMode::DoNot);
+        let persist = if remember.is_some() { PersistMode::ExplicitlyRevoked } else { PersistMode::DoNot };
+        let devices = SelectDevicesOptions::default()
+            .set_devices(DeviceType::KEYBOARD)
+            .set_persist_mode(persist)
+            .set_restore_token(remember.and_then(|remember| remember.token));
         portal.select_devices(session, devices).await.and_then(|request| request.response()).map_err(portal_error)?;
         let ending = session.clone();
         let mut closed: Closed = Box::pin(async move {
@@ -222,6 +236,10 @@ impl Keyboard {
         println!("granted: {:?}", granted.devices());
         if !granted.devices().contains(DeviceType::KEYBOARD) {
             return Err(Refusal::Denied);
+        }
+        // Before anything else can go wrong: the old token is used up.
+        if let Some(remember) = remember {
+            (remember.keep)(granted.restore_token());
         }
 
         let socket = portal.connect_to_eis(session, Default::default()).await.map_err(portal_error)?;
@@ -308,6 +326,17 @@ impl Keyboard {
                 break;
             }
         }
+        self.link.borrow_mut().state.tested = true;
+    }
+
+    /// Whether that showed that the desktop doesn't report the layout.
+    pub fn is_silent(&self) -> bool {
+        let state = &self.link.borrow().state;
+        state.tested && !state.reports
+    }
+
+    /// The same, known from an earlier start.
+    pub fn known_silent(&self) {
         self.link.borrow_mut().state.tested = true;
     }
 

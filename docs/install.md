@@ -73,7 +73,8 @@ Flatpak keeps PointSlate in a sandbox. These are all of its permissions:
 - **The keyboard, only after you say yes.** To press shortcuts for you, PointSlate asks the desktop, and the desktop
   asks you. Plasma calls its question "Remote Control Requested" and speaks of moving the pointer and typing
   keystrokes: it says that whatever a program asks for. PointSlate asks for the keyboard only. That permission ends
-  when you quit PointSlate or end it in the desktop's tray. PointSlate doesn't change the keyboard's layouts or
+  when you quit PointSlate or end it in the desktop's tray. If you tick "Don't ask again at the next start", the next
+  start gets it without a question, until you press Forget permission in the editing window. PointSlate doesn't change the keyboard's layouts or
   settings.
 - **Nothing in the background.** It doesn't start with the session, and when you quit it, it is gone. While it runs,
   its icon is in the system tray, perhaps behind the tray's arrow. A click there hides the slate or shows it again. The

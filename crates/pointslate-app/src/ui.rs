@@ -20,9 +20,9 @@ use crate::arrange::Controls;
 use crate::editor::TileEditor;
 use crate::images;
 use crate::input::{self, Pointer};
-use crate::keyboard::{Keyboard, Notice, Outcome, Refusal};
+use crate::keyboard::{Keyboard, Notice, Outcome, Refusal, Remember};
 use crate::panels::Folder;
-use crate::store;
+use crate::store::{self, Permission};
 use crate::tile::{self, Scaled, TileView, Trouble};
 use crate::tray::{self, Tray, Wish};
 
@@ -46,9 +46,9 @@ const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
 
 /// What the setup window says before the desktop asks.
-const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next.\n\n\
+const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next, unless it remembers your answer.\n\n\
                          It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. \
-                         The permission ends when you quit.\n\n\
+                         The permission ends when you quit, unless you choose below that you don't want to be asked again.\n\n\
                          A shortcut goes to the window that has the keyboard, usually the one you clicked last.";
 /// What it says where the panel can't float: there it would take the keyboard from the app that it is meant to control.
 const NO_FLOATING: &str = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its \
@@ -136,6 +136,8 @@ struct Ui {
 struct Setup {
     window: gtk::ApplicationWindow,
     text: gtk::Label,
+    /// Whether the desktop's permission is for the next start too.
+    remember: gtk::CheckButton,
     later: gtk::Button,
     enable: gtk::Button,
     /// Why the last request failed.
@@ -243,7 +245,9 @@ pub fn show(app: &gtk::Application) {
     glib::spawn_future_local(ui.clone().watch_players());
     glib::spawn_future_local(ui.clone().join_tray());
     glib::spawn_future_local(async move {
-        ui.check_support().await;
+        if ui.clone().check_support().await {
+            ui.resume_access();
+        }
     });
 }
 

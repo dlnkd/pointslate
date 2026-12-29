@@ -50,7 +50,7 @@ those characters. Builds from before version 0.1.0 answer with the commit alone,
 `PointSlate-1504c1b.flatpak`, doesn't know the question and answers with an error.
 
 The permission for the keyboard is not kept through this, as it is not kept through any end of PointSlate: the first
-press on a button asks for it again. A slate that was hidden is on the screen again.
+press on a button asks for it again. Only if you ticked "Don't ask again at the next start" does it come back by itself. A slate that was hidden is on the screen again.
 
 ## Going back
 

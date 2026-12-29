@@ -53,11 +53,12 @@ Right-click **Reopen tab** to change its shortcut, color or icon. Choose **Recor
 
 ## What it asks for
 
-To press shortcuts for you, PointSlate needs the keyboard. It asks the desktop for it, through the RemoteDesktop portal, and the desktop asks you, at every start. Plasma's question is called "Remote Control Requested" and speaks of moving the pointer and typing keystrokes: it says that whatever a program asks for. PointSlate asks for the keyboard only.
+To press shortcuts for you, PointSlate needs the keyboard. It asks the desktop for it, through the RemoteDesktop portal, and the desktop asks you, at every start unless you choose otherwise. Plasma's question is called "Remote Control Requested" and speaks of moving the pointer and typing keystrokes: it says that whatever a program asks for. PointSlate asks for the keyboard only.
 
 - The first press on a button opens a window that explains this, and does nothing else. Until you say yes, no button does anything, the media buttons too.
 - It presses only what one of your buttons says, and only when you press that button. Nothing is pressed while the screen is locked or the editing window is open. There is one exception: with more than one keyboard layout, it may press Shift up to three times in its own window when the permission arrives, to find out what your desktop reports.
 - The permission ends when you quit PointSlate, and you can end it in your desktop's tray at any time.
+- If you tick "Don't ask again at the next start", the next start gets the permission without a question. "Forget permission" in the editing window undoes that.
 - As a Flatpak it has no network and none of your files. [docs/install.md](docs/install.md) lists what the package may do.
 
 ## Building it

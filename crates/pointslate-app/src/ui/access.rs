@@ -4,19 +4,59 @@
 use super::*;
 
 impl Ui {
+    /// After a start: uses the permission that the user let PointSlate remember, if there is one. The desktop doesn't ask
+    /// then, and no window opens.
+    pub(super) fn resume_access(self: &Rc<Self>) {
+        if self.setup.borrow().is_none() && store::permission().is_some() {
+            println!("access: remembered");
+            self.send(Event::Enable);
+        }
+    }
+
     /// Asks for keyboard access, and uses it until it ends.
     pub(super) async fn request_access(self: Rc<Self>, session: Session) {
         println!("access requested");
+        // The setup window's box says whether to remember it. Without that window this is for a permission that is
+        // remembered already. The user can close the window while the desktop is asked, so this is read first.
+        let wanted = self.setup.borrow().as_ref().map(|setup| setup.remember.is_active());
+        let known = store::permission().filter(|_| wanted != Some(false));
         let window = self.setup.borrow().as_ref().map(|setup| setup.window.clone());
         let parent = match window {
             Some(window) => WindowIdentifier::from_native(&window).await,
             None => None,
         };
-        let (keyboard, closed) = match Keyboard::open(parent).await {
+        let silent = known.as_ref().is_some_and(|known| known.silent);
+        if wanted == Some(false) {
+            self.forget_permission();
+        }
+        let keep = |token: Option<&str>| match token {
+            Some(token) => {
+                println!("access: the desktop will remember it");
+                if let Err(error) = store::keep_permission(&Permission { token: token.to_owned(), silent }) {
+                    println!("access: that can't be saved: {error}");
+                    self.forget_permission();
+                }
+            }
+            None => {
+                println!("access: the desktop won't remember it");
+                self.forget_permission();
+            }
+        };
+        let token = known.as_ref().map(|known| known.token.as_str());
+        let remember = wanted.unwrap_or(known.is_some()).then_some(Remember { token, keep: &keep });
+        let (keyboard, closed) = match Keyboard::open(parent, remember).await {
             Ok(opened) => opened,
             Err(refusal) => {
                 println!("access refused: {refusal:?}");
                 self.send(Event::Refused(session));
+                // The desktop asked all the same, and the user said no.
+                if refusal == Refusal::Denied && known.is_some() {
+                    self.forget_permission();
+                }
+                // Nobody pressed anything, so nothing opens. The next press on the slate leads to the setup window.
+                if wanted.is_none() {
+                    return;
+                }
                 if refusal == Refusal::Unsupported {
                     // The desktop lost it between the check and the question. The window says so by itself then.
                     self.unsupported.replace(Some(refusal.to_string()));
@@ -32,6 +72,13 @@ impl Ui {
             keyboard.hint(group, &names, held);
             // The setup window has the keyboard now.
             keyboard.test_reports().await;
+            if let Some(kept) = store::permission().filter(|kept| kept.silent != keyboard.is_silent())
+                && let Err(error) = store::keep_permission(&Permission { silent: keyboard.is_silent(), ..kept })
+            {
+                println!("access: that can't be saved: {error}");
+            }
+        } else if silent {
+            keyboard.known_silent();
         }
         self.send(Event::Granted(session));
         if !self.panel.borrow().has_access(session) {
@@ -54,6 +101,13 @@ impl Ui {
             }
         };
         keyboard.watch(closed, notify).await;
+    }
+
+    /// The next start asks again.
+    pub(super) fn forget_permission(&self) {
+        if let Err(error) = store::forget_permission() {
+            println!("access: the permission can't be forgotten: {error}");
+        }
     }
 
     /// Passes on what the desktop said about the keyboard.
@@ -172,7 +226,15 @@ impl Ui {
             let text = gtk::Label::builder().wrap(true).xalign(0.0).max_width_chars(48).build();
             let later = gtk::Button::new();
             let enable = gtk::Button::new();
-            let window = dialog(&self.app, "Set up shortcuts", &[text.upcast_ref()], &[&later, &enable]);
+            // Off unless the user wants it: from then on PointSlate can press keys without a question. The desktop has a box
+            // of its own for it too, but some versions of Plasma remember whatever that one says.
+            let remember = gtk::CheckButton::with_mnemonic("_Don't ask again at the next start");
+            // GTK would give a screen reader the underscore too.
+            remember.update_property(&[gtk::accessible::Property::Label("Don't ask again at the next start")]);
+            remember.set_active(store::permission().is_some());
+            remember.set_visible(self.floating);
+            let window = dialog(&self.app, "Set up shortcuts", &[text.upcast_ref(), remember.upcast_ref()], &[&later, &enable]);
+            gtk::prelude::GtkWindowExt::set_focus(&window, Some(&later));
             // What this window says is what the user agrees to, and a screen reader doesn't read a window's text out by
             // itself. So it goes with both buttons: the one that the keyboard starts on, and the one that agrees.
             for button in [&later, &enable] {
@@ -198,7 +260,7 @@ impl Ui {
                 }
                 glib::Propagation::Proceed
             });
-            self.setup.replace(Some(Setup { window, text, later, enable, problem: RefCell::default(), asked: Cell::default() }));
+            self.setup.replace(Some(Setup { window, text, remember, later, enable, problem: RefCell::default(), asked: Cell::default() }));
             self.draw();
         }
         // The user opened it. What the desktop can do may have changed since the last look.
@@ -238,6 +300,7 @@ impl Ui {
         setup.text.set_label(&text);
         setup.enable.set_label(if again { "Try again" } else { "Enable shortcuts" });
         setup.enable.set_sensitive(!asking);
+        setup.remember.set_sensitive(!asking);
         // Where the panel can't float, no desktop setting changes that while PointSlate runs.
         setup.enable.set_visible(self.floating);
         setup.later.set_label(if self.floating { "Not now" } else { "Close" });

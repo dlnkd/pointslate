@@ -8,7 +8,7 @@ Any of these stops PointSlate from sending anything:
 
 - Right click PointSlate's icon in the tray, perhaps behind the tray's arrow, then **Quit**.
 - Click that icon: it hides the slate, and nothing is sent while you press nothing.
-- End the permission: Plasma shows an icon of its own in the tray while a program has remote control. Open its menu and choose **End**.
+- End the permission: Plasma shows an icon of its own in the tray while a program has remote control. Open its menu and choose **End**. If you had ticked "Don't ask again at the next start", also press **Forget permission** in the editing window.
 - In a terminal: `flatpak kill com.dlnkd.PointSlate`.
 
 ## Tell me first of all if
