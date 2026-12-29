@@ -50,7 +50,7 @@ Tried on 2026-12-28 in one virtual machine with Windows 11, from the branch `win
 | Scaling changed while it runs, 100% and 125% | Pass |
 | Touch, simulated | Pass |
 | Unit tests | Pass |
-| Nothing is sent while locked | @LOCK@ |
+| Nothing is sent while locked | Pass |
 | Several layouts, several screens, sleep, a real touchscreen, a real PC | Untested |
 
 ## Not supported
