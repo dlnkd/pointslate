@@ -6,6 +6,8 @@ On 2026-12-24 the Fedora column was repeated with the package of P22, commit `15
 
 On 2026-12-27 the program got another design ([record](evidence/Redesign-2026-12.md)). The two columns below are for builds before it. The build of commit `0e0943b` and those just before it were checked in the Kubuntu VM (Plasma 6.6) by `tools/vm/p25.py` and the changed checks of P02 to P24, and dlnkd uses `0e0943b` on the physical PC with Nobara 44 and Plasma 6.8.4, with a mouse. Fedora KDE wasn't repeated with it.
 
+On 2026-12-29 the Flatpak of 0.1.4 was checked on Fedora KDE with Plasma 6.8.4, in part: dragging, resizing, buttons, stopping at windows, and the update from 0.1.3 and back ([record](evidence/Release-0.1.4.md)).
+
 **What may be promised now:** KDE Plasma on Wayland, with a **mouse**. The two systems of the first table have a complete record from installation to the first tap, for builds before the new design.
 
 | | Fedora KDE 45, Plasma 6.8.4 | Kubuntu 26.04 LTS, Plasma 6.6.6 |
@@ -44,6 +46,7 @@ Tried on 2026-12-28 in one virtual machine with Windows 11, from the branch `win
 | Exact shortcuts, one layout | Pass |
 | Nothing is sent while a modifier is held, or to an administrator's program | Pass |
 | Drag, resize, edit, save, export, import, images | Pass |
+| Stop at the edges of windows, and light up under the mouse, at 100% (2026-12-29) | Pass |
 | Record a shortcut, with Win+E and Alt+Tab | Pass |
 | Tray icon and its menu | Pass |
 | Media Player, two files after another | Pass |

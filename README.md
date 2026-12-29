@@ -34,7 +34,7 @@ If you don't have the GNOME 51 runtime yet, Flatpak fetches it from Flathub: abo
 ## What it does
 
 - **It starts with two slates:** one for a browser, with new tab, next tab, reopen tab, find, address bar and play or pause, and one for listening. You can keep up to twelve, and the tray icon's menu has them all.
-- **A slate is only your buttons.** Drag it by any place that isn't a button, pull a corner to make it larger or smaller, and click the tray icon to hide it or bring it back.
+- **A slate is only your buttons.** Drag it by any place that isn't a button, also to [the edge of another window](docs/guide.md#if-you-want-it-to-stop-at-the-edges-of-windows), pull a corner to make it larger or smaller, and click the tray icon to hide it or bring it back.
 - **You make the buttons your own.** Each has a label, a shortcut or a media command, a width, a color or an image, and one of 244 icons, or none. A shortcut can be any of Ctrl, Alt, Shift and Meta with a key, and you can record it by pressing it.
 - **You choose how a slate looks:** how many columns, how much space around the buttons, an image behind them, and how much shows through.
 - **You can pass a slate on as a file.** Before one from a file is added, PointSlate shows every button and what it really does. Images aren't in the file.

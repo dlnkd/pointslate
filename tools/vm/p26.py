@@ -1,7 +1,7 @@
 """The slate next to other programs' windows, and its buttons under the mouse (see drive.py). Needs KWrite and Dolphin in the VM: neither starts with the keyboard in a
 text, which would bring up an on-screen keyboard over the slate.
 
-As a Flatpak it needs the user's permission to talk to KWin, which "denied" takes away and "allowed" gives:
+As a Flatpak it needs the user's permission to talk to KWin, which every part gives it and "denied" takes away:
   flatpak override --user --talk-name=org.kde.KWin com.dlnkd.PointSlate
 """
 import base64, sys
@@ -17,8 +17,9 @@ def window(name, change): kwin(f"for (const w of workspace.stackingOrder) if (w.
 def put(name, x, y, width, height): window(name, f"w.setMaximize(false, false); w.frameGeometry = {{x: {x}, y: {y}, width: {width}, height: {height}}}; workspace.activeWindow = w;")
 KWRITE, DOLPHIN = "org.kde.kwrite", "org.kde.dolphin"
 
-def begin():
+def begin(may=True):
     """KWrite from 100,60 to 600,400, and the slate, which is 434 by 222."""
+    if FLATPAK: sh("flatpak override --user " + ("--talk-name=org.kde.KWin" if may else "--reset") + " com.dlnkd.PointSlate")
     sh("pkill -x kwrite; pkill -x dolphin"); fresh(); sh("pkill -x receiver")
     start("kwrite", "/dev/null"); time.sleep(2.5); put(KWRITE, 100, 60, 500, 340)
     return at()
@@ -63,11 +64,11 @@ def quiet():
     time.sleep(.3); ok("another program's answer doesn't count", len(log("^neighbors: [0-9]")), n)
 def denied():
     if not FLATPAK: return print("SKIPPED: only a Flatpak needs the permission")
-    sh("flatpak override --user --reset com.dlnkd.PointSlate"); begin()
+    begin(may=False)
     lands("without the permission the slate is dragged as ever", (606, 150), (606, 150)); ok("and the log says why", len(log("^neighbors: KWin")) > 0, True)
 def allowed():
     if not FLATPAK: return print("SKIPPED: only a Flatpak needs the permission")
-    sh("flatpak override --user --talk-name=org.kde.KWin com.dlnkd.PointSlate"); begin(); lands("with the permission it goes to the window", (606, 150), (600, 150))
+    begin(); lands("with the permission it goes to the window", (606, 150), (600, 150))
 
 def hover():
     fresh(); sh("pkill -x receiver"); time.sleep(1); s = where(); l, t = s["box"][:2]
