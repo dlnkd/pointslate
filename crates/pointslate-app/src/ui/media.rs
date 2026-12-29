@@ -74,7 +74,7 @@ impl Ui {
         let bus = match players::connect().await {
             Ok(bus) => bus,
             Err(error) => {
-                println!("media: no session bus: {error}");
+                println!("media: no way to the players: {error}");
                 return;
             }
         };
@@ -87,7 +87,7 @@ impl Ui {
             }
         })
         .await;
-        println!("media: the session bus is gone: {ended:?}");
+        println!("media: the way to the players is gone: {ended:?}");
         if let Some(ui) = ui.upgrade() {
             ui.bus.take();
             let names: Vec<_> = ui.players.borrow().running().iter().map(|player| player.name.clone()).collect();
@@ -176,7 +176,7 @@ impl Ui {
     pub(super) fn open_players(self: &Rc<Self>) {
         self.send(Event::OpenEditor);
         if let Some(chooser) = &*self.chooser.borrow() {
-            chooser.window.present();
+            to_front(&chooser.window);
             return;
         }
         let text = gtk::Label::builder().wrap(true).max_width_chars(48).xalign(0.0).build();
@@ -233,7 +233,7 @@ impl Ui {
         };
         self.chooser.replace(Some(Chooser { window: window.clone(), text, list, choose, group, marked: RefCell::new(marked) }));
         self.show_players();
-        window.present();
+        to_front(&window);
     }
 
     /// Brings the two windows that name players up to date.

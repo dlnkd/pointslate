@@ -11,9 +11,11 @@ use pointslate_core::edit::{BLANK, Conflict, Draft, PRESETS, Part};
 use pointslate_core::palette::{MOST, Palette};
 use pointslate_core::placement::{GAP, PADDING};
 use pointslate_core::profile::{
-    Action, Backdrop, Chord, Color, Icon, Id, Image, Ink, Key, Letter, MAX_COLUMNS, MAX_ROWS, Named, Paint, Profile, Reason, Rgb, Sign,
-    Slot, Span,
+    Action, Backdrop, Chord, Color, Icon, Id, Image, Ink, Key, Letter, MAX_COLUMNS, MAX_ROWS, META, Named, Paint, Profile, Reason, Rgb,
+    Sign, Slot, Span,
 };
+#[cfg(windows)]
+use pointslate_windows::keys::{Catch, Code, Held};
 
 use crate::aloud;
 use crate::chord;
@@ -151,13 +153,16 @@ pub struct TileEditor {
     inspector: gtk::Grid,
     label: gtk::Entry,
     preset: gtk::DropDown,
-    /// Meta, Ctrl, Alt and Shift.
+    /// Meta (or Win), Ctrl, Alt and Shift.
     held: [gtk::CheckButton; 4],
     key: gtk::DropDown,
     /// What the list of keys has: more once a button has a key that isn't in it.
     keys: RefCell<Vec<Key>>,
     record: gtk::ToggleButton,
     recording: Cell<Recording>,
+    /// What keeps Windows from acting on a shortcut while one is being recorded.
+    #[cfg(windows)]
+    catch: RefCell<Option<Catch>>,
     /// The keys that are down now, by their place on the keyboard, with what they gave.
     down: RefCell<HashMap<u32, gdk::Key>>,
     /// What the button does, whatever its label says.
@@ -292,7 +297,14 @@ const HOW_TO_MOVE: &str = "Press the place it should go to. Or use the arrow key
 const RECORD: &str = "Recor_d shortcut";
 const HOW_TO_RECORD: &str = "Hold the modifiers and press the key. Escape leaves the shortcut as it is.";
 
+/// Windows knows a key by its number, on every layout.
+#[cfg(windows)]
+fn plain(event: &gdk::KeyEvent) -> Option<u32> {
+    Some(event.keycode())
+}
+
 /// What is on the key of an event without any modifier, on the layout in use.
+#[cfg(target_os = "linux")]
 fn plain(event: &gdk::KeyEvent) -> Option<u32> {
     use gtk::glib::translate::IntoGlib;
     // The number pad's digits depend on Num Lock, so they are what the key gave.
@@ -379,13 +391,13 @@ impl TileEditor {
         }));
         let presets: Vec<_> = presets.iter().map(String::as_str).collect();
         let preset = gtk::DropDown::from_strings(&presets);
-        let held = ["Meta", "Ctrl", "Alt", "S_hift"].map(gtk::CheckButton::with_mnemonic);
+        let held = [META, "Ctrl", "Alt", "S_hift"].map(gtk::CheckButton::with_mnemonic);
         let keys = listed_keys();
         let names: Vec<_> = keys.iter().map(Key::to_string).collect();
         let key = gtk::DropDown::from_strings(&names.iter().map(String::as_str).collect::<Vec<_>>());
         key.update_property(&[gtk::accessible::Property::Label("Key")]);
         let chord = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        for (held, name) in held.iter().zip(["Meta", "Ctrl", "Alt", "Shift"]) {
+        for (held, name) in held.iter().zip([META, "Ctrl", "Alt", "Shift"]) {
             // GTK would tell a screen reader the underscore too.
             held.update_property(&[gtk::accessible::Property::Label(name)]);
             chord.append(held);
@@ -569,6 +581,8 @@ impl TileEditor {
             keys: RefCell::new(keys),
             record,
             recording: Cell::default(),
+            #[cfg(windows)]
+            catch: RefCell::default(),
             down: RefCell::default(),
             does,
             colors,
@@ -995,8 +1009,21 @@ impl TileEditor {
         self.moving.set(None);
         self.note.take();
         self.recording.set(Recording::On);
+        #[cfg(target_os = "linux")]
         if let Some(top) = self.toplevel() {
             top.inhibit_system_shortcuts(None::<&gdk::Event>);
+        }
+        #[cfg(windows)]
+        {
+            let editor = Rc::downgrade(self);
+            let caught = move |key: Code, held: Held| {
+                if let Some(editor) = editor.upgrade().filter(|editor| editor.recording.get() == Recording::On) {
+                    editor.record(chord::recorded(key.number()), (held.win, held.ctrl, held.alt, held.shift));
+                    // The window isn't told when these keys come up.
+                    editor.stop_recording();
+                }
+            };
+            self.catch.replace(Catch::new(caught));
         }
         self.record.grab_focus();
         self.refresh();
@@ -1008,9 +1035,12 @@ impl TileEditor {
         if self.recording.replace(Recording::Off) == Recording::Off {
             return;
         }
+        #[cfg(target_os = "linux")]
         if let Some(top) = self.toplevel() {
             top.restore_system_shortcuts();
         }
+        #[cfg(windows)]
+        self.catch.take();
         self.show();
     }
 
@@ -1020,6 +1050,7 @@ impl TileEditor {
         self.down.borrow_mut().clear();
     }
 
+    #[cfg(target_os = "linux")]
     fn toplevel(&self) -> Option<gdk::Toplevel> {
         self.root.root()?.surface()?.downcast().ok()
     }
@@ -1052,18 +1083,23 @@ impl TileEditor {
             self.say("A shortcut can't have AltGr. Press another one.");
             return true;
         }
-        let Some(key) = plain(&event).and_then(chord::recorded) else {
+        self.record(plain(&event).and_then(chord::recorded), (meta, ctrl, alt, shift));
+        true
+    }
+
+    /// Gives the button this shortcut, if it is one.
+    fn record(self: &Rc<Self>, key: Option<Key>, (meta, ctrl, alt, shift): (bool, bool, bool, bool)) {
+        let Some(key) = key else {
             self.say("A shortcut can't have that key. Press another one.");
-            return true;
+            return;
         };
-        let Some(button) = self.selected.get() else { return true };
+        let Some(button) = self.selected.get() else { return };
         self.recording.set(Recording::Ending);
         self.note.take();
         let chord = Chord { meta, ctrl, alt, shift, key };
         self.draft.borrow_mut().set_action(button, Action::Chord(chord));
         aloud::say(&self.picture, &format!("Recorded {chord}."));
         self.refresh();
-        true
     }
 
     /// Once every key is up after a shortcut was recorded, the desktop has its own shortcuts again.

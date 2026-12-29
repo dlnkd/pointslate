@@ -10,36 +10,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use ashpd::zbus;
 use futures_util::StreamExt;
-use gtk::{cairo, glib};
+use gtk::glib;
 use zbus::{ObjectPath, OwnedVariant, Variant};
+
+use crate::menu::{LINE, SECOND_LINE, Shown, Wish, picture};
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_PATH: &str = "/MenuBar";
 const MENU: &str = "com.canonical.dbusmenu";
-
-/// What the user wants, by clicking the icon or from its menu.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Wish {
-    /// To show the panel if it is hidden, and to hide it otherwise.
-    Toggle,
-    /// To have the panel of this name on the screen. By its name, because the list can change while the menu is open.
-    Use(String),
-    Edit,
-    /// To know what PointSlate is, and which version.
-    About,
-    Quit,
-}
-
-/// The menu's entries, by the numbers that the desktop knows them by. Its root is 0, and the lines have none to do.
-const TOGGLE: i32 = 1;
-const EDIT: i32 = 2;
-const LINE: i32 = 3;
-const QUIT: i32 = 4;
-const SECOND_LINE: i32 = 5;
-const ABOUT: i32 = 6;
-/// The first panel. The others follow, and there are up to twelve.
-const PANELS: i32 = 10;
 
 type Properties = HashMap<String, OwnedVariant>;
 /// An entry's number, its properties, and the entries below it.
@@ -50,104 +29,26 @@ type Pixmaps = Vec<(i32, i32, Vec<u8>)>;
 /// The sizes that the icon is drawn in. Plasma's tray asks for 22 at 100%, and takes the next one that is large enough.
 const SIZES: [i32; 7] = [16, 22, 24, 32, 44, 48, 64];
 
-/// Draws PointSlate's icon, as packaging/com.dlnkd.PointSlate.svg has it. The tray gets this instead of the icon's name:
-/// after PointSlate was installed, Plasma finds an icon by that name only once the user has logged in again.
-pub fn picture(size: i32) -> Result<Vec<u8>, cairo::Error> {
-    let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, size, size)?;
-    {
-        let context = cairo::Context::new(&surface)?;
-        context.scale(f64::from(size) / 128.0, f64::from(size) / 128.0);
-        let color = |(red, green, blue): (u8, u8, u8)| {
-            context.set_source_rgb(f64::from(red) / 255.0, f64::from(green) / 255.0, f64::from(blue) / 255.0)
-        };
-        let block = |x: f64, y: f64, width: f64, height: f64, radius: f64| {
-            use std::f64::consts::FRAC_PI_2;
-            let corners = [
-                (x + width - radius, y + radius),
-                (x + width - radius, y + height - radius),
-                (x + radius, y + height - radius),
-                (x + radius, y + radius),
-            ];
-            context.new_sub_path();
-            for (turn, (x, y)) in (-1..).zip(corners) {
-                context.arc(x, y, radius, f64::from(turn) * FRAC_PI_2, f64::from(turn + 1) * FRAC_PI_2);
-            }
-            context.close_path();
-            context.fill()
-        };
-        color((0x18, 0x26, 0x3b));
-        block(8.0, 8.0, 112.0, 112.0, 26.0)?;
-        color((0x9c, 0xea, 0xcd));
-        block(20.0, 20.0, 88.0, 41.0, 12.0)?;
-        color((0xb3, 0xd9, 0xfe));
-        block(20.0, 67.0, 41.0, 41.0, 12.0)?;
-        color((0xcd, 0xc3, 0xff));
-        block(67.0, 67.0, 41.0, 41.0, 12.0)?;
-    }
-    surface.flush();
-    let points = surface.data().map_err(|_| cairo::Error::SurfaceFinished)?;
-    // Cairo has each point as one number, with its colors already made fainter by how solid it is. A row of these has
-    // no gap after it.
-    let points = points.as_chunks::<4>().0.iter().flat_map(|&point| {
-        let [solid, red, green, blue] = u32::from_ne_bytes(point).to_be_bytes();
-        let full = |part: u8| (u32::from(part) * 255).checked_div(u32::from(solid)).unwrap_or(0).min(255) as u8;
-        [solid, full(red), full(green), full(blue)]
-    });
-    Ok(points.collect())
-}
-
 fn text(value: &str) -> OwnedVariant {
     OwnedVariant::try_from(Variant::from(value)).expect("a text holds no file descriptor")
 }
 
-/// What the menu shows.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Shown {
-    pub hidden: bool,
-    /// The names of the panels, and which one is in use.
-    pub panels: Vec<String>,
-    pub active: usize,
-}
-
-impl Shown {
-    fn entries(&self) -> Vec<i32> {
-        let panels = (PANELS..).zip(&self.panels).map(|(entry, _)| entry);
-        [TOGGLE, LINE].into_iter().chain(panels).chain([SECOND_LINE, EDIT, ABOUT, QUIT]).collect()
+/// What the desktop is told about an entry.
+fn properties(shown: &Shown, entry: i32) -> Properties {
+    let mut properties = Properties::new();
+    if let Some(label) = shown.label(entry) {
+        properties.insert("label".to_owned(), text(&label));
     }
-
-    fn panel(&self, entry: i32) -> Option<(usize, &String)> {
-        let index = usize::try_from(entry.checked_sub(PANELS)?).ok()?;
-        Some((index, self.panels.get(index)?))
+    match entry {
+        0 => drop(properties.insert("children-display".to_owned(), text("submenu"))),
+        LINE | SECOND_LINE => drop(properties.insert("type".to_owned(), text("separator"))),
+        _ => {}
     }
-
-    fn wish(&self, entry: i32) -> Option<Wish> {
-        match entry {
-            TOGGLE => Some(Wish::Toggle),
-            EDIT => Some(Wish::Edit),
-            ABOUT => Some(Wish::About),
-            QUIT => Some(Wish::Quit),
-            _ => self.panel(entry).map(|(_, name)| Wish::Use(name.clone())),
-        }
+    if let Some((index, _)) = shown.panel(entry) {
+        properties.insert("toggle-type".to_owned(), text("radio"));
+        properties.insert("toggle-state".to_owned(), OwnedVariant::from(i32::from(index == shown.active)));
     }
-
-    fn properties(&self, entry: i32) -> Properties {
-        let label = |label: &str| HashMap::from([("label".to_owned(), text(label))]);
-        match entry {
-            0 => HashMap::from([("children-display".to_owned(), text("submenu"))]),
-            TOGGLE => label(if self.hidden { "_Show slate" } else { "_Hide slate" }),
-            EDIT => label("_Edit slates…"),
-            ABOUT => label("_About PointSlate"),
-            LINE | SECOND_LINE => HashMap::from([("type".to_owned(), text("separator"))]),
-            QUIT => label("_Quit PointSlate"),
-            _ => self.panel(entry).map_or_else(HashMap::new, |(index, name)| {
-                // One underscore would only mark the letter after it.
-                let mut panel = label(&name.replace('_', "__"));
-                panel.insert("toggle-type".to_owned(), text("radio"));
-                panel.insert("toggle-state".to_owned(), OwnedVariant::from(i32::from(index == self.active)));
-                panel
-            }),
-        }
-    }
+    properties
 }
 
 /// What the tray and the panel both know.
@@ -252,14 +153,14 @@ impl Menu {
         let shown = self.shared.shown();
         let children = if entry == 0 && deeper {
             let child = |entry| {
-                let node: Node = (entry, shown.properties(entry), Vec::new());
+                let node: Node = (entry, properties(&shown, entry), Vec::new());
                 OwnedVariant::try_from(Variant::from(node)).expect("an entry holds no file descriptor")
             };
             shown.entries().into_iter().map(child).collect()
         } else {
             Vec::new()
         };
-        (entry, shown.properties(entry), children)
+        (entry, properties(&shown, entry), children)
     }
 
     fn chosen(&self, entry: i32, event: &str) {
@@ -304,11 +205,11 @@ impl Menu {
         let shown = self.shared.shown();
         // No numbers means all of them.
         let ids = if ids.is_empty() { shown.entries() } else { ids };
-        ids.into_iter().map(|id| (id, shown.properties(id))).collect()
+        ids.into_iter().map(|id| (id, properties(&shown, id))).collect()
     }
 
     fn get_property(&self, id: i32, name: String) -> zbus::fdo::Result<OwnedVariant> {
-        let mut all = self.shared.shown().properties(id);
+        let mut all = properties(&self.shared.shown(), id);
         all.remove(&name).ok_or_else(|| zbus::fdo::Error::InvalidArgs("there is no such property".into()))
     }
 
@@ -339,8 +240,24 @@ pub struct Tray {
 }
 
 impl Tray {
-    /// Puts the two objects on the session bus. `tell` and `token` run on GTK's main loop.
-    pub async fn new(shown: Shown, tell: fn(Wish), token: fn(String)) -> zbus::Result<Self> {
+    /// Keeps the icon in the tray for as long as PointSlate runs, and hands over what it is changed with. `tell` and
+    /// `token` run on GTK's main loop.
+    pub async fn join(shown: Shown, tell: fn(Wish), token: fn(String), have: impl FnOnce(Self)) {
+        let tray = match Self::new(shown, tell, token).await {
+            Ok(tray) => tray,
+            Err(error) => {
+                println!("tray: no session bus: {error}");
+                return;
+            }
+        };
+        let bus = tray.bus.clone();
+        have(tray);
+        let ended = Self::stay(bus, |there| println!("tray: {}", if there { "the icon is there" } else { "there is none" })).await;
+        println!("tray: the session bus is gone: {ended:?}");
+    }
+
+    /// Puts the two objects on the session bus.
+    async fn new(shown: Shown, tell: fn(Wish), token: fn(String)) -> zbus::Result<Self> {
         let shared = Arc::new(Shared { shown: Mutex::new(shown), revision: AtomicU32::new(1) });
         // The desktop's calls arrive on a thread of zbus's own.
         let tell: Tell = Arc::new(move |wish| glib::MainContext::default().invoke(move || tell(wish)));
@@ -359,7 +276,7 @@ impl Tray {
 
     /// Asks the desktop's tray to show the icon, now and whenever there is a new tray, as after Plasma's own panel
     /// was started again. `tell` hears whether there is a tray. This only ends with the connection.
-    pub async fn stay(bus: zbus::Connection, tell: impl Fn(bool)) -> zbus::Result<()> {
+    async fn stay(bus: zbus::Connection, tell: impl Fn(bool)) -> zbus::Result<()> {
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .sender("org.freedesktop.DBus")
@@ -389,10 +306,6 @@ impl Tray {
         Ok(())
     }
 
-    pub fn bus(&self) -> zbus::Connection {
-        self.bus.clone()
-    }
-
     /// Keeps the menu up to date.
     pub fn show(&self, shown: Shown) {
         if *self.shared.shown() == shown {
@@ -411,6 +324,7 @@ impl Tray {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::menu::{EDIT, PANELS, TOGGLE};
 
     fn shown(hidden: bool) -> Shown {
         Shown { hidden, panels: vec!["Browser".to_owned(), "my_own".to_owned()], active: 1 }
@@ -419,7 +333,7 @@ mod tests {
     #[test]
     fn the_menu_says_what_a_click_would_do() {
         let label =
-            |entry, hidden| String::try_from(shown(hidden).properties(entry).remove("label").expect("it has a label")).expect("a text");
+            |entry, hidden| String::try_from(properties(&shown(hidden), entry).remove("label").expect("it has a label")).expect("a text");
         assert_eq!(label(TOGGLE, false), "_Hide slate");
         assert_eq!(label(TOGGLE, true), "_Show slate");
         assert_eq!(label(PANELS + 1, false), "my__own", "not a letter to press");
@@ -437,7 +351,7 @@ mod tests {
 
     #[test]
     fn the_panel_in_use_is_marked() {
-        let mark = |entry| shown(false).properties(entry).remove("toggle-state").and_then(|state| i32::try_from(state).ok());
+        let mark = |entry| properties(&shown(false), entry).remove("toggle-state").and_then(|state| i32::try_from(state).ok());
         assert_eq!([PANELS, PANELS + 1, EDIT].map(mark), [Some(0), Some(1), None]);
     }
 

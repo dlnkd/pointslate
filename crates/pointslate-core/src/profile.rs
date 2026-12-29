@@ -532,10 +532,13 @@ impl Icon {
     }
 }
 
+/// What the key between Ctrl and Alt is called. Files always have "Meta".
+pub const META: &str = if cfg!(windows) { "Win" } else { "Meta" };
+
 impl fmt::Display for Chord {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         for held in self.held() {
-            write!(f, "{held}+")?;
+            write!(f, "{}+", if held == "Meta" { META } else { held })?;
         }
         write!(f, "{}", self.key)
     }

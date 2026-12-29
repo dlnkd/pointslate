@@ -4,10 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use ashpd::WindowIdentifier;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use pointslate_core::media::Players;
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
 use pointslate_core::placement::{self, GAP, Grip, Place, Placement};
@@ -18,16 +16,21 @@ use pointslate_core::tap::{self, Contact, Tile, Time};
 use crate::aloud;
 use crate::arrange::Controls;
 use crate::editor::TileEditor;
+use crate::floating::{self, Screen};
 use crate::images;
 use crate::input::{self, Pointer};
-use crate::keyboard::{Keyboard, Notice, Outcome, Refusal, Remember};
+use crate::keyboard::{Keyboard, Notice, Outcome};
+use crate::menu::{self, Wish};
 use crate::panels::Folder;
-use crate::store::{self, Permission};
+use crate::store;
 use crate::tile::{self, Scaled, TileView, Trouble};
-use crate::tray::{self, Tray, Wish};
+use crate::tray::Tray;
 
 mod about;
+#[cfg_attr(windows, path = "windows/access.rs")]
 mod access;
+#[cfg(windows)]
+pub use access::{follow_look, hear, leave};
 mod edit;
 mod export;
 mod image;
@@ -45,21 +48,17 @@ const ANSWER: Duration = Duration::from_secs(1);
 const DIALOG: i32 = 440;
 const DIALOG_MARGIN: i32 = 24;
 
-/// What the setup window says before the desktop asks.
-const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next, unless it remembers your answer.\n\n\
-                         It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. \
-                         The permission ends when you quit, unless you choose below that you don't want to be asked again.\n\n\
-                         A shortcut goes to the window that has the keyboard, usually the one you clicked last.";
 /// What it says where the panel can't float: there it would take the keyboard from the app that it is meant to control.
 const NO_FLOATING: &str = "PointSlate can't float above other windows on this desktop without taking their keyboard focus. So it can show what its \
                            buttons would do, but not do it.\n\nIt needs KDE Plasma 6 in a Wayland session.";
-const STILL: &str = "You can still edit and preview this slate.";
 
 pub fn load_style() {
     crate::paint::style(&gdk::Display::default().expect("GTK has started, so there is a display"));
     // The icon of PointSlate's windows, where the desktop doesn't take it from the entry in its menu. It has the name of
     // that entry, and is there once PointSlate is installed.
     gtk::Window::set_default_icon_name(crate::APP_ID);
+    #[cfg(windows)]
+    follow_look();
 }
 
 struct Ui {
@@ -68,6 +67,8 @@ struct Ui {
     /// Whether the panel is above the other windows and never takes the keyboard. Otherwise it is an ordinary window,
     /// only for preview.
     floating: bool,
+    /// Whether it is above them now. It makes room for a question.
+    above: Cell<bool>,
     /// Why this desktop can't give keyboard access, if it can't. The panel's rules know whether, and this is the reason.
     unsupported: RefCell<Option<String>>,
     /// All that is in the panel's window, at the size that the user gave it.
@@ -88,13 +89,16 @@ struct Ui {
     tiles: RefCell<Vec<TileView>>,
     /// As saved. The panel can be smaller, or on another screen, if this isn't possible now.
     placement: RefCell<Placement>,
+    /// How much larger the user wants things on the panel's screen, where GTK doesn't do that by itself. In percent.
+    percent: Cell<i32>,
     /// What is on the screen now.
     spot: RefCell<Spot>,
     /// Whether [`Ui::place`] is about to run.
     placing: Cell<bool>,
     /// The last change of placement couldn't be saved.
     unsaved: Cell<bool>,
-    setup: RefCell<Option<Setup>>,
+    #[cfg(target_os = "linux")]
+    setup: access::State,
     /// The window that edits the panels.
     editing: RefCell<Option<edit::Editing>>,
     /// While the panel is being dragged.
@@ -116,7 +120,7 @@ struct Ui {
     /// How long the computer had been asleep when this was last looked at.
     slept: Cell<Duration>,
     /// The session bus, where media players are. None until it is reached, and if it can't be.
-    bus: RefCell<Option<ashpd::zbus::Connection>>,
+    bus: RefCell<Option<crate::players::Bus>>,
     /// The media players that are running, and the one that the media buttons are for.
     players: RefCell<Players>,
     /// The window that asks which player the media buttons are for.
@@ -130,21 +134,6 @@ struct Ui {
     /// How often the panel has stopped being ready. A command that waits for a player's answers isn't sent if this
     /// changed in the meantime.
     left_ready: Cell<u32>,
-}
-
-/// The window that explains keyboard access before the desktop asks for it.
-struct Setup {
-    window: gtk::ApplicationWindow,
-    text: gtk::Label,
-    /// Whether the desktop's permission is for the next start too.
-    remember: gtk::CheckButton,
-    later: gtk::Button,
-    enable: gtk::Button,
-    /// Why the last request failed.
-    problem: RefCell<Option<String>>,
-    /// Whether the button that asks was pressed. It is switched off while the desktop is asked, and the keyboard,
-    /// which was on it, is on nothing then.
-    asked: Cell<bool>,
 }
 
 /// The panel that is shown while the saved file can't be read.
@@ -213,9 +202,8 @@ thread_local! {
 pub fn show(app: &gtk::Application) {
     if let Some(ui) = UI.with_borrow(Clone::clone) {
         let hidden = ui.panel.borrow().hidden();
-        let setup = ui.setup.borrow().as_ref().map(|setup| setup.window.clone());
-        match setup {
-            Some(setup) => setup.present(),
+        match ui.setup_window() {
+            Some(setup) => to_front(&setup),
             None if hidden => ui.set_shown(true),
             None => ui.open_editor(),
         }
@@ -223,8 +211,6 @@ pub fn show(app: &gtk::Application) {
     }
     // After an update the copy that is running is still the build from before, until it is ended and started again.
     println!("build: {}", crate::version());
-    // Without layer shell the panel would take the focus from the app it is meant to control. Only Wayland can have it.
-    let wayland = gdk::Display::default().is_some_and(|display| display.backend().is_wayland());
     // Whether the desktop's choices for text size and motion arrive here: the windows follow them, and the panel has
     // sizes of its own.
     if let Some(settings) = gtk::Settings::default() {
@@ -232,9 +218,16 @@ pub fn show(app: &gtk::Application) {
         let text = if dpi > 0 { (f64::from(dpi) / 1024.0 / 96.0 * 100.0).round() } else { 100.0 };
         println!("settings: text at {text}%, animations {}", if settings.is_gtk_enable_animations() { "on" } else { "off" });
     }
-    let ui = Ui::new(app, wayland && gtk4_layer_shell::is_supported());
+    let ui = Ui::new(app, floating::possible());
     UI.set(Some(ui.clone()));
-    ui.window.present();
+    if ui.floating {
+        ui.put(ui.spot.borrow().at);
+        floating::show(&ui.window);
+        // Not every system says that the panel is on a screen now.
+        ui.place_soon();
+    } else {
+        ui.window.present();
+    }
     if ui.unreadable.get().is_some() {
         // Once the panel is on the screen, so that this is next to it.
         let ui = ui.clone();
@@ -297,6 +290,13 @@ fn say_when_active(window: &gtk::ApplicationWindow, text: impl Fn() -> String + 
             aloud::say(window, &text());
         }
     });
+}
+
+/// Shows one of PointSlate's ordinary windows, and gives it the keyboard.
+fn to_front(window: &gtk::ApplicationWindow) {
+    window.present();
+    #[cfg(windows)]
+    floating::take_keyboard(window);
 }
 
 /// Whether the keyboard can go to something that is in this, and isn't hidden. The window itself may not be shown yet.
@@ -400,15 +400,7 @@ impl Ui {
         let window = gtk::ApplicationWindow::builder().application(app).title(title).resizable(false).build();
         window.add_css_class("panel");
         if floating {
-            window.init_layer_shell();
-            window.set_namespace(Some("pointslate"));
-            window.set_layer(Layer::Top);
-            window.set_keyboard_mode(KeyboardMode::None);
-            // The panel is where the user dragged it, measured from the top left of the whole screen: also over the
-            // desktop's own panels, which don't push it away.
-            window.set_anchor(Edge::Left, true);
-            window.set_anchor(Edge::Top, true);
-            window.set_exclusive_zone(-1);
+            floating::prepare(&window, "pointslate");
         }
 
         let folder = Folder::of_the_app();
@@ -444,6 +436,7 @@ impl Ui {
             app: app.clone(),
             window,
             floating,
+            above: Cell::new(true),
             unsupported: RefCell::default(),
             // The size that the widgets get below. Where the panel is, and whether that size fits there, comes later.
             spot: RefCell::new(Spot {
@@ -462,9 +455,11 @@ impl Ui {
             unreadable: Cell::new(unreadable),
             tiles: RefCell::new(tiles),
             placement: RefCell::new(placement),
+            percent: Cell::new(100),
             placing: Cell::default(),
             unsaved: Cell::default(),
-            setup: RefCell::default(),
+            #[cfg(target_os = "linux")]
+            setup: Default::default(),
             editing: RefCell::default(),
             drag: Cell::default(),
             held: RefCell::default(),
@@ -598,6 +593,10 @@ impl Ui {
             if let Some(ui) = UI.with_borrow(Clone::clone) {
                 // Not the name of a panel, which is the user's own words.
                 println!("tray: {}", if let Wish::Use(_) = wish { "Use".to_owned() } else { format!("{wish:?}") });
+                #[cfg(windows)]
+                if matches!(wish, Wish::Toggle | Wish::Use(_)) {
+                    ui.give_keyboard_back();
+                }
                 match wish {
                     Wish::Toggle => {
                         let hidden = ui.panel.borrow().hidden();
@@ -616,27 +615,19 @@ impl Ui {
             }
         };
         let shown = self.in_tray();
-        let tray = match Tray::new(shown, tell, token).await {
-            Ok(tray) => tray,
-            Err(error) => {
-                println!("tray: no session bus: {error}");
-                return;
-            }
-        };
-        let bus = tray.bus();
-        self.tray.replace(Some(tray));
-        // Something may have changed while that took place.
-        self.draw();
-        drop(self);
-        let ended = Tray::stay(bus, |there| println!("tray: {}", if there { "the icon is there" } else { "there is none" })).await;
-        println!("tray: the session bus is gone: {ended:?}");
+        Tray::join(shown, tell, token, move |tray| {
+            self.tray.replace(Some(tray));
+            // Something may have changed while that took place.
+            self.draw();
+        })
+        .await;
     }
 
     /// What the tray icon's menu shows.
-    fn in_tray(&self) -> tray::Shown {
+    fn in_tray(&self) -> menu::Shown {
         let stored = self.stored.borrow();
         let panels = stored.panels().iter().map(|panel| panel.name().to_owned()).collect();
-        tray::Shown { hidden: self.panel.borrow().hidden(), panels, active: stored.active() }
+        menu::Shown { hidden: self.panel.borrow().hidden(), panels, active: stored.active() }
     }
 
     /// Shows the panel or takes it off the screen. It comes back where it was.
@@ -650,7 +641,11 @@ impl Ui {
         if shown {
             self.place();
         }
-        self.window.set_visible(shown);
+        if shown && self.floating {
+            floating::show(&self.window);
+        } else {
+            self.window.set_visible(shown);
+        }
         println!("panel: {}", if shown { "shown" } else { "hidden" });
     }
 
@@ -827,12 +822,12 @@ impl Ui {
         let panel = self.panel.borrow();
         let mode = panel.mode();
         // The panel must never cover the desktop's question, or the window that explains it: "Deny" could be under it.
-        let asking = panel.is_asking() || self.setup.borrow().is_some();
+        let asking = panel.is_asking() || self.setup_window().is_some();
         // Nor the desktop's window for choosing a file. PointSlate's own windows it can cover: the user drags it out of
         // the way, and it stays above all windows while they do.
-        let layer = if asking || self.choosing.get() { Layer::Bottom } else { Layer::Top };
-        if self.floating && self.window.layer() != layer {
-            self.window.set_layer(layer);
+        let above = !asking && !self.choosing.get();
+        if self.floating && self.above.replace(above) != above {
+            floating::raise(&self.window, above);
         }
 
         let off = !matches!(mode, Mode::Ready | Mode::Preview);
@@ -864,7 +859,12 @@ fn maybe_sent(chord: Chord) -> String {
     format!("{chord} may have been sent. Check the app. The next press on the slate asks for the keyboard again.")
 }
 
+/// How long the computer has been asleep since it started.
+#[cfg(windows)]
+use pointslate_windows::system::asleep as time_asleep;
+
 /// How long the computer has been asleep since it started: one clock stops then, and the other doesn't.
+#[cfg(target_os = "linux")]
 fn time_asleep() -> Duration {
     use rustix::time::{ClockId, clock_gettime};
     let read = |clock| Duration::try_from(clock_gettime(clock)).unwrap_or_default();

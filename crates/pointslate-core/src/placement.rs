@@ -50,6 +50,16 @@ pub fn fit(scale: i32, grid: (u8, u8), padding: i32, (width, height): (i32, i32)
     scale.min(width * 1000 / full.0).min(height * 1000 / full.1).max(LEAST)
 }
 
+/// What a scale comes to where everything is this much larger, in percent. For a desktop that leaves that to its apps.
+pub const fn enlarged(scale: i32, percent: i32) -> i32 {
+    (scale * percent + 50) / 100
+}
+
+/// The other way: the scale to keep. Enlarged again, it is as near as a kept one can be, and then always the same.
+pub fn reduced(scale: i32, percent: i32) -> i32 {
+    if percent == 100 { scale } else { ((scale * 100 + percent / 2) / percent).clamp(*SCALES.start(), *SCALES.end()) }
+}
+
 /// The corner of the panel that the user took hold of, to make the panel larger or smaller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grip {
@@ -88,8 +98,13 @@ impl Grip {
         let room = (if self.left { end.0 } else { screen.0 - at.0 }, if self.top { end.1 } else { screen.1 - at.1 });
         let scale = ((wanted * 1000.0).round() as i32).clamp(*SCALES.start(), *SCALES.end());
         let scale = fit(scale, grid, padding, room);
-        let size = size_at(scale, grid, padding);
-        (scale, (if self.left { end.0 - size.0 } else { at.0 }, if self.top { end.1 - size.1 } else { at.1 }))
+        (scale, self.held(at, size, size_at(scale, grid, padding)))
+    }
+
+    /// Where the top left of the panel goes when it gets another size and the opposite corner stays where it is. `at` and
+    /// `size` are from before.
+    pub const fn held(self, at: (i32, i32), size: (i32, i32), new: (i32, i32)) -> (i32, i32) {
+        (if self.left { at.0 + size.0 - new.0 } else { at.0 }, if self.top { at.1 + size.1 - new.1 } else { at.1 })
     }
 
     /// The name of the pointer for it.

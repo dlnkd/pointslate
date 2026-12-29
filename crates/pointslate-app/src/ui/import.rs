@@ -248,7 +248,7 @@ impl Ui {
         name.grab_focus();
         self.review.replace(Some(Review { window: window.clone(), name, add, message, panel }));
         self.show_review();
-        window.present();
+        to_front(&window);
     }
 
     /// Whether the panel can be added under the name in the field, and why not if it can't.

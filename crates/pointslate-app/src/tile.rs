@@ -26,8 +26,7 @@ impl Trouble {
     /// A few words for the tile itself.
     fn hint(&self) -> &'static str {
         match self {
-            Self::Blocked(Problem::UnknownLayout | Problem::UnreportedLayout) => "Which layout?",
-            Self::Blocked(_) => "Not on this layout",
+            Self::Blocked(problem) => problem.hint(),
             Self::NoPlayer => "No player",
             Self::ChoosePlayer => "Choose player",
         }
@@ -274,8 +273,13 @@ mod tests {
     fn trouble_takes_the_place_of_the_action() {
         for button in Profile::browser().buttons() {
             let shown = |trouble| hint(button.action, Some(&trouble), Some("Elisa"));
-            assert_eq!(shown(Trouble::Blocked(Problem::NotOnLayout("Russian".to_owned()))), "Not on this layout");
-            assert_eq!(shown(Trouble::Blocked(Problem::UnknownLayout)), "Which layout?");
+            #[cfg(target_os = "linux")]
+            {
+                assert_eq!(shown(Trouble::Blocked(Problem::NotOnLayout("Russian".to_owned()))), "Not on this layout");
+                assert_eq!(shown(Trouble::Blocked(Problem::UnknownLayout)), "Which layout?");
+            }
+            #[cfg(windows)]
+            assert_eq!(shown(Trouble::Blocked(Problem::NotOnLayout)), "Not on this layout");
             assert_eq!(shown(Trouble::NoPlayer), "No player");
             assert_eq!(shown(Trouble::ChoosePlayer), "Choose player");
         }

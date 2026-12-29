@@ -14,7 +14,14 @@ impl Ui {
         }
         let (pictures, all) = (gtk::FileFilter::new(), gtk::FileFilter::new());
         pictures.set_name(Some("Images"));
-        pictures.add_mime_type("image/*");
+        if cfg!(windows) {
+            // Its window for files only knows their endings.
+            for ending in ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"] {
+                pictures.add_suffix(ending);
+            }
+        } else {
+            pictures.add_mime_type("image/*");
+        }
         all.set_name(Some("All files"));
         all.add_pattern("*");
         let filters = gio::ListStore::new::<gtk::FileFilter>();

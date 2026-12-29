@@ -1,6 +1,6 @@
 [package]
 name = "pointslate-app"
-description = "A floating panel of shortcuts for KDE Plasma"
+description = "A floating panel of shortcuts for KDE Plasma and Windows"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,17 +13,22 @@ name = "pointslate"
 path = "src/main.rs"
 
 [dependencies]
-ashpd.workspace = true
 futures-util.workspace = true
-glib-unix.workspace = true
 gtk.workspace = true
-gtk4-layer-shell.workspace = true
 pointslate-core.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd.workspace = true
+glib-unix.workspace = true
+gtk4-layer-shell.workspace = true
 reis.workspace = true
 rustix.workspace = true
 wayland-client.workspace = true
 wayland-protocols-plasma.workspace = true
 xkbcommon.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+pointslate-windows.workspace = true
 
 [lints]
 workspace = true

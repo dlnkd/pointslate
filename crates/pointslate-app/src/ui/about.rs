@@ -19,12 +19,12 @@ impl Ui {
             if let Some(token) = token {
                 window.set_startup_id(&token);
             }
-            window.present();
+            to_front(&window);
             return;
         }
         // Drawn here, like the tray's: by its name it is only found once PointSlate is installed.
         let picture = gtk::Image::builder().pixel_size(64).accessible_role(gtk::AccessibleRole::Presentation).build();
-        if let Ok(points) = tray::picture(ICON) {
+        if let Ok(points) = menu::picture(ICON) {
             let points = glib::Bytes::from_owned(points);
             picture.set_paintable(Some(&gdk::MemoryTexture::new(ICON, ICON, gdk::MemoryFormat::A8r8g8b8, &points, ICON as usize * 4)));
         }
@@ -42,7 +42,10 @@ impl Ui {
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 16);
         head.append(&picture);
         head.append(&names);
-        let what = line("A floating slate of shortcuts for KDE Plasma.", &[]);
+        let what = line(
+            if cfg!(windows) { "A floating slate of shortcuts for Windows." } else { "A floating slate of shortcuts for KDE Plasma." },
+            &[],
+        );
         let made = line("An AI coding assistant (Claude) wrote the code in PointSlate. dlnkd designed and tested it.", &[]);
         let license = line(
             "© 2026 dlnkd. PointSlate is free software under the MIT license, and comes without any warranty. It is built from other people's free software.",
@@ -73,6 +76,6 @@ impl Ui {
         if let Some(token) = token {
             window.set_startup_id(&token);
         }
-        window.present();
+        to_front(&window);
     }
 }

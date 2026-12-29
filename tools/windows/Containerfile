@@ -1,0 +1,4 @@
+# Everything that the Windows build needs, on Linux.
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install --setopt=install_weak_deps=False rust cargo clippy rustfmt rust-std-static-x86_64-pc-windows-gnu mingw64-gcc mingw64-gtk4 \
+    mingw64-pkg-config mingw64-librsvg2 mingw64-gdk-pixbuf mingw32-nsis xorriso ImageMagick librsvg2-tools && dnf clean all

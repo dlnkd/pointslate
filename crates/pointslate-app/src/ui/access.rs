@@ -1,9 +1,43 @@
 //! Keyboard access: finding out whether the desktop can give it, asking for it in the setup window, and what
 //! follows when it comes or goes.
 
+use ashpd::WindowIdentifier;
+
 use super::*;
+use crate::keyboard::{Refusal, Remember};
+use crate::store::Permission;
+
+/// What the setup window says before the desktop asks.
+const RATIONALE: &str = "To press shortcuts for you, PointSlate needs your desktop's permission to use the keyboard. Your desktop will ask you next, unless it remembers your answer.\n\n\
+                         It only asks for the keyboard, even if your desktop's question sounds like more. It doesn't ask to see your screen or what you type. \
+                         The permission ends when you quit, unless you choose below that you don't want to be asked again.\n\n\
+                         A shortcut goes to the window that has the keyboard, usually the one you clicked last.";
+const STILL: &str = "You can still edit and preview this slate.";
+
+/// The setup window, while it is open.
+pub(super) type State = RefCell<Option<Setup>>;
+
+/// The window that explains keyboard access before the desktop asks for it.
+pub(super) struct Setup {
+    window: gtk::ApplicationWindow,
+    text: gtk::Label,
+    /// Whether the desktop's permission is for the next start too.
+    remember: gtk::CheckButton,
+    later: gtk::Button,
+    enable: gtk::Button,
+    /// Why the last request failed.
+    problem: RefCell<Option<String>>,
+    /// Whether the button that asks was pressed. It is switched off while the desktop is asked, and the keyboard,
+    /// which was on it, is on nothing then.
+    asked: Cell<bool>,
+}
 
 impl Ui {
+    /// The setup window, if it is open.
+    pub(super) fn setup_window(&self) -> Option<gtk::ApplicationWindow> {
+        self.setup.borrow().as_ref().map(|setup| setup.window.clone())
+    }
+
     /// After a start: uses the permission that the user let PointSlate remember, if there is one. The desktop doesn't ask
     /// then, and no window opens.
     pub(super) fn resume_access(self: &Rc<Self>) {
@@ -20,7 +54,7 @@ impl Ui {
         // remembered already. The user can close the window while the desktop is asked, so this is read first.
         let wanted = self.setup.borrow().as_ref().map(|setup| setup.remember.is_active());
         let known = store::permission().filter(|_| wanted != Some(false));
-        let window = self.setup.borrow().as_ref().map(|setup| setup.window.clone());
+        let window = self.setup_window();
         let parent = match window {
             Some(window) => WindowIdentifier::from_native(&window).await,
             None => None,
@@ -101,6 +135,43 @@ impl Ui {
             }
         };
         keyboard.watch(closed, notify).await;
+    }
+
+    /// The part of the editing window that lets the user take back that PointSlate remembers the permission. `next` gets
+    /// the keyboard after that.
+    pub(super) fn permission_row(self: &Rc<Self>, next: &gtk::Button) -> gtk::Box {
+        // Only there while there is something to forget.
+        let permission = gtk::Label::builder()
+            .label("PointSlate doesn't ask for the keyboard when it starts.")
+            .wrap(true)
+            .max_width_chars(24)
+            .xalign(0.0)
+            .hexpand(true)
+            .build();
+        let forget = gtk::Button::with_mnemonic("For_get permission");
+        forget.set_tooltip_text(Some("The next start of PointSlate asks for the permission again"));
+        forget.set_valign(gtk::Align::Center);
+        let permission_row = gtk::Box::builder().spacing(12).visible(store::permission().is_some()).build();
+        permission_row.append(&permission);
+        permission_row.append(&forget);
+        let (ui, next) = (Rc::downgrade(self), next.downgrade());
+        forget.connect_clicked(move |forget| {
+            let Some(ui) = ui.upgrade() else { return };
+            ui.forget_permission();
+            if store::permission().is_some() {
+                permission.set_label("The permission couldn't be forgotten.");
+                aloud::say(&permission, "The permission couldn't be forgotten.");
+                return;
+            }
+            permission.set_label("PointSlate asks for the keyboard at its next start.");
+            aloud::say(&permission, "PointSlate asks for the keyboard at its next start.");
+            // The keyboard was on the button that goes.
+            if let Some(next) = next.upgrade() {
+                next.grab_focus();
+            }
+            forget.set_visible(false);
+        });
+        permission_row
     }
 
     /// The next start asks again.
@@ -190,12 +261,12 @@ impl Ui {
     /// the next press.
     pub(super) fn enable(self: &Rc<Self>) {
         let ui = self.clone();
-        let window = self.setup.borrow().as_ref().map(|setup| setup.window.clone());
+        let window = self.setup_window();
         let explained = self.panel.borrow().is_supported();
         glib::spawn_future_local(async move {
             let supported = ui.clone().check_support().await;
             // The check can take a while. If the user closed the window meanwhile, they no longer want to be asked.
-            let waiting = ui.setup.borrow().as_ref().map(|setup| setup.window.clone()) == window;
+            let waiting = ui.setup_window() == window;
             if supported && explained && waiting {
                 if let Some(setup) = &*ui.setup.borrow() {
                     setup.problem.take();
@@ -278,7 +349,7 @@ impl Ui {
         };
         self.refresh_setup();
         self.back_to_enable();
-        window.present();
+        to_front(&window);
     }
 
     /// Says in the setup window, if it is open, what stands between the user and the shortcuts.

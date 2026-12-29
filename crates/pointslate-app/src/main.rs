@@ -1,20 +1,37 @@
-//! PointSlate: a floating panel of shortcuts for KDE Plasma. It comes with a Browser panel and a Listening one, and keeps up to twelve.
+//! PointSlate: a floating panel of shortcuts for KDE Plasma and Windows. It comes with a Browser panel and a Listening one, and keeps up to twelve.
+// No terminal opens with it.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+/// A Windows program has nowhere to print to but a file of its own.
+#[cfg(windows)]
+macro_rules! println {
+    ($($what:tt)*) => { pointslate_windows::system::print(format_args!($($what)*)) };
+}
 
 mod aloud;
 mod arrange;
+#[cfg_attr(windows, path = "windows/chord.rs")]
 mod chord;
 mod editor;
+#[cfg_attr(windows, path = "windows/floating.rs")]
+mod floating;
 mod icon;
 mod images;
 mod input;
+#[cfg_attr(windows, path = "windows/keyboard.rs")]
 mod keyboard;
+mod menu;
+#[cfg(target_os = "linux")]
 mod modifiers;
 mod paint;
 mod panels;
+#[cfg_attr(windows, path = "windows/players.rs")]
 mod players;
 mod store;
+#[cfg(target_os = "linux")]
 mod strike;
 mod tile;
+#[cfg_attr(windows, path = "windows/tray.rs")]
 mod tray;
 mod ui;
 
@@ -39,10 +56,33 @@ pub fn version() -> String {
     }
 }
 
+#[cfg(windows)]
+fn main() -> glib::ExitCode {
+    use pointslate_windows::{host, system};
+    system::prepare();
+    if std::env::args_os().len() < 2 {
+        // Starting PointSlate again only reaches the copy that is running, which shows its panel.
+        if host::is_second() {
+            return glib::ExitCode::SUCCESS;
+        }
+        // For a report of a problem: only what happened since the last start.
+        system::print_to(&store::folder().join("log.txt"));
+    }
+    // GLib would look for other copies over a bus that Windows doesn't have.
+    let app = gtk::Application::builder().application_id(APP_ID).flags(gio::ApplicationFlags::NON_UNIQUE).build();
+    app.set_version(&version());
+    app.connect_startup(|_| ui::load_style());
+    app.connect_activate(ui::show);
+    app.connect_shutdown(|_| ui::leave());
+    app.run()
+}
+
 /// How long a start without a display waits for another program's answer: for a copy that is running, and then for the
 /// desktop's notifications.
+#[cfg(target_os = "linux")]
 const WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
+#[cfg(target_os = "linux")]
 fn main() -> glib::ExitCode {
     // As a Flatpak, PointSlate is given a Wayland session and nothing else. In a session without one it can't show
     // anything, not even why. Started with more than its name, as with --help, it goes on to what answers that.
@@ -78,6 +118,7 @@ fn main() -> glib::ExitCode {
 
 /// Says why PointSlate can't start, where it has no window to say it in: in the terminal, and through the desktop's
 /// notifications, which need none. Started from the desktop's menu, nothing else would be seen of it.
+#[cfg(target_os = "linux")]
 fn no_display() -> glib::ExitCode {
     use ashpd::desktop::notification::{Notification, NotificationProxy};
     use futures_util::future::{Either, select};

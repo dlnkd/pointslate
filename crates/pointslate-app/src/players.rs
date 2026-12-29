@@ -52,13 +52,16 @@ pub enum Outcome {
     Failed,
 }
 
-pub async fn connect() -> zbus::Result<zbus::Connection> {
+/// The way to the players: the session bus.
+pub type Bus = zbus::Connection;
+
+pub async fn connect() -> zbus::Result<Bus> {
     zbus::connection::Builder::session().method_timeout(ANSWER).build().await
 }
 
 /// Tells about the players that are running, and then about every change, in the order they happened. This only ends
 /// with the connection.
-pub async fn watch(bus: &zbus::Connection, mut tell: impl FnMut(Change)) -> zbus::Result<()> {
+pub async fn watch(bus: &Bus, mut tell: impl FnMut(Change)) -> zbus::Result<()> {
     let names = fdo::DBusProxy::new(bus).await?;
     // Only news about media players, so that nothing else on the bus wakes PointSlate up. It is asked for before the
     // list, so that nothing between the two is missed. What is in both is told twice.
@@ -113,7 +116,7 @@ async fn get(bus: &zbus::Connection, owner: &str, interface: &str, name: &str) -
 
 /// Asks the player at this connection whether it takes the command now, and only then sends it. The answers take a
 /// moment, so `still` says afterwards whether the command is still wanted.
-pub async fn send(bus: &zbus::Connection, owner: &str, command: Media, still: impl Fn() -> bool) -> Outcome {
+pub async fn send(bus: &Bus, owner: &str, command: Media, still: impl Fn() -> bool) -> Outcome {
     let flags = match can(bus, owner, command).await {
         Ok(flags) => flags,
         Err(outcome) => return outcome,

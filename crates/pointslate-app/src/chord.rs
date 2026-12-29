@@ -29,6 +29,16 @@ pub enum Problem {
     Modifiers,
 }
 
+impl Problem {
+    /// A few words for a tile.
+    pub const fn hint(&self) -> &'static str {
+        match self {
+            Self::UnknownLayout | Self::UnreportedLayout => "Which layout?",
+            Self::NotOnLayout(_) | Self::Modifiers => "Not on this layout",
+        }
+    }
+}
+
 /// A sentence without its full stop.
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {

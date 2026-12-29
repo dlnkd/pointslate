@@ -21,13 +21,7 @@ impl Message {
         let window = floating.then(|| {
             let window = gtk::ApplicationWindow::builder().application(app).title("PointSlate").resizable(false).build();
             window.add_css_class("message-window");
-            window.init_layer_shell();
-            window.set_namespace(Some("pointslate-message"));
-            window.set_layer(Layer::Top);
-            window.set_keyboard_mode(KeyboardMode::None);
-            window.set_anchor(Edge::Left, true);
-            window.set_anchor(Edge::Top, true);
-            window.set_exclusive_zone(-1);
+            floating::prepare(&window, "pointslate-message");
             window.set_child(Some(&label));
             window
         });
@@ -57,13 +51,9 @@ impl Ui {
             // Above the panel, or below it where there is no room.
             let above = spot.at.1 - AWAY - high;
             let top = if above >= 0 { above } else { (spot.at.1 + spot.panel.1 + AWAY).min(height - high) };
-            window.set_margin(Edge::Left, left);
-            window.set_margin(Edge::Top, top);
-            let screen = self.window.monitor();
-            if window.monitor() != screen {
-                window.set_monitor(screen.as_ref());
-            }
-            window.set_visible(true);
+            floating::follow(window, &self.window);
+            floating::put(window, self.screen_now().as_ref(), (left, top));
+            floating::show(window);
         } else {
             message.label.set_visible(true);
         }

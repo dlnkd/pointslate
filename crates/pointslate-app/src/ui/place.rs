@@ -11,7 +11,12 @@ pub(super) struct Drag {
     contact: Contact,
     /// The point of the panel that is under the pointer or the finger, and stays there.
     grab: (f64, f64),
-    /// If it has hold of a corner: which one, and the place and size of the panel from before.
+    /// Where the pointer was among all screens, where that can be known. Then none of what is below for the desktop's
+    /// delays is needed.
+    pointer: Option<(i32, i32)>,
+    /// Where the panel was when it was taken hold of.
+    start: (i32, i32),
+    /// If it has hold of a corner: which one, and the size of the panel from before.
     pull: Option<Pull>,
     /// Where the panel was before its last move.
     from: (i32, i32),
@@ -25,13 +30,29 @@ pub(super) struct Drag {
 #[derive(Clone, Copy, Debug)]
 struct Pull {
     grip: Grip,
-    at: (i32, i32),
     size: (i32, i32),
 }
 
 /// A scale for the log.
 fn percent(scale: i32) -> f64 {
     f64::from(scale) / 10.0
+}
+
+/// The smallest rectangle that has every screen in it.
+fn all_screens() -> gdk::Rectangle {
+    floating::screens().iter().map(|screen| screen.area).reduce(|a, b| a.union(&b)).unwrap_or(gdk::Rectangle::new(0, 0, 0, 0))
+}
+
+impl Screen {
+    /// Its width and height in GTK's points.
+    fn size(&self) -> (i32, i32) {
+        (self.area.width() / self.unit, self.area.height() / self.unit)
+    }
+
+    /// Where a place on it is among all screens.
+    fn global(&self, (x, y): (i32, i32)) -> (i32, i32) {
+        (self.area.x() + x * self.unit, self.area.y() + y * self.unit)
+    }
 }
 
 impl Ui {
@@ -58,12 +79,6 @@ impl Ui {
         }
     }
 
-    /// The screens that there are now.
-    pub(super) fn screens(&self) -> Vec<gdk::Monitor> {
-        let monitors = gtk::prelude::WidgetExt::display(&self.window).monitors();
-        monitors.iter::<gdk::Monitor>().flatten().filter(|monitor| monitor.is_valid() && monitor.connector().is_some()).collect()
-    }
-
     /// Several things change at once when a screen does. This waits for all of them.
     pub(super) fn place_soon(self: &Rc<Self>) {
         if !self.placing.replace(true) {
@@ -86,32 +101,30 @@ impl Ui {
             return;
         }
         let placement = self.placement.borrow().clone();
-        let screens = self.screens();
-        let named = |name: &str| screens.iter().find(|screen| screen.connector().is_some_and(|c| c == name)).cloned();
+        let screens = floating::screens();
+        let named = |name: &str| screens.iter().find(|screen| screen.name == name).cloned();
         let chosen = placement.screen.as_deref().and_then(named);
         // A panel that is already on that screen stays as it is: this takes it off the screen for a moment.
         let there = self.spot.borrow().screen.as_ref().map(|(name, _, _)| name.clone());
-        let there =
-            self.window.is_mapped() && there.is_some() && there == chosen.as_ref().and_then(gdk::Monitor::connector).map(String::from);
-        if self.window.monitor() != chosen && !there {
-            self.window.set_monitor(chosen.as_ref());
+        let there = self.window.is_mapped() && there.is_some() && there.as_ref() == chosen.as_ref().map(|screen| &screen.name);
+        if !there {
+            floating::assign(&self.window, chosen.as_ref());
         }
-        let screen = chosen.or_else(|| {
-            let surface = self.window.surface().filter(|_| self.window.is_mapped())?;
-            gtk::prelude::WidgetExt::display(&self.window).monitor_at_surface(&surface).filter(gdk::Monitor::is_valid)
-        });
+        let screen = chosen.or_else(|| floating::screen_of(&self.window).as_deref().and_then(named));
         // Nothing says so when a panel that was hidden comes back to the screen that it was on.
         let screen = screen.or_else(|| self.screen_now());
         // Until the panel is on a screen, it gets the place that it would have on the first one. That is right where
         // there is only one, and otherwise until the desktop has chosen.
-        let area = screen.as_ref().or(screens.first()).map(|screen| (screen.geometry().width(), screen.geometry().height()));
-        let screen = screen.zip(area).map(|(screen, (width, height))| (screen.connector().unwrap_or_default().into(), width, height));
+        let first = screen.as_ref().or(screens.first());
+        let area = first.map(Screen::size);
+        self.percent.set(first.map_or(100, |screen| screen.percent));
         let grid = grid_of(&self.profile.borrow());
-        let scale = area.map_or(placement.scale, |area| placement::fit(placement.scale, grid, placement.padding, area));
+        let wanted = placement::enlarged(placement.scale, self.percent.get());
+        let scale = area.map_or(wanted, |area| placement::fit(wanted, grid, placement.padding, area));
         let panel = placement::size_at(scale, grid, placement.padding);
         let at = area.map_or((0, 0), |area| placement.place.on(area, panel));
-        self.window.set_margin(Edge::Left, at.0);
-        self.window.set_margin(Edge::Top, at.1);
+        floating::put(&self.window, first, at);
+        let screen = screen.map(|screen| (screen.name.clone(), screen.size().0, screen.size().1));
         let spot = Spot { scale, panel, screen, at };
         let before = self.spot.replace(spot.clone());
         if spot != before {
@@ -154,8 +167,19 @@ impl Ui {
                 let (from, size) = (self.spot.borrow().at, self.spot.borrow().panel);
                 // A button that drags the panel does that in a corner too.
                 let grip = self.grip_at(position).filter(|_| self.any_tile_at(position.0, position.1).is_none());
-                let pull = grip.map(|grip| Pull { grip, at: from, size });
-                self.drag.set(Some(Drag { contact, grab: position, pull, from, waiting: false, shown: 0, moved: false }));
+                let pull = grip.map(|grip| Pull { grip, size });
+                let pointer = floating::pointer();
+                self.drag.set(Some(Drag {
+                    contact,
+                    grab: position,
+                    pointer,
+                    start: from,
+                    pull,
+                    from,
+                    waiting: false,
+                    shown: 0,
+                    moved: false,
+                }));
                 // While something is pressed, GTK only looks at the shape that this has, and not at the window's.
                 if let Some(pressed) = self.widgets_at(position.0, position.1).next() {
                     pressed.set_cursor_from_name(Some(grip.map_or("grabbing", Grip::cursor)));
@@ -181,26 +205,37 @@ impl Ui {
         }
     }
 
+    /// How far the pointer or the finger has gone since it took hold of the panel.
+    fn dragged(&self, drag: Drag, position: (f64, f64), time: u32) -> (f64, f64) {
+        if let Some((before, now)) = drag.pointer.zip(floating::pointer()) {
+            let unit = f64::from(self.screen_now().map_or(1, |screen| screen.unit));
+            return (f64::from(now.0 - before.0) / unit, f64::from(now.1 - before.1) / unit);
+        }
+        let old = drag.waiting || drag.moved && time.wrapping_sub(drag.shown).cast_signed() <= 0;
+        let base = if old { drag.from } else { self.spot.borrow().at };
+        let by = |base: i32, start: i32, position: f64, grab: f64| f64::from(base - start) + position - grab;
+        (by(base.0, drag.start.0, position.0, drag.grab.0), by(base.1, drag.start.1, position.1, drag.grab.1))
+    }
+
     fn drag_to(&self, mut drag: Drag, position: (f64, f64), time: u32) {
         let at = self.spot.borrow().at;
-        let old = drag.waiting || drag.moved && time.wrapping_sub(drag.shown).cast_signed() <= 0;
-        let base = if old { drag.from } else { at };
-        if let Some(Pull { grip, at: start, size }) = drag.pull {
-            let by = |base: i32, start: i32, position: f64, grab: f64| f64::from(base - start) + position - grab;
-            let by = (by(base.0, start.0, position.0, drag.grab.0), by(base.1, start.1, position.1, drag.grab.1));
-            self.pull_to(
-                drag,
-                grip.pull(by, (grid_of(&self.profile.borrow()), self.placement.borrow().padding), start, size, self.screen_size()),
-            );
+        let by = self.dragged(drag, position, time);
+        if let Some(Pull { grip, size }) = drag.pull {
+            let looks = (grid_of(&self.profile.borrow()), self.placement.borrow().padding);
+            let (scale, _) = grip.pull(by, looks, drag.start, size, self.screen_size());
+            // One that is kept as it is now, whatever the user wants the size of things to be on this screen.
+            let scale = placement::enlarged(placement::reduced(scale, self.percent.get()), self.percent.get());
+            let to = grip.held(drag.start, size, placement::size_at(scale, looks.0, looks.1));
+            self.pull_to(drag, (scale, to));
             return;
         }
-        let mut to = (base.0 + (position.0 - drag.grab.0).round() as i32, base.1 + (position.1 - drag.grab.1).round() as i32);
+        let mut to = (drag.start.0 + by.0.round() as i32, drag.start.1 + by.1.round() as i32);
         // On to the next screen, but not off all of them.
         if let Some(here) = self.screen_now() {
-            let (all, here, panel) = (self.all_screens(), here.geometry(), self.spot.borrow().panel);
+            let (all, panel) = (all_screens(), self.spot.borrow().panel);
             let within = |to: i32, start: i32, long: i32, panel: i32| to.min(start + long - panel).max(start);
-            to.0 = within(to.0, all.x() - here.x(), all.width(), panel.0);
-            to.1 = within(to.1, all.y() - here.y(), all.height(), panel.1);
+            to.0 = within(to.0, (all.x() - here.area.x()) / here.unit, all.width() / here.unit, panel.0);
+            to.1 = within(to.1, (all.y() - here.area.y()) / here.unit, all.height() / here.unit, panel.1);
         }
         if to == at {
             return;
@@ -240,18 +275,18 @@ impl Ui {
 
     fn move_to(&self, at: (i32, i32)) {
         self.spot.borrow_mut().at = at;
-        self.window.set_margin(Edge::Left, at.0);
-        self.window.set_margin(Edge::Top, at.1);
+        self.put(at);
+    }
+
+    pub(super) fn put(&self, at: (i32, i32)) {
+        floating::put(&self.window, self.screen_now().or_else(|| floating::screens().into_iter().next()).as_ref(), at);
     }
 
     /// GTK has just handed over what it drew, and the panel's new place with it. What the desktop reports after its
     /// answer here is measured from that place. The answer takes well under a millisecond.
     pub(super) fn drag_shown(&self) {
         if let Some(mut drag) = self.drag.get().filter(|drag| drag.waiting) {
-            let display = gtk::prelude::WidgetExt::display(&self.window);
-            // KWin puts the panel there after it has answered the first one.
-            display.sync();
-            display.sync();
+            floating::settle(&self.window);
             drag.waiting = false;
             drag.shown = (glib::monotonic_time() / 1000) as u32;
             self.drag.set(Some(drag));
@@ -274,12 +309,12 @@ impl Ui {
     fn drop_panel(self: &Rc<Self>) {
         let Some(drag) = self.stop_drag().filter(|drag| drag.moved) else { return };
         let (Some(here), (at, panel)) = (self.screen_now(), (self.spot.borrow().at, self.spot.borrow().panel)) else { return };
-        let area = here.geometry();
-        let screens = self.screens();
-        let middle = (area.x() + at.0 + panel.0 / 2, area.y() + at.1 + panel.1 / 2);
-        let target = screens.iter().find(|screen| screen.geometry().contains_point(middle.0, middle.1)).unwrap_or(&here);
-        let there = target.geometry();
-        let to = Place::At(area.x() + at.0 - there.x(), area.y() + at.1 - there.y()).on((there.width(), there.height()), panel);
+        let screens = floating::screens();
+        let middle = here.global((at.0 + panel.0 / 2, at.1 + panel.1 / 2));
+        let target = screens.iter().find(|screen| screen.area.contains_point(middle.0, middle.1)).unwrap_or(&here);
+        let corner = here.global(at);
+        let local = |corner: i32, start: i32| (corner - start) / target.unit;
+        let to = Place::At(local(corner.0, target.area.x()), local(corner.1, target.area.y())).on(target.size(), panel);
         if *target == here && to != at {
             self.move_to(to);
             // It was let go beyond the edge, so it isn't where the pointer left it.
@@ -292,11 +327,11 @@ impl Ui {
             placement.place = Place::At(to.0, to.1);
             // Not after it was only moved: it can be smaller than the user wants it, for want of room here.
             if drag.pull.is_some() {
-                placement.scale = scale;
+                placement.scale = placement::reduced(scale, self.percent.get());
             }
             // With one screen, the panel isn't for that one in particular.
             if several {
-                placement.screen = target.connector().map(String::from);
+                placement.screen = Some(target.name.clone());
             }
         });
         // Going to another screen takes the panel off this one, which GTK can't have while it handles the release.
@@ -304,14 +339,9 @@ impl Ui {
     }
 
     /// The screen that the panel was put on.
-    fn screen_now(&self) -> Option<gdk::Monitor> {
+    pub(super) fn screen_now(&self) -> Option<Screen> {
         let name = self.spot.borrow().screen.as_ref()?.0.clone();
-        self.screens().into_iter().find(|screen| screen.connector().is_some_and(|connector| connector == name))
-    }
-
-    /// The smallest rectangle that has every screen in it.
-    fn all_screens(&self) -> gdk::Rectangle {
-        self.screens().iter().map(gdk::Monitor::geometry).reduce(|a, b| a.union(&b)).unwrap_or(gdk::Rectangle::new(0, 0, 0, 0))
+        floating::screens().into_iter().find(|screen| screen.name == name)
     }
 
     /// Gives the panel the size that it has in [`Ui::spot`].
@@ -345,10 +375,10 @@ impl Ui {
     /// Updates the controls in the editing window.
     pub(super) fn show_placement(&self) {
         if let Some(editor) = &*self.editing.borrow() {
-            let text = |text: Option<glib::GString>| text.map(String::from).unwrap_or_default();
-            let screens: Vec<_> = self.screens().iter().map(|screen| (text(screen.connector()), text(screen.description()))).collect();
+            let screens: Vec<_> = floating::screens().into_iter().map(|screen| (screen.name, screen.description)).collect();
             let problem = self.unsaved.get().then_some("This couldn't be saved, so it only counts until you quit.");
-            editor.controls.show(&self.placement.borrow(), self.spot.borrow().scale, &screens, problem);
+            let actual = placement::reduced(self.spot.borrow().scale, self.percent.get());
+            editor.controls.show(&self.placement.borrow(), actual, &screens, problem);
         }
     }
 }

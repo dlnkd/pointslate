@@ -39,7 +39,7 @@ impl Ui {
             if let Some(token) = token {
                 open.window.set_startup_id(&token);
             }
-            open.window.present();
+            to_front(&open.window);
             return;
         }
         let intro = gtk::Label::builder()
@@ -90,38 +90,8 @@ impl Ui {
         let settings = gtk::Box::new(gtk::Orientation::Vertical, 14);
         settings.append(&place);
         settings.append(&media_row);
-        // Only there while there is something to forget.
-        let permission = gtk::Label::builder()
-            .label("PointSlate doesn't ask for the keyboard when it starts.")
-            .wrap(true)
-            .max_width_chars(24)
-            .xalign(0.0)
-            .hexpand(true)
-            .build();
-        let forget = gtk::Button::with_mnemonic("For_get permission");
-        forget.set_tooltip_text(Some("The next start of PointSlate asks for the permission again"));
-        forget.set_valign(gtk::Align::Center);
-        let permission_row = gtk::Box::builder().spacing(12).visible(store::permission().is_some()).build();
-        permission_row.append(&permission);
-        permission_row.append(&forget);
-        settings.append(&permission_row);
-        let (ui, next) = (Rc::downgrade(self), players.downgrade());
-        forget.connect_clicked(move |forget| {
-            let Some(ui) = ui.upgrade() else { return };
-            ui.forget_permission();
-            if store::permission().is_some() {
-                permission.set_label("The permission couldn't be forgotten.");
-                aloud::say(&permission, "The permission couldn't be forgotten.");
-                return;
-            }
-            permission.set_label("PointSlate asks for the keyboard at its next start.");
-            aloud::say(&permission, "PointSlate asks for the keyboard at its next start.");
-            // The keyboard was on the button that goes.
-            if let Some(next) = next.upgrade() {
-                next.grab_focus();
-            }
-            forget.set_visible(false);
-        });
+        #[cfg(target_os = "linux")]
+        settings.append(&self.permission_row(&players));
 
         // For a draft that can't be saved: it appears when saving has failed.
         let export = gtk::Button::builder().label("Export dra_ft…").use_underline(true).visible(false).build();
@@ -249,7 +219,7 @@ impl Ui {
         if let Some(token) = token {
             window.set_startup_id(&token);
         }
-        window.present();
+        to_front(&window);
     }
 
     /// The panel was clicked with the right button: that edits it, and the button that is there, if one is.
@@ -493,7 +463,7 @@ impl Ui {
             self.app.quit();
             return;
         };
-        window.present();
+        to_front(&window);
         let question = gtk::AlertDialog::builder()
             .modal(true)
             .message("Quit without saving?")
