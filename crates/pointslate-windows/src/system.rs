@@ -12,11 +12,14 @@ use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
 use windows::core::w;
 
 /// The first thing to do in the program. GTK draws the windows without the graphics card then: with it, their corners
-/// aren't see-through everywhere, and each window needs far more memory.
+/// aren't see-through everywhere, and each window needs far more memory. And Windows leaves it to PointSlate how large
+/// things are on each screen. It would stretch them otherwise, where a screen isn't like the main one or has changed.
 pub fn prepare() {
-    if std::env::var_os("GSK_RENDERER").is_none() {
-        // SAFETY: no other thread is running yet.
-        unsafe { std::env::set_var("GSK_RENDERER", "cairo") }
+    for (name, value) in [("GSK_RENDERER", "cairo"), ("GDK_WIN32_PER_MONITOR_HIDPI", "1")] {
+        if std::env::var_os(name).is_none() {
+            // SAFETY: no other thread is running yet.
+            unsafe { std::env::set_var(name, value) }
+        }
     }
 }
 

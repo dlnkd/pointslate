@@ -1,9 +1,9 @@
 //! The programs that play something, as Windows lists them for its own media controls: which ones there are, and one
 //! command at a time for one of them.
 //!
-//! A command goes to the player that was found when its name was shown. If that one closes, the command fails. A player
-//! is asked what it is called, whether it can do what a button wants, and whether it is playing. It is never asked what
-//! it plays.
+//! Many programs end what Windows knows as a player with every file, and begin another one. So a player here is the
+//! program: if it was chosen, it still is when it plays something again, which is not so on Linux. A player is asked
+//! what it is called, whether it can do what a button wants, and whether it is playing. It is never asked what it plays.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -56,7 +56,7 @@ pub type Bus = Rc<Link>;
 pub struct Link {
     windows: Windows,
     news: Arc<News>,
-    /// The ones that were told about, with the names that they have here. No two ever have the same owner.
+    /// The ones that were told about, with the names that they have here. No two have the same owner at a time.
     known: RefCell<Vec<(Player, Session)>>,
     count: Cell<u32>,
 }
@@ -131,10 +131,11 @@ impl Link {
                 continue;
             }
             self.count.set(self.count.get() + 1);
-            // The program's own name says which one it is, and a second one of the same program gets a number.
+            // The program's own name says which one it is, also the next time. Only one more at the same time gets a number,
+            // which no other ever has.
             let name = format!("{PREFIX}{}", session.app);
             let name = if known.iter().any(|(other, _)| other.name == name) { format!("{name} {}", self.count.get()) } else { name };
-            if let Some(player) = Player::new(&name, &self.count.get().to_string(), &session.title) {
+            if let Some(player) = Player::new(&name, &name, &session.title) {
                 known.push((player.clone(), session));
                 changes.push(Change::Appeared(player));
             }

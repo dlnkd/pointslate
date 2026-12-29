@@ -48,10 +48,16 @@ fn handle(window: &gtk::ApplicationWindow) -> Option<Handle> {
 }
 
 pub fn show(window: &gtk::ApplicationWindow) {
-    // It has to know that it floats before it is there.
-    let _ = handle(window);
-    // And not present(), which asks Windows for the keyboard.
+    // It has to know that it floats before it is there. And GTK puts it somewhere else when it shows it.
+    let before = handle(window).and_then(|handle| Some((handle, handle.place()?)));
+    // Not present(), which asks Windows for the keyboard.
     window.set_visible(true);
+    if let Some((handle, at)) = before {
+        // Windows tells GTK the size with every move, and GTK then keeps it, though what is in the window may need less
+        // room than the last time.
+        let (size, unit) = (window.preferred_size().1, window.scale_factor());
+        handle.fit(at, (size.width() * unit, size.height() * unit));
+    }
 }
 
 /// Gives an ordinary window the keyboard. GTK only asks for that in a way that Windows ignores while another program
@@ -59,6 +65,14 @@ pub fn show(window: &gtk::ApplicationWindow) {
 pub fn take_keyboard(window: &gtk::ApplicationWindow) {
     if let Some(handle) = Handle::of(window) {
         handle.take_keyboard();
+    }
+}
+
+/// Makes the text in the ordinary windows and the messages as large as the user wants things on the panel's screen, in
+/// percent. GTK leaves that to the program once it is told that screens can differ.
+pub fn enlarge_text(percent: i32) {
+    if let Some(settings) = gtk::Settings::default() {
+        settings.set_gtk_xft_dpi(96 * 1024 * percent / 100);
     }
 }
 

@@ -13,6 +13,7 @@ of that and doesn't stand in for it.
 
 Usage: tools/licenses.py <folder with the crates' sources> <folder for the texts> [<folder with Rust's own texts>]
        tools/licenses.py --check <folder with crates' sources>...     only say whether every crate has a text
+With --windows before all that, it is about the program for Windows, and the list in docs/third-party-windows.md.
 """
 import os
 import re
@@ -99,13 +100,18 @@ def wrong(sources, listed):
     without = [f"{name} {version}" for name, version in listed if not texts(there, name, version)[0]]
     if without:
         return "No license text of its own for: " + ", ".join(without) + ". Put each crate's text into packaging/licenses/<crate>-<version>/."
-    stale = sorted(set(os.listdir(KEPT)) - {f"{name}-{version}" for name, version in listed}) if os.path.isdir(KEPT) else []
+    # What is kept so far is for Linux.
+    stale = [] if LIST.endswith("-windows.md") else sorted(set(os.listdir(KEPT)) - {f"{name}-{version}" for name, version in listed}) if os.path.isdir(KEPT) else []
     if stale:
         return "packaging/licenses has texts for what isn't in the program: " + ", ".join(stale) + ". A new version of a crate needs its text looked at again."
     return None
 
 
 if __name__ == "__main__":
+    on_windows = sys.argv[1:2] == ["--windows"]
+    if on_windows:
+        del sys.argv[1]
+        LIST = os.path.join(ROOT, "docs", "third-party-windows.md")
     check = sys.argv[1:2] == ["--check"]
     if (check and len(sys.argv) < 3) or (not check and len(sys.argv) not in (3, 4)):
         raise SystemExit(__doc__)

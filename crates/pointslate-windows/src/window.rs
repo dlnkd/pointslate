@@ -12,9 +12,9 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOOWNERZORDER, SWP_NOSIZE, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WINDOW_EX_STYLE, WM_MOUSEACTIVATE,
-    WM_POINTERACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WINDOW_EX_STYLE,
+    WM_GETMINMAXINFO, WM_MOUSEACTIVATE, WM_POINTERACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::BOOL;
 
@@ -63,9 +63,22 @@ impl Handle {
 
     /// Puts its top left there.
     pub fn move_to(self, (x, y): (i32, i32)) {
-        use windows::Win32::UI::WindowsAndMessaging::SWP_NOZORDER;
         // SAFETY: only numbers go in.
         let _ = unsafe { SetWindowPos(self.0, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) };
+    }
+
+    /// Puts its top left there, and makes it as large as that.
+    pub fn fit(self, (left, top): (i32, i32), (width, height): (i32, i32)) {
+        // SAFETY: a window that is gone is an error, not a danger.
+        let _ = unsafe { SetWindowPos(self.0, None, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE) };
+    }
+
+    /// Where its top left is.
+    pub fn place(self) -> Option<(i32, i32)> {
+        let mut area = RECT::default();
+        // SAFETY: it writes to the place that it is given.
+        unsafe { GetWindowRect(self.0, &mut area) }.ok()?;
+        Some((area.left, area.top))
     }
 
     /// The name of the screen that has most of it.
@@ -103,6 +116,8 @@ unsafe extern "system" fn stay_behind(window: HWND, message: u32, w: WPARAM, l: 
             }
             LRESULT(0)
         }
+        // GTK would only allow the size that the window has. It then couldn't be made to fit something else before it shows.
+        WM_GETMINMAXINFO => LRESULT(0),
         // SAFETY: this is what Windows called this function with.
         _ => unsafe { DefSubclassProc(window, message, w, l) },
     }

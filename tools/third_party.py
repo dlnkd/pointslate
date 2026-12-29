@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Writes docs/third-party.md: every crate that PointSlate is built from, with its version and license, and whether it
 is in the program or only used to build it. From what Cargo builds for Linux on x86-64 with the locked versions: not
-from the lock file alone, which also has what other systems and unused features would need.
+from the lock file alone, which also has what other systems and unused features would need. And the same for Windows,
+in docs/third-party-windows.md.
 
-Usage: tools/third_party.py            write the list anew
-       tools/third_party.py --check    only say whether the list is up to date, for check.sh
+Usage: tools/third_party.py            write the lists anew
+       tools/third_party.py --check    only say whether the lists are up to date, for check.sh
 """
 import json
 import os
@@ -18,6 +19,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LIST = os.path.join(ROOT, "docs", "third-party.md")
 MANIFEST = os.path.join(ROOT, "packaging", "com.dlnkd.PointSlate.yml")
 TARGET = "x86_64-unknown-linux-gnu"
+WINDOWS = "x86_64-pc-windows-gnu"
+LIST_WINDOWS = os.path.join(ROOT, "docs", "third-party-windows.md")
 
 
 def cargo(*args):
@@ -27,10 +30,45 @@ def cargo(*args):
     return told.stdout
 
 
-def tree(edges):
+def tree(edges, target=TARGET):
     """The crates that Cargo reaches from the program along these kinds of edges, as (name, version)."""
-    lines = cargo("tree", "--locked", "--package", "pointslate-app", "--target", TARGET, "--edges", edges, "--prefix", "none", "--format", "{p}").splitlines()
+    lines = cargo("tree", "--locked", "--package", "pointslate-app", "--target", target, "--edges", edges, "--prefix", "none", "--format", "{p}").splitlines()
     return {(m[1], m[2]) for m in (re.match(r"(\S+) v(\S+)", line) for line in lines) if m}
+
+
+def windows():
+    packages = json.loads(cargo("metadata", "--format-version", "1", "--locked", "--filter-platform", WINDOWS))
+    own = {(p["name"], p["version"]) for p in packages["packages"] if p["id"] in packages["workspace_members"]}
+    license = {(p["name"], p["version"]): p["license"] or "not stated" for p in packages["packages"]}
+    inside = tree("normal,no-proc-macro", WINDOWS) - own
+    building = tree("normal,build", WINDOWS) - own - inside
+    rows = "".join(f"| {name} | {version} | {license[(name, version)]} | {'in the program' if (name, version) in inside else 'to build it'} |\n"
+                   for name, version in sorted(inside | building))
+    return f"""# What PointSlate for Windows is built from
+
+PointSlate itself is free software under the MIT license: the file `LICENSE` has its text. It is built from other
+people's free software. The license texts of all of it are in the folder `licenses` of the installed program.
+
+## Next to the program
+
+GTK 4 and the libraries that it needs, as Fedora builds them for Windows. `licenses/LIBRARIES.txt` in the installed
+program names each file with the package that it is from, its version and its license. Several are under the LGPL: they
+are files of their own, so that they can be replaced, and their sources are Fedora's source packages of those versions.
+
+## In the program
+
+Rust's standard library, of the Rust that Fedora has (MIT OR Apache-2.0, with parts under other licenses that its own
+notices name), and {len(inside)} crates. {len(building)} more crates are only used to build it.
+
+| Crate | Version | License | |
+|---|---|---|---|
+{rows}
+The pictures for buttons come from [Lucide](https://lucide.dev), under the ISC License, and some of those from Feather,
+under the MIT License.
+
+`tools/third_party.py` writes this page from what Cargo builds with the versions in `Cargo.lock`, and `check.sh` holds
+it against that.
+"""
 
 
 def page():
@@ -134,13 +172,14 @@ against that. `tools/licenses.py` puts the texts into the package while it is bu
 if __name__ == "__main__":
     if sys.argv[1:] not in ([], ["--check"]):
         raise SystemExit(__doc__)
-    wanted = page()
-    if sys.argv[1:] == ["--check"]:
-        have = open(LIST).read() if os.path.exists(LIST) else ""
-        if have != wanted:
-            raise SystemExit("docs/third-party.md isn't the list of what Cargo builds. Run tools/third_party.py and commit the result.")
-        print("The list of what PointSlate is built from is that of Cargo.lock.")
-    else:
-        with open(LIST, "w") as out:
-            out.write(wanted)
-        print("Wrote docs/third-party.md.")
+    for path, wanted in ((LIST, page()), (LIST_WINDOWS, windows())):
+        name = os.path.relpath(path, ROOT)
+        if sys.argv[1:] == ["--check"]:
+            have = open(path).read() if os.path.exists(path) else ""
+            if have != wanted:
+                raise SystemExit(f"{name} isn't the list of what Cargo builds. Run tools/third_party.py and commit the result.")
+            print(f"{name} is the list of what Cargo.lock has for it.")
+        else:
+            with open(path, "w") as out:
+                out.write(wanted)
+            print(f"Wrote {name}.")

@@ -41,6 +41,9 @@ pub fn show(window: &gtk::ApplicationWindow) {
     window.set_visible(true);
 }
 
+/// The desktop tells GTK itself how large text is.
+pub const fn enlarge_text(_: i32) {}
+
 /// Puts it above the other windows, or below them.
 pub fn raise(window: &gtk::ApplicationWindow, above: bool) {
     window.set_layer(if above { Layer::Top } else { Layer::Bottom });

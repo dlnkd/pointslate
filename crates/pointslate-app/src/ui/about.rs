@@ -19,7 +19,7 @@ impl Ui {
             if let Some(token) = token {
                 window.set_startup_id(&token);
             }
-            to_front(&window);
+            to_front(window);
             return;
         }
         // Drawn here, like the tray's: by its name it is only found once PointSlate is installed.

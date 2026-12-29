@@ -18,8 +18,14 @@ pub fn hear(signal: Signal) {
             ui.look_at_screens();
         }
         Signal::Screens => ui.look_at_screens(),
-        // The other window may have another keyboard layout.
-        Signal::Front => ui.draw(),
+        Signal::Front => {
+            // The taskbar comes before the panel when it is clicked, and stays there.
+            if ui.above.get() {
+                floating::raise(&ui.window, true);
+            }
+            // The other window may have another keyboard layout.
+            ui.draw();
+        }
         Signal::Clicked | Signal::Chosen(_) => {}
     }
 }

@@ -118,6 +118,7 @@ impl Ui {
         let first = screen.as_ref().or(screens.first());
         let area = first.map(Screen::size);
         self.percent.set(first.map_or(100, |screen| screen.percent));
+        floating::enlarge_text(self.percent.get());
         let grid = grid_of(&self.profile.borrow());
         let wanted = placement::enlarged(placement.scale, self.percent.get());
         let scale = area.map_or(wanted, |area| placement::fit(wanted, grid, placement.padding, area));
