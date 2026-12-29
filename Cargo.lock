@@ -716,7 +716,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "pointslate-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "ashpd",
  "futures-util",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "pointslate-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -783,7 +783,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "receiver"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gtk4",
 ]

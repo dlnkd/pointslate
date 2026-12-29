@@ -59,8 +59,7 @@ impl Ui {
         let parts = [head.upcast_ref::<gtk::Widget>(), what.upcast_ref(), made.upcast_ref(), links.upcast_ref(), license.upcast_ref()];
         let window = dialog(&self.app, "About PointSlate", &parts, &[&close]);
         gtk::prelude::GtkWindowExt::set_focus(&window, Some(&close));
-        let closing = window.clone();
-        close.connect_clicked(move |_| closing.close());
+        closes(&close, &window);
         let ui = Rc::downgrade(self);
         window.connect_close_request(move |_| {
             if let Some(ui) = ui.upgrade() {

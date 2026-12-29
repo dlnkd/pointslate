@@ -129,7 +129,7 @@ impl Controls {
         let note = match (problem, missing) {
             (Some(problem), _) => problem.to_owned(),
             (None, Some(missing)) => format!("{missing} isn't connected. The slate goes back to it when it is."),
-            // Less than one percent isn't worth a word: it can be from the file, which has whole ones.
+            // Less than one percent isn't worth a word: it can be from an older file, which has whole ones.
             (None, None) if actual + 10 <= placement.scale => {
                 "This screen has no room for the slate at the size you gave it, so it is smaller for now.".to_owned()
             }

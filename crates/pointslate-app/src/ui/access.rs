@@ -178,8 +178,7 @@ impl Ui {
             for button in [&later, &enable] {
                 button.update_relation(&[gtk::accessible::Relation::DescribedBy(&[text.upcast_ref()])]);
             }
-            let closing = window.clone();
-            later.connect_clicked(move |_| closing.close());
+            closes(&later, &window);
             let ui = Rc::downgrade(self);
             enable.connect_clicked(move |button| {
                 if let Some(ui) = ui.upgrade() {

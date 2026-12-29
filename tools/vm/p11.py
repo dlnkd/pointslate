@@ -21,7 +21,7 @@ def full():
     subprocess.run(["scp", "-q", *SSH[1:-1], f"{HOST}:/tmp/p11.png", f"{OUT}/p11-full.png"], check=True); return f"{OUT}/p11-full.png"
 def place(x, y, scale=100, screen="", start=True):
     """Starts PointSlate with this saved."""
-    sh(f"pkill -x pointslate; sleep .4; mkdir -p {STATE}"); d = json.dumps({"version": 4, "x": x, "y": y, "scale": scale, "padding": 16, "screen": screen}, separators=(",", ":")); sh(f"echo '{d}' > {STATE}/placement.json")
+    sh(f"pkill -x pointslate; sleep .4; mkdir -p {STATE}"); d = json.dumps({"version": 5, "x": x, "y": y, "scale": scale * 10, "padding": 16, "screen": screen}, separators=(",", ":")); sh(f"echo '{d}' > {STATE}/placement.json")
     if start: panel()
 def there(name, at, size, scale=1, png=None):
     """The panel can be seen where it says that it is, and that is the place wanted, in the screen's own pixels at this scale."""
@@ -53,7 +53,7 @@ def restart():
     one_screen(); fresh(); place(300, 100, 77); there("a new start: same place and size", (300, 100), spot()[1]); one = spot(); again(); ok("and once more", spot(), one)
     toggle(); again(); ok("hidden, and started again: the panel is there", bool(seen(shot(f"{OUT}/p11.png"))), True)
     sh("pkill -9 -x pointslate"); panel(); ok("after a crash: as before it", spot(), one)
-    place(500, 60, 200); large = spot(); kscreen(f"output.{ONE}.scale.2"); again(); small = spot(); ok("started at 200%: smaller, and whole", (small[2] < large[2], inside((640, 400), *small[:2]), saved()["scale"]), (True, True, 200)); kscreen(f"output.{ONE}.scale.1"); ok("back at 100%: as large as before, in its place", spot(), large)
+    place(500, 60, 200); large = spot(); kscreen(f"output.{ONE}.scale.2"); again(); small = spot(); ok("started at 200%: smaller, and whole", (small[2] < large[2], inside((640, 400), *small[:2]), saved()["scale"]), (True, True, 2000)); kscreen(f"output.{ONE}.scale.1"); ok("back at 100%: as large as before, in its place", spot(), large)
     place(500, 60, 200, ONE, start=False); kscreen(f"output.{ONE}.scale.2"); panel(); ok("the same on a screen chosen by name", spot()[2], small[2]); kscreen(f"output.{ONE}.scale.1"); ok("and large again", spot()[:3], large[:3])
     menu(); act("Reset size and position"); key("alt", "c"); time.sleep(.6); there("Reset size and position: the normal place", (830, 506), FULL); again(); there("and after a new start too", (830, 506), FULL)
 
@@ -85,7 +85,7 @@ def smaller():
     """T10 in its own words: the chosen screen is unplugged, and PointSlate starts with only a smaller one."""
     one_screen(); fresh(); kscreen(f"output.{ONE}.scale.2"); place(900, 500, 200, TWO); at, size, shown, name, area = spot(); ok("large on a screen that is gone, started on 640 x 400: smaller and whole, on the screen that is left", (name, area, inside(area, at, size), shown < 200), (ONE, (640, 400), True, True))
     menu(); shot(f"{OUT}/p11-smaller.png"); ok("the editing window says why", any("isn't connected. The slate goes back" in n for n in names()), True)
-    act("Reset size and position"); key("alt", "c"); time.sleep(.6); ok("Reset: the screen is forgotten", (saved()["screen"], saved()["scale"]), ("", 100)); kscreen(f"output.{ONE}.scale.1"); there("back at 100%: the normal place", (830, 506), FULL)
+    act("Reset size and position"); key("alt", "c"); time.sleep(.6); ok("Reset: the screen is forgotten", (saved()["screen"], saved()["scale"]), ("", 1000)); kscreen(f"output.{ONE}.scale.1"); there("back at 100%: the normal place", (830, 506), FULL)
 
 def unplug_():
     """T10's second half."""

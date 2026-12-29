@@ -307,6 +307,17 @@ fn has_stops(widget: &gtk::Widget) -> bool {
     false
 }
 
+/// Lets a button close the window that it is in. The button can't own the window: the window owns the button, and then
+/// neither would ever leave the memory.
+fn closes(button: &gtk::Button, window: &gtk::ApplicationWindow) {
+    let window = window.downgrade();
+    button.connect_clicked(move |_| {
+        if let Some(window) = window.upgrade() {
+            window.close();
+        }
+    });
+}
+
 /// Says whether the part of a window that scrolls may have the keyboard. GTK puts the keyboard on that part itself
 /// when nothing in it takes it, so that the arrow keys can scroll what is there. That is right while there is
 /// something to scroll. Otherwise it would be the first stop in a window that only has a text above its buttons, with

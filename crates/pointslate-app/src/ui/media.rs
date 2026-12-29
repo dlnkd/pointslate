@@ -198,9 +198,8 @@ impl Ui {
         let window = dialog(&self.app, "Media player", &parts, &[&cancel, &choose]);
         // With no player open the keyboard starts here, and a screen reader says the window's first line with it.
         cancel.update_relation(&[gtk::accessible::Relation::DescribedBy(&[text.upcast_ref()])]);
-        let closing = window.clone();
-        cancel.connect_clicked(move |_| closing.close());
-        let (ui, closing) = (Rc::downgrade(self), window.clone());
+        closes(&cancel, &window);
+        let (ui, closing) = (Rc::downgrade(self), window.downgrade());
         choose.connect_clicked(move |_| {
             let Some(ui) = ui.upgrade() else { return };
             let marked = ui.chooser.borrow().as_ref().and_then(|chooser| chooser.marked.borrow().clone());
@@ -214,7 +213,9 @@ impl Ui {
             if ui.players.borrow().turn() != before {
                 ui.send(Event::PlayerChanged);
             }
-            closing.close();
+            if let Some(window) = closing.upgrade() {
+                window.close();
+            }
         });
         let ui = Rc::downgrade(self);
         window.connect_close_request(move |_| {

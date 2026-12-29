@@ -69,13 +69,14 @@ def resize():
     for name, at in (("right", (r - 3, t + 110)), ("left", (l + 3, t + 110)), ("top", (l + 200, t + 3)), ("bottom", (l + 200, b - 3))):
         drag(at, (at[0] + 60, at[1] + 40)); got = box(); ok(f"the {name} edge moves it", near(got, (l + 60, t + 40, r + 60, b + 40), 1) or got, True); drag((at[0] + 60, at[1] + 40), at)
     drag((r - 4, b - 4), (r + 213, b + 107)); got = box(); shot(f"{OUT}/p25-large.png"); ok("the bottom right corner: larger, and the top left stays", near(got, (l, t, l + 651, t + 333), 3) or got, True)
-    ok("saved", 149 <= saved()["scale"] <= 151, True); w = where(); click(*w["tile"]); time.sleep(.4); ok("Address is where it looks, and works", (keys() - n, log("^tap")[-1].split(": ")[1]), (2, "Sent Ctrl+L."))
+    ok("saved", 1490 <= saved()["scale"] <= 1510, True); w = where(); click(*w["tile"]); time.sleep(.4); ok("Address is where it looks, and works", (keys() - n, log("^tap")[-1].split(": ")[1]), (2, "Sent Ctrl+L."))
     l, t, r, b = got; drag((l + 4, b - 4), (l + 164, b - 86)); got = box(); ok("the bottom left corner: smaller, and the top right stays", near((got[2], got[1], size(got)[0]), (r, t, 491), 4) or got, True)
     l, t, r, b = got; drag((l + 4, t + 4), (l - 150, t - 80)); got = box(); ok("the top left corner: larger, and the bottom right stays", near(got[2:], (r, b), 3) and size(got)[0] > 600 or got, True)
-    l, t, r, b = got; drag((r - 4, b - 4), (l + 20, t + 20)); got = box(); shot(f"{OUT}/p25-small.png"); ok("not smaller than its words can be read", (near(size(got), (304, 156), 2) or size(got), saved()["scale"]), (True, 70)); ok("the top left stays", near(got[:2], (l, t), 2), True)
+    l, t, r, b = got; drag((r - 4, b - 4), (l + 20, t + 20)); got = box(); shot(f"{OUT}/p25-small.png"); ok("not smaller than its words can be read", (near(size(got), (304, 156), 2) or size(got), saved()["scale"]), (True, 700)); ok("the top left stays", near(got[:2], (l, t), 2), True)
     drag((got[2] - 3, got[3] - 3), (W - 2, H - 2), steps=60); got = box(); ok("not off the screen", got[2] <= W and got[3] <= H and size(got)[0] > 500 or got, True)
-    ok("nothing sent, and the app kept the keyboard", (keys() - n, focus() - f), (2, 0)); want = box()
-    sh("pkill -x pointslate; sleep .4"); panel(); ok("it has that size after a new start", near(box(), want, 1), True)
+    ok("nothing sent, and the app kept the keyboard", (keys() - n, focus() - f), (2, 0)); drag((got[2] - 3, got[3] - 3), (got[2] - 104, got[3] - 55)); want = box()
+    left = [log("^panel: dropped")[-1].split()[n] for n in (3, 4)]; sh("pkill -x pointslate; sleep .4"); panel(); time.sleep(.5); again = log("^panel: at")[-1].split()
+    ok("a size between two whole percents", "." in left[1] or left, True); ok("after a new start it has exactly the place and size that it was left at", (box(), [again[2], again[4]]), (want, left)); print("     ", *left)
 
 def anon(): return round(int(sh("awk '/^RssAnon/{print $2}' /proc/$(pgrep -x pointslate)/status")) / 1024)
 def smooth():
@@ -84,6 +85,14 @@ def smooth():
     for wide in (694, 347, 911, 520, 1085, 390, 1200, 650, 955, 330, 800, 1130):
         l, t, r, b = box(); high = wide * 222 // 434; drag((r - 4, b - 4), (l + wide - 4, t + high - 4), steps=60); mem.append(anon())
     ok("the last size is the one that it was pulled to", near(size(box()), (1130, 578), 4) or box(), True); print("     ", mem, "MiB after each new size"); ok("the memory levels off", mem[-1] - mem[3] <= 8 or mem, True)
+
+def windows():
+    """A window that was closed leaves the memory: the editing window kept about 5 MiB each time."""
+    begin(allow=False); at = icon(); pick = lambda ups: (click(*at, which="right"), time.sleep(.7), [key("up") for _ in range(ups)], key("ret"), time.sleep(1.5))
+    for name, ups in (("editing window", 3), ("About window", 2)):
+        mem = []
+        for n in range(6): pick(ups); key("esc"); time.sleep(.8); mem.append(anon())
+        ok(f"the {name}, opened and closed six times", mem[-1] - mem[0] <= 4 or mem, True); print("     ", mem, "MiB after each time")
 
 def about():
     s = begin(); at = icon(); n = keys(); pick = lambda: (click(*at, which="right"), time.sleep(1), key("up"), key("up"), key("ret"), time.sleep(1.2))
@@ -354,5 +363,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "smooth": smooth, "about": about, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "smooth": smooth, "about": about, "windows": windows, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

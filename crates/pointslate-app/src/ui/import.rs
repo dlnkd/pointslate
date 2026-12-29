@@ -217,8 +217,7 @@ impl Ui {
         window.set_modal(true);
         window.set_destroy_with_parent(true);
 
-        let closing = window.clone();
-        cancel.connect_clicked(move |_| closing.close());
+        closes(&cancel, &window);
         let ui = Rc::downgrade(self);
         add.connect_clicked(move |_| {
             if let Some(ui) = ui.upgrade() {

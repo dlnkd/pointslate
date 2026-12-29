@@ -135,8 +135,7 @@ impl Ui {
         });
         on(&quit, Self::quit);
         on(&save, |ui| ui.save(|_| {}));
-        let closing = window.clone();
-        close.connect_clicked(move |_| closing.close());
+        closes(&close, &window);
         let ui = Rc::downgrade(self);
         window.connect_close_request(move |window| {
             let Some(ui) = ui.upgrade() else { return glib::Propagation::Proceed };

@@ -110,8 +110,7 @@ pub enum Place {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placement {
     pub place: Place,
-    /// As the user left it. On a small screen the panel can be smaller: see [`fit`]. The file has it in whole percents, as
-    /// it always did, so that older builds can read it: after the next start the panel can be a few pixels larger or smaller.
+    /// As the user left it. On a small screen the panel can be smaller: see [`fit`].
     pub scale: i32,
     /// The space around the buttons, in pixels at 100%.
     pub padding: i32,
@@ -158,7 +157,7 @@ impl Placement {
             Place::Corner(corner) => format!("\"corner\":\"{}\"", corner.name()),
             Place::At(x, y) => format!("\"x\":{x},\"y\":{y}"),
         };
-        format!("{{\"version\":4,{place},\"scale\":{},\"padding\":{},\"screen\":{screen}}}\n", (self.scale + 5) / 10, self.padding)
+        format!("{{\"version\":5,{place},\"scale\":{},\"padding\":{},\"screen\":{screen}}}\n", self.scale, self.padding)
     }
 
     /// Returns None for anything that no version of PointSlate writes. The panel then goes to its normal place.
@@ -172,28 +171,36 @@ impl Placement {
             let screen = Some(screen.text()?).filter(|name| !name.is_empty());
             Some(Self { place, scale, padding: PADDING, screen })
         };
-        let scale = |scale: &Tree| {
-            let tenths = scale.int().and_then(|n| i32::try_from(n).ok())?.checked_mul(10)?;
-            (LEAST..=*SCALES.end()).contains(&tenths).then_some(tenths)
+        // Since version 5 in tenths of a percent, and before that in whole percents.
+        let unit = |version: &Tree| match version.int()? {
+            5 => Some(1),
+            4 => Some(10),
+            _ => None,
+        };
+        let scale = |scale: &Tree, tenths: i32| {
+            let scale = scale.int().and_then(|n| i32::try_from(n).ok())?.checked_mul(tenths)?;
+            (LEAST..=*SCALES.end()).contains(&scale).then_some(scale)
         };
         let corner = |corner: Tree| corner.one_of(Corner::ALL, Corner::name).map(Place::Corner);
         // Nobody has a screen that is larger. What doesn't fit on this one is put right by [`Place::on`].
         let part = |number: &Tree| number.int().and_then(|n| i32::try_from(n).ok()).filter(|n| (0..=100_000).contains(n));
         let padding = |padding: &Tree| padding.int().and_then(|n| i32::try_from(n).ok()).filter(|n| PADDINGS.contains(n));
         if let Some([version, x, y, size, space, screen]) = tree()?.fields(["version", "x", "y", "scale", "padding", "screen"]) {
-            let placement = is(&version, 4).then(|| build(Place::At(part(&x)?, part(&y)?), scale(&size)?, screen))??;
+            let tenths = unit(&version)?;
+            let placement = build(Place::At(part(&x)?, part(&y)?), scale(&size, tenths)?, screen)?;
             return Some(Self { padding: padding(&space)?, ..placement });
         }
         if let Some([version, place, size, space, screen]) = tree()?.fields(["version", "corner", "scale", "padding", "screen"]) {
-            let placement = is(&version, 4).then(|| build(corner(place)?, scale(&size)?, screen))??;
+            let tenths = unit(&version)?;
+            let placement = build(corner(place)?, scale(&size, tenths)?, screen)?;
             return Some(Self { padding: padding(&space)?, ..placement });
         }
         // From a test build before 0.2.0, where the space around the buttons was always the same.
         if let Some([version, x, y, size, screen]) = tree()?.fields(["version", "x", "y", "scale", "screen"]) {
-            return is(&version, 3).then(|| build(Place::At(part(&x)?, part(&y)?), scale(&size)?, screen))?;
+            return is(&version, 3).then(|| build(Place::At(part(&x)?, part(&y)?), scale(&size, 10)?, screen))?;
         }
         if let Some([version, place, size, screen]) = tree()?.fields(["version", "corner", "scale", "screen"]) {
-            return is(&version, 3).then(|| build(corner(place)?, scale(&size)?, screen))?;
+            return is(&version, 3).then(|| build(corner(place)?, scale(&size, 10)?, screen))?;
         }
         // The three sizes that there were before.
         let old = |size: &Tree| match size.as_str()? {

@@ -73,7 +73,7 @@ fn all_of_the_panel_is_on_the_screen_wherever_it_was_put() {
 fn every_placement_comes_back_from_its_file() {
     let corners = Corner::ALL.iter().map(|&corner| Place::Corner(corner));
     for place in corners.chain([Place::At(0, 0), Place::At(3014, 1128)]) {
-        for scale in [250, 700, 1000, 1370, 3000] {
+        for scale in [250, 700, 1000, 1376, 3000] {
             for screen in [None, Some("DP-1".to_owned()), Some("odd \"name\" \\ é".to_owned())] {
                 let placement = Placement { place, scale, padding: 16, screen };
                 assert_eq!(Placement::from_json(placement.to_json().as_bytes()), Some(placement));
@@ -112,18 +112,18 @@ fn anything_else_is_refused() {
         good.clone() + "{}",
         "[]".to_owned(),
         "\0".repeat(good.len()),
-        changed("\"version\":4", "\"version\":5"),
-        changed("\"version\":4", "\"version\":3"),
-        changed("\"version\":4", "\"version\":\"4\""),
+        changed("\"version\":5", "\"version\":6"),
+        changed("\"version\":5", "\"version\":3"),
+        changed("\"version\":5", "\"version\":\"5\""),
         changed("\"corner\":\"bottom-right\"", "\"x\":1"),
         changed("\"corner\":\"bottom-right\"", "\"x\":-1,\"y\":1"),
         changed("\"corner\":\"bottom-right\"", "\"x\":1.5,\"y\":1"),
         changed("\"corner\":\"bottom-right\"", "\"x\":99999999999,\"y\":1"),
         changed("\"corner\":\"bottom-right\"", "\"x\":1,\"y\":1,\"corner\":\"top-left\""),
         changed("bottom-right", "middle"),
-        changed("\"scale\":100", "\"scale\":24"),
-        changed("\"scale\":100", "\"scale\":301"),
-        changed("\"scale\":100", "\"scale\":\"large\""),
+        changed("\"scale\":1000", "\"scale\":249"),
+        changed("\"scale\":1000", "\"scale\":3001"),
+        changed("\"scale\":1000", "\"scale\":\"large\""),
         changed("\"screen\":\"\"", "\"screen\":null"),
         changed("\"screen\":\"\"", "\"screen\":\"\\u202e\""),
         changed("\"screen\":\"\"", "\"screen\":\"\",\"more\":1"),
@@ -141,7 +141,7 @@ fn the_space_around_the_buttons_is_the_users_choice() {
     assert_eq!([4, 16, 80].map(|padding| full_size((3, 2), padding)), [(410, 198), (434, 222), (562, 350)]);
     assert_eq!(size_at(500, (3, 2), 80), (281, 175), "it gets smaller with the rest");
     let wide = Placement { padding: 40, scale: 900, place: Place::At(5, 6), screen: None };
-    assert_eq!(wide.to_json(), "{\"version\":4,\"x\":5,\"y\":6,\"scale\":90,\"padding\":40,\"screen\":\"\"}\n");
+    assert_eq!(wide.to_json(), "{\"version\":5,\"x\":5,\"y\":6,\"scale\":900,\"padding\":40,\"screen\":\"\"}\n");
     assert_eq!(Placement::from_json(wide.to_json().as_bytes()), Some(wide.clone()));
     for bad in ["3", "81", "-4", "4.5", "\"16\""] {
         let file = wide.to_json().replace("\"padding\":40", &format!("\"padding\":{bad}"));
@@ -152,10 +152,25 @@ fn the_space_around_the_buttons_is_the_users_choice() {
 }
 
 #[test]
-fn the_file_has_whole_percents_as_older_builds_expect() {
-    for (scale, percent) in [(1004, 100), (1005, 101), (2949, 295), (3000, 300), (700, 70)] {
-        let file = Placement { scale, ..Placement::default() }.to_json();
-        assert!(file.contains(&format!("\"scale\":{percent},")), "{file}");
-        assert_eq!(Placement::from_json(file.as_bytes()).map(|placement| placement.scale), Some(percent * 10));
+fn the_file_has_the_size_exactly_as_the_user_left_it() {
+    for scale in [250, 1003, 2949, 3000] {
+        for place in [Place::At(7, 8), Place::Corner(Corner::TopRight)] {
+            let left = Placement { scale, place, ..Placement::default() };
+            assert_eq!(Placement::from_json(left.to_json().as_bytes()), Some(left));
+        }
+    }
+}
+
+#[test]
+fn the_whole_percents_of_version_4_still_count() {
+    let file = br#"{"version":4,"x":5,"y":6,"scale":90,"padding":40,"screen":""}"#;
+    assert_eq!(Placement::from_json(file), Some(Placement { padding: 40, scale: 900, place: Place::At(5, 6), screen: None }));
+    let file = br#"{"version":4,"corner":"bottom-right","scale":300,"padding":16,"screen":""}"#;
+    assert_eq!(Placement::from_json(file), Some(Placement { scale: 3000, ..Placement::default() }));
+    for bad in [
+        r#"{"version":4,"x":5,"y":6,"scale":900,"padding":40,"screen":""}"#,
+        r#"{"version":5,"x":5,"y":6,"scale":90,"padding":40,"screen":""}"#,
+    ] {
+        assert_eq!(Placement::from_json(bad.as_bytes()), None, "the one's unit in the other's file");
     }
 }
