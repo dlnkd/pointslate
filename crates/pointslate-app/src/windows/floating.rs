@@ -6,6 +6,11 @@ use gtk::gdk;
 use gtk::prelude::*;
 use pointslate_windows::window::{self, Handle};
 
+/// The pointer where the panel can be dragged, and while it is. Windows has no hands for that, and GTK shows no pointer at
+/// all when it is asked for one that isn't there.
+pub const GRAB: &str = "move";
+pub const GRABBING: &str = "move";
+
 /// A screen that is in use.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screen {

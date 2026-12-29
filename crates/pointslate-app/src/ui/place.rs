@@ -153,8 +153,8 @@ impl Ui {
     /// around the buttons drags it.
     fn point(&self, position: (f64, f64)) {
         let cursor = match self.any_tile_at(position.0, position.1) {
-            Some(tile) => self.drags(tile).then_some("grab"),
-            None => Some(self.grip_at(position).map_or("grab", Grip::cursor)),
+            Some(tile) => self.drags(tile).then_some(floating::GRAB),
+            None => Some(self.grip_at(position).map_or(floating::GRAB, Grip::cursor)),
         };
         self.window.set_cursor_from_name(cursor);
     }
@@ -183,7 +183,7 @@ impl Ui {
                 }));
                 // While something is pressed, GTK only looks at the shape that this has, and not at the window's.
                 if let Some(pressed) = self.widgets_at(position.0, position.1).next() {
-                    pressed.set_cursor_from_name(Some(grip.map_or("grabbing", Grip::cursor)));
+                    pressed.set_cursor_from_name(Some(grip.map_or(floating::GRABBING, Grip::cursor)));
                     self.held.replace(Some(pressed));
                 }
                 self.hush();

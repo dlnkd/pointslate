@@ -5,6 +5,10 @@ use gtk::prelude::*;
 use gtk::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+/// The pointer where the panel can be dragged, and while it is.
+pub const GRAB: &str = "grab";
+pub const GRABBING: &str = "grabbing";
+
 /// A screen that is in use.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Screen {
