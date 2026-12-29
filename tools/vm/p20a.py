@@ -150,7 +150,7 @@ def order():
     ok("in the draft the arrow keys go to the button on that side", steps, [B[1], B[4], B[3], B[0]]); time.sleep(.3); box = p14.draft_box(); x, y = p14.cell(box, 0); px = Image.open(f"{OUT}/p14.png").convert("RGB").load(); ring = (0xb3, 0xd9, 0xfe)
     ok("the draft's button that has the keyboard has a ring around it", ring in [px[x - 50 - d, y] for d in range(1, 9)], True); key("spc"); time.sleep(.3); act("Rose"); act(B[0]); time.sleep(.3)
     key("esc"); time.sleep(1); ok("Escape asks about the change, with the keyboard on the answer that keeps it", focused(), "button|Keep editing"); key("tab"); key("ret"); time.sleep(1); ok("Discard closes the window", frames(), ["PointSlate"])
-    s = where(); click(*s["tile"]); time.sleep(1.3); ok("the window before the desktop's question starts on Not now", (focused(), around()), ("button|Not now", ["Not now", "Enable shortcuts"])); key("esc"); time.sleep(.8); ok("and Escape is Not now", (frames(), log("^access")), (["PointSlate"], []))
+    s = where(); click(*s["tile"]); time.sleep(1.3); ok("the window before the desktop's question starts on Not now", (focused(), around()), ("button|Not now", ["Not now", "Enable shortcuts", "Don't ask again at the next start"])); key("esc"); time.sleep(.8); ok("and Escape is Not now", (frames(), log("^access")), (["PointSlate"], []))
 
 def orca(on):
     """Starts Orca with a log of what it says, or stops it. Its speech service doesn't end by itself when Orca is stopped, and the next Orca would wait for it."""

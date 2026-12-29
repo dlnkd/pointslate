@@ -115,26 +115,26 @@ for n in range(desk.get_child_count()):
 KEPT = f"{STATE}/permission"
 def box_(): return sh(f"echo {base64.b64encode(TICKED.encode()).decode()} | base64 -d | timeout 20 python3 -")
 def file(): return sh(f"stat -c %a {KEPT} 2>/dev/null; true")
-def start(): sh("pkill -x pointslate; sleep .5"); panel(); time.sleep(1.8); return portal("request"), portal("session"), "Set up shortcuts" in names()
+def again(): sh("pkill -x pointslate; sleep .5"); panel(); time.sleep(1.8); return portal("request"), portal("session"), "Set up shortcuts" in names()
 def press(s): click(400, 200); n = keys(); click(*s["tile"]); time.sleep(.6); return keys() - n
 def ask(s): click(*s["tile"]); time.sleep(1.2)
 def enable(): act("Enable shortcuts"); time.sleep(2.3); return portal("request")
 def remember():
     """The permission that the user lets PointSlate keep: the next start has it without a question, until it is forgotten or the desktop doesn't know it."""
     fresh(); sh(f"rm -f {KEPT}"); s = where(); ask(s); ok("the box is there, and off", box_(), "False"); ok("without it the desktop asks", enable(), 1); key("alt", "a"); time.sleep(1.6)
-    ok("and nothing is kept", (press(s), file()), (2, "")); ok("so the next start has no permission, and asks nothing by itself", start(), (0, 0, False))
+    ok("and nothing is kept", (press(s), file()), (2, "")); ok("so the next start has no permission, and asks nothing by itself", again(), (0, 0, False))
     ask(s); key("shift", "tab"); key("spc"); time.sleep(.4); ok("the keyboard can tick it", box_(), "True"); shot(f"{OUT}/p25-remember.png"); ok("ticked, the desktop still asks", enable(), 1); shot(f"{OUT}/p25-remember-plasma.png"); key("alt", "a"); time.sleep(1.6)
     ok("it works, and what is kept is for this user only", (press(s), file()), (2, "600"));
-    for n in (1, 2): ok(f"start {n}: no question and no window, and the first press sends", (start(), press(s)), ((0, 1, False), 2))
+    for n in (1, 2): ok(f"start {n}: no question and no window, and the first press sends", (again(), press(s)), ((0, 1, False), 2))
     word = sh(f"head -1 {KEPT}"); ok("the desktop's word for it isn't in the log", (len(word) > 8, log(word)), (True, []))
     end_access(); time.sleep(.5); ok("End in Plasma's tray ends it", (portal("session"), press(s), "Set up shortcuts" in names(), box_()), (0, 0, True, "True")); key("esc"); time.sleep(.6)
-    ok("the next start has it again", start(), (0, 1, False)); quiet()
+    ok("the next start has it again", again(), (0, 1, False)); quiet()
 def forget():
     """The same, from the other end: how such a permission goes."""
     fresh(); sh(f"rm -f {KEPT}"); s = where(); ask(s); key("alt", "d"); enable(); key("alt", "a"); time.sleep(1.6); ok("there is one", file(), "600")
     menu(); shot(f"{OUT}/p25-forget.png"); act("Forget permission"); ok("forgotten", (file(), "PointSlate asks for the keyboard at its next start." in names(), "Forget permission" in names()), ("", True, False)); shot(f"{OUT}/p25-forgotten.png"); close()
-    ok("it lasts until the end", press(s), 2); ok("and the next start has none", start(), (0, 0, False)); menu(); ok("nothing to forget: the button isn't there", "Forget permission" in names(), False); close()
-    sh(f"printf '00000000-0000-4000-8000-000000000000\\nreports\\n' > {KEPT}"); ok("one that the desktop doesn't know: it asks at the start", start(), (1, 1, False)); key("alt", "d"); time.sleep(1.5)
+    ok("it lasts until the end", press(s), 2); ok("and the next start has none", again(), (0, 0, False)); menu(); ok("nothing to forget: the button isn't there", "Forget permission" in names(), False); close()
+    sh(f"printf '00000000-0000-4000-8000-000000000000\\nreports\\n' > {KEPT}"); ok("one that the desktop doesn't know: it asks at the start", again(), (1, 1, False)); key("alt", "d"); time.sleep(1.5)
     ok("No there: it is forgotten, and no window opens", (file(), "Set up shortcuts" in names(), sh("pgrep -c -x pointslate")), ("", False, "1")); ask(s); ok("a press asks as ever, with the box off", box_(), "False")
     key("alt", "d"); enable(); key("alt", "a"); time.sleep(1.6); end_access(); ask(s); key("alt", "d"); time.sleep(.3); ok("the box taken off: the desktop asks again", (box_(), enable()), ("False", 1)); key("alt", "a"); time.sleep(1.6); ok("and nothing is kept any more", (press(s), file()), (2, ""))
     quiet()

@@ -21,7 +21,7 @@ Nothing is sent while the screen is locked or the editing window is open. After 
 
 ### If you don't want to be asked at every start
 
-Tick **Don't ask again at the next start** in the window that explains the permission, before you press Enable shortcuts. Plasma's question then has a box of its own, for allowing it in future sessions. Leave that one ticked. From the next start on, the slate works at once.
+Tick **Don't ask again at the next start** in the window that explains the permission, before you press Enable shortcuts. Plasma's question then has a box of its own, for allowing it in future sessions. Leave that one ticked. The box in PointSlate's window is the one that counts: Plasma 6.6 remembers the permission even without its own. From the next start on, the slate works at once.
 
 - **To be asked again,** open the editing window and press **Forget permission**. The permission you have now lasts until you quit.
 - **Choosing End in Plasma's tray icon** ends the permission for now only. The next start has it again, unless you forget it.
