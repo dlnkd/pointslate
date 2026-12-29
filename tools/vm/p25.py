@@ -94,6 +94,15 @@ def windows():
         for n in range(6): pick(ups); key("esc"); time.sleep(.8); mem.append(anon())
         ok(f"the {name}, opened and closed six times", mem[-1] - mem[0] <= 4 or mem, True); print("     ", mem, "MiB after each time")
 
+def photos():
+    """Photos as large as a camera's, chosen and saved: what it took to read them doesn't stay. This is for the Flatpak, which sets how memory is given back."""
+    ramp = Image.linear_gradient("L").resize((4000, 6000)); Image.merge("RGB", (ramp, ramp.rotate(180), ramp)).save(f"{OUT}/photo1.jpg"); Image.merge("RGB", (ramp, ramp, ramp.rotate(180))).save(f"{OUT}/photo2.jpg")
+    for name in ("photo1.jpg", "photo2.jpg"): subprocess.run(["scp", "-q", "-i", os.environ["PS_VM_KEY"], f"{OUT}/{name}", os.environ["PS_VM_SSH"] + ":ps/"], check=True)
+    begin(allow=False); mem = []
+    for one, other in (("photo1.jpg", "photo2.jpg"), ("photo2.jpg", "photo1.jpg")):
+        at = icon(); click(*at, which="right"); time.sleep(.7); [key("up") for _ in range(3)]; key("ret"); time.sleep(1.5); act(first()); image("slate", one); time.sleep(1); image("button", other); time.sleep(1); store(); close(); time.sleep(.5); mem.append(anon())
+    ok("four photos were chosen", sum("one was chosen" in line for line in log("^images")), 4); ok("only the two that are shown stay in the memory", mem[-1] <= 42 or mem, True); print("     ", mem, "MiB after each time")
+
 def about():
     s = begin(); at = icon(); n = keys(); pick = lambda: (click(*at, which="right"), time.sleep(1), key("up"), key("up"), key("ret"), time.sleep(1.2))
     pick(); shot(f"{OUT}/p25-about.png"); got = names(); version = sh(RUN + " --version").removeprefix("pointslate ")
@@ -363,5 +372,5 @@ for n in range(desk.get_child_count()):
         for o in walk(desk.get_child_at_index(n)):
             if o.get_role_name() in ('spin button', 'slider') and WHICH: o.get_value_iface().set_current_value(COUNT)"""
 
-parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "smooth": smooth, "about": about, "windows": windows, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
+parts = {"tray": tray, "drag": dragged, "corners": corners, "resize": resize, "smooth": smooth, "about": about, "windows": windows, "photos": photos, "record": record, "send": send, "colors": colors, "steady": steady, "steady12": steady12, "right": right, "wide": wide, "handle": handle, "pictures": pictures, "through": through, "player": player, "hand": hand, "narrow": narrow, "noicon": noicon, "ink": ink, "icons": icons, "over": over, "blank": blank, "says": says_, "edit": edit, "many": many, "columns": columns, "lock": lock}
 if __name__ == "__main__": run(parts, sys.argv[1:])

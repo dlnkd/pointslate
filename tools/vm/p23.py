@@ -87,7 +87,7 @@ def update():
     print("      the build from before answers: " + " / ".join(old_says), flush=True)
     # Made its own with that build: a button changed, a second panel from it with another change, that one in use and exported, and the panel large in another corner.
     p15.once(s); open_(); press("Duplicate"); time.sleep(.8); name_("Work"); key("ret"); time.sleep(.8)
-    p15.change(s, 4, "Bookmark"); p15.save(); export("work.json"); told = window()["said"]; close(); end(); p11.place(20, 300, 130); work = good("work.json", fetch("work.json"))
+    p15.change(s, 4, "Bookmark"); p15.save(); export("work.json"); told = window()["said"]; close(); end(); p11.place(20, 300, 130, version=4); work = good("work.json", fetch("work.json"))
     before, look = held(), shown(); shot(f"{OUT}/p23-1-before.png")
     ok("made its own with that build: a panel of its own in use, with two buttons changed, larger and in another place. A copy of that panel is in a file",
        (before[1], look, told, work["name"], [b["label"] for b in work["buttons"]]), ((4, 1, ["Browser", "Work", "Listening"]), (WORK, ((20, 300), (565, 289), 130)), [copied("Work")], "Work", [w.split(",")[0] for w in WORK]))

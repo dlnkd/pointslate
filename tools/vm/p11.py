@@ -19,9 +19,9 @@ def full():
     """All screens, in one picture the right way up."""
     sh("rm -f /tmp/p11.png; spectacle -b -n -f -o /tmp/p11.png; for n in $(seq 30); do [ -s /tmp/p11.png ] && break; sleep .2; done; sleep .5")
     subprocess.run(["scp", "-q", *SSH[1:-1], f"{HOST}:/tmp/p11.png", f"{OUT}/p11-full.png"], check=True); return f"{OUT}/p11-full.png"
-def place(x, y, scale=100, screen="", start=True):
+def place(x, y, scale=100, screen="", start=True, version=5):
     """Starts PointSlate with this saved."""
-    sh(f"pkill -x pointslate; sleep .4; mkdir -p {STATE}"); d = json.dumps({"version": 5, "x": x, "y": y, "scale": scale * 10, "padding": 16, "screen": screen}, separators=(",", ":")); sh(f"echo '{d}' > {STATE}/placement.json")
+    sh(f"pkill -x pointslate; sleep .4; mkdir -p {STATE}"); d = json.dumps({"version": version, "x": x, "y": y, "scale": scale * (10 if version == 5 else 1), "padding": 16, "screen": screen}, separators=(",", ":")); sh(f"echo '{d}' > {STATE}/placement.json")
     if start: panel()
 def there(name, at, size, scale=1, png=None):
     """The panel can be seen where it says that it is, and that is the place wanted, in the screen's own pixels at this scale."""
@@ -46,7 +46,7 @@ def scales():
                 place(x, y, size); at, now, shown, *_ = spot(); move(W // 2, 20); time.sleep(.2); got = seen(shot(f"{OUT}/p11-{scale}-{size}.png")); want = tuple(round(v * scale) for v in (*at, at[0] + now[0], at[1] + now[1]))
                 corner = (at[0] == 0 if x == 0 else at[0] + now[0] == area[0], at[1] == 0 if y == 0 else at[1] + now[1] == area[1])
                 # Over the taskbar, some of it can be hard to see against the taskbar's own color. So compare its top and left there.
-                ok(f"{scale:.0%}, {size}%, {'left' if x == 0 else 'right'} {'top' if y == 0 else 'bottom'}: {shown}%, whole, and in its corner", (inside(area, at, now), corner, shown == size or shown < size and (now[0] > area[0] * .8 or now[1] > area[1] * .8), near(got[:3], want[:3], 5) or (got, want), saved()["scale"]), (True, (True, True), True, True, size))
+                ok(f"{scale:.0%}, {size}%, {'left' if x == 0 else 'right'} {'top' if y == 0 else 'bottom'}: {shown}%, whole, and in its corner", (inside(area, at, now), corner, shown == size or shown < size and (now[0] > area[0] * .8 or now[1] > area[1] * .8), near(got[:3], want[:3], 5) or (got, want), saved()["scale"]), (True, (True, True), True, True, size * 10))
     kscreen(f"output.{ONE}.scale.1")
 
 def restart():

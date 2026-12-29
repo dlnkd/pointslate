@@ -21,6 +21,9 @@ finish-args:
   # Without access to devices there is no graphics card, and GTK would have one imitated by the processor. That is slow
   # when the slate is resized, and takes about 80 MB more, which it keeps. GTK's own way to draw without a card is this.
   - --env=GSK_RENDERER=cairo
+  # Reading a photo takes up to a few hundred MB for a moment. The C library would keep much of that for later. With this,
+  # each block from 1 MB on goes back to the system as soon as it is free.
+  - --env=MALLOC_MMAP_THRESHOLD_=1048576
 cleanup:
   - /include
   - /lib/pkgconfig
