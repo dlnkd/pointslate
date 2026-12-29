@@ -21,10 +21,16 @@ const LONGEST: i32 = 1600;
 const MOST_PIXELS: i64 = 120_000_000;
 const FOLDER: &str = "images";
 
+/// A texture for as long as something shows it, or None if its file can't be read.
+type Shown = Option<glib::WeakRef<gdk::Texture>>;
+
 thread_local! {
     /// Pictures own their textures. Share them while in use, without keeping discarded drafts alive.
-    static SHOWN: RefCell<HashMap<Image, Option<glib::WeakRef<gdk::Texture>>>> = RefCell::default();
+    static SHOWN: RefCell<HashMap<(Image, Option<Area>), Shown>> = RefCell::default();
 }
+
+/// A width and height in pixels that an image has to fill.
+pub type Area = (i32, i32);
 
 /// An image that was read, as the file that PointSlate keeps.
 pub struct Copy {
@@ -96,32 +102,53 @@ pub fn keep(folder: &Folder, copy: &Copy) -> io::Result<()> {
         folder.write(&new, &copy.png)?;
         folder.rename(&new, &file)?;
     }
-    SHOWN.with_borrow_mut(|shown| shown.remove(&copy.image));
+    SHOWN.with_borrow_mut(|shown| shown.retain(|(image, _), _| *image != copy.image));
     Ok(())
 }
 
-/// The image, to be drawn. None if its file is gone: then the color is there in its place.
-pub fn texture(image: &Image) -> Option<gdk::Texture> {
-    cached(image, || {
+/// The image, to be drawn. None if its file is gone: then the color is there in its place. With an area, it is no larger
+/// than it has to be to fill that: a button is much smaller than a slate, and there can be many of them.
+pub fn texture(image: &Image, area: Option<Area>) -> Option<gdk::Texture> {
+    cached(image, area, || {
         let content = Folder::of_the_app().read(&file_of(image), MAX_FILE).ok().flatten();
         let texture = content.and_then(|content| gdk::Texture::from_bytes(&glib::Bytes::from_owned(content)).ok());
         if texture.is_none() {
             println!("images: one can't be read");
         }
-        texture
+        texture.map(|texture| area.and_then(|area| smaller(&texture, area)).unwrap_or(texture))
     })
 }
 
-fn cached(image: &Image, read: impl FnOnce() -> Option<gdk::Texture>) -> Option<gdk::Texture> {
+/// The image at the size at which it just fills this area. None if it is no larger than that.
+fn smaller(texture: &gdk::Texture, (width, height): Area) -> Option<gdk::Texture> {
+    let (w, h) = (texture.width(), texture.height());
+    let factor = (f64::from(width) / f64::from(w)).max(f64::from(height) / f64::from(h));
+    if factor >= 1.0 {
+        return None;
+    }
+    let solid = texture.format() == gdk::MemoryFormat::R8g8b8;
+    let format = if solid { gdk::MemoryFormat::R8g8b8 } else { gdk::MemoryFormat::R8g8b8a8 };
+    let mut loader = gdk::TextureDownloader::new(texture);
+    loader.set_format(format);
+    let (points, stride) = loader.download_bytes();
+    let image = gdk_pixbuf::Pixbuf::from_bytes(&points, gdk_pixbuf::Colorspace::Rgb, !solid, 8, w, h, i32::try_from(stride).ok()?);
+    let side = |long: i32| ((f64::from(long) * factor).ceil() as i32).max(1);
+    let image = image.scale_simple(side(w), side(h), gdk_pixbuf::InterpType::Bilinear)?;
+    let points = image.read_pixel_bytes();
+    Some(gdk::MemoryTexture::new(image.width(), image.height(), format, &points, image.rowstride() as usize).upcast())
+}
+
+fn cached(image: &Image, area: Option<Area>, read: impl FnOnce() -> Option<gdk::Texture>) -> Option<gdk::Texture> {
+    let key = (image.clone(), area);
     SHOWN.with_borrow_mut(|shown| {
-        match shown.get(image) {
+        match shown.get(&key) {
             Some(None) => return None,
             Some(Some(weak)) if let Some(texture) = weak.upgrade() => return Some(texture),
             _ => {}
         }
         shown.retain(|_, entry| entry.as_ref().is_none_or(|weak| weak.upgrade().is_some()));
         let texture = read();
-        shown.insert(image.clone(), texture.as_ref().map(ObjectExt::downgrade));
+        shown.insert(key, texture.as_ref().map(ObjectExt::downgrade));
         texture
     })
 }
@@ -154,13 +181,41 @@ mod tests {
             let pixels = glib::Bytes::from_static(&[0, 0, 0, 255]);
             Some(gdk::MemoryTexture::new(1, 1, gdk::MemoryFormat::R8g8b8a8, &pixels, 4).upcast())
         };
-        let first = cached(&image, load).unwrap();
+        let first = cached(&image, None, load).unwrap();
         let weak = first.downgrade();
-        let second = cached(&image, || panic!("already loaded")).unwrap();
+        let second = cached(&image, None, || panic!("already loaded")).unwrap();
         assert_eq!(first, second);
         drop((first, second));
         assert!(weak.upgrade().is_none());
-        assert!(cached(&image, load).is_some());
+        assert!(cached(&image, None, load).is_some());
+    }
+
+    #[test]
+    fn a_button_gets_no_more_of_an_image_than_it_can_show() {
+        // Red to the left, and see-through green to the right.
+        let texture = |width: usize, height: usize, solid: bool| -> gdk::Texture {
+            let point = |x: usize| if x < width / 2 { &[200, 0, 0, 255][..] } else { &[0, 200, 0, 128][..] };
+            let bytes = if solid { 3 } else { 4 };
+            let points: Vec<u8> = (0..width * height).flat_map(|n| &point(n % width)[..bytes]).copied().collect();
+            let format = if solid { gdk::MemoryFormat::R8g8b8 } else { gdk::MemoryFormat::R8g8b8a8 };
+            gdk::MemoryTexture::new(width as i32, height as i32, format, &glib::Bytes::from_owned(points), width * bytes).upcast()
+        };
+        for solid in [true, false] {
+            let small = |width, height, area| smaller(&texture(width, height, solid), area);
+            let size = |width, height, area| small(width, height, area).map(|small| (small.width(), small.height()));
+            assert_eq!(size(1600, 1200, (780, 552)), Some((780, 585)), "its width is what counts here");
+            assert_eq!(size(1600, 400, (400, 200)), Some((800, 200)), "and its height here");
+            assert_eq!((size(780, 900, (780, 552)), size(300, 900, (780, 552))), (None, None), "never larger");
+            let small = small(1600, 1200, (780, 552)).expect("it is larger");
+            let mut points = vec![0; 780 * 585 * 4];
+            let mut loader = gdk::TextureDownloader::new(&small);
+            loader.set_format(gdk::MemoryFormat::R8g8b8a8);
+            let (bytes, stride) = loader.download_bytes();
+            points.copy_from_slice(&bytes[..stride * 585]);
+            let at = |x: usize, y: usize| points[y * stride + x * 4..][..4].to_vec();
+            assert_eq!(at(20, 20), [200, 0, 0, 255]);
+            assert_eq!(at(760, 560), [0, 200, 0, if solid { 255 } else { 128 }]);
+        }
     }
 
     fn png(width: i32, height: i32) -> Vec<u8> {

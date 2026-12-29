@@ -967,7 +967,10 @@ impl TileEditor {
         self.own.set_active(unsaved.is_some());
         if let Some(color) = unsaved {
             let class = paint::class(Paint::Own(color));
-            self.own.remove_css_class(&self.own_class.replace(class.clone()));
+            let before = self.own_class.replace(class.clone());
+            if !before.is_empty() {
+                self.own.remove_css_class(&before);
+            }
             self.own.add_css_class(&class);
             self.own.set_tooltip_text(Some(&color.to_string()));
             self.own.update_property(&[gtk::accessible::Property::Label(&format!("This button's own color, {color}"))]);

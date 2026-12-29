@@ -4,7 +4,7 @@
 
 use gtk::prelude::*;
 use gtk::{graphene, gsk, pango};
-use pointslate_core::placement::{PADDING, full_size, size_at};
+use pointslate_core::placement::{GAP, PADDING, SCALES, TILE, full_size, size_at};
 use pointslate_core::profile::{Action, Backdrop, Button, Icon};
 
 use crate::chord::Problem;
@@ -73,8 +73,8 @@ impl Behind {
     }
 
     /// Returns whether there is an image.
-    fn show(&self, backdrop: &Backdrop) -> bool {
-        let image = backdrop.image.as_ref().and_then(images::texture);
+    fn show(&self, backdrop: &Backdrop, area: Option<images::Area>) -> bool {
+        let image = backdrop.image.as_ref().and_then(|image| images::texture(image, area));
         self.picture.set_paintable(image.as_ref());
         self.picture.set_visible(image.is_some());
         self.root.set_opacity(f64::from(backdrop.opacity) / 100.0);
@@ -136,7 +136,11 @@ impl TileView {
         let color = paint::class(button.color);
         let fill = Behind::new("fill");
         let root = fill.under(&content, &["tile", &color], role);
-        if fill.show(&button.fill) || button.fill.opacity < BARE {
+        // As large as the panel can be, on a screen at 200%.
+        let most = 2 * SCALES.end() / 1000;
+        let cells = i32::from(button.span.cells());
+        let area = ((cells * (TILE.0 + GAP) - GAP) * most, TILE.1 * most);
+        if fill.show(&button.fill, Some(area)) || button.fill.opacity < BARE {
             root.add_css_class("bare");
         }
         if let Some(ink) = button.ink {
@@ -201,7 +205,7 @@ impl Scaled {
 
     /// Shows what is behind the tiles.
     pub fn show(&self, background: &Backdrop) {
-        self.behind.show(background);
+        self.behind.show(background, None);
     }
 
     /// `grid` is how many columns and rows of tiles are in it, and `padding` the space around them all.
