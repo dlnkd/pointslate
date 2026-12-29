@@ -23,6 +23,8 @@ mod keyboard;
 mod menu;
 #[cfg(target_os = "linux")]
 mod modifiers;
+#[cfg_attr(windows, path = "windows/neighbors.rs")]
+mod neighbors;
 mod paint;
 mod panels;
 #[cfg_attr(windows, path = "windows/players.rs")]

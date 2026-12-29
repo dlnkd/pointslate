@@ -79,6 +79,8 @@ impl Ui {
             }
         };
         self.bus.replace(Some(bus.clone()));
+        #[cfg(target_os = "linux")]
+        Self::hear_neighbors(&bus).await;
         let ui = Rc::downgrade(&self);
         drop(self);
         let ended = players::watch(&bus, |change| {

@@ -487,6 +487,7 @@ impl Ui {
             self.grid.remove(&child);
         }
         let tiles = lay_out(&profile, &self.grid);
+        self.lit.take();
         self.tiles.replace(tiles);
         self.scaled.show(&profile.background);
         self.profile.replace(profile);

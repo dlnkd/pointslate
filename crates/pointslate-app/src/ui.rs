@@ -10,6 +10,7 @@ use pointslate_core::media::Players;
 use pointslate_core::panel::{self, Effect, Event, Job, Mode, Panel, Session};
 use pointslate_core::placement::{self, GAP, Grip, Place, Placement};
 use pointslate_core::profile::{Action, Button, Chord, Profile};
+use pointslate_core::snap::{self, Area};
 use pointslate_core::store::{self as saving, Expected, Files, Loaded, Refused, Saved, Unreadable};
 use pointslate_core::tap::{self, Contact, Tile, Time};
 
@@ -21,6 +22,7 @@ use crate::images;
 use crate::input::{self, Pointer};
 use crate::keyboard::{Keyboard, Notice, Outcome};
 use crate::menu::{self, Wish};
+use crate::neighbors;
 use crate::panels::Folder;
 use crate::store;
 use crate::tile::{self, Scaled, TileView, Trouble};
@@ -103,6 +105,13 @@ struct Ui {
     editing: RefCell<Option<edit::Editing>>,
     /// While the panel is being dragged.
     drag: Cell<Option<place::Drag>>,
+    /// The button under the mouse, which is lighter than the others.
+    lit: Cell<Option<Tile>>,
+    /// Where other programs' windows were when that began, among all screens and with the uppermost first.
+    neighbors: RefCell<Vec<Area>>,
+    /// Whether KWin is being asked for them.
+    #[cfg(target_os = "linux")]
+    looking: Cell<bool>,
     /// What was pressed for that, and has the shape of the pointer for as long.
     held: RefCell<Option<gtk::Widget>>,
     /// The icon in the desktop's tray, once it is on the session bus.
@@ -462,6 +471,10 @@ impl Ui {
             setup: Default::default(),
             editing: RefCell::default(),
             drag: Cell::default(),
+            lit: Cell::default(),
+            neighbors: RefCell::default(),
+            #[cfg(target_os = "linux")]
+            looking: Cell::default(),
             held: RefCell::default(),
             tray: RefCell::default(),
             token: Cell::default(),
@@ -509,10 +522,21 @@ impl Ui {
         // GTK doesn't pass the pointer's arrival to the controller above.
         let arrivals = gtk::EventControllerMotion::new();
         let weak = Rc::downgrade(&ui);
-        arrivals.connect_enter(move |_, _, _| {
+        arrivals.connect_leave(move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.light(None);
+            }
+        });
+        let weak = Rc::downgrade(&ui);
+        arrivals.connect_enter(move |_, x, y| {
             if let Some(ui) = weak.upgrade() {
                 ui.notice_sleep();
                 ui.update_pointer(Pointer::moved);
+                // It may stop right where it arrives.
+                if ui.floating && ui.drag.get().is_none() && ui.pointer.get().is_known() {
+                    let (left, top) = ui.window.surface_transform();
+                    ui.light(ui.any_tile_at(x + left, y + top));
+                }
             }
         });
         ui.window.add_controller(arrivals);
@@ -546,6 +570,7 @@ impl Ui {
         ui.window.connect_unmap(move |_| {
             if let Some(ui) = weak.upgrade() {
                 ui.stop_drag();
+                ui.light(None);
                 ui.send(Event::Unmapped);
             }
         });
@@ -672,6 +697,18 @@ impl Ui {
         let mut pointer = self.pointer.get();
         change(&mut pointer, Instant::now());
         self.pointer.set(pointer);
+        if !pointer.is_known() {
+            self.light(None);
+        }
+    }
+
+    /// Makes the button under the mouse lighter, and the one from before like the others again.
+    fn light(&self, tile: Option<Tile>) {
+        if self.lit.replace(tile) != tile {
+            for (index, view) in self.tiles.borrow().iter().enumerate() {
+                view.light(tile == Some(Tile(index as u8)));
+            }
+        }
     }
 
     /// Returns false for a mouse press at a position that may be wrong. It must reach neither the tiles nor the buttons.

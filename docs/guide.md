@@ -31,10 +31,23 @@ Tick **Don't ask again at the next start** in the window that explains the permi
 ## Moving, resizing and hiding it
 
 - **Move it:** drag it by any place that isn't a button, such as the edge or the gap between two buttons.
+- **Put it next to a window:** drag it near the edge of another program's window, and it goes to that edge. On Plasma you have to allow that first: see below.
 - **Make it larger or smaller:** pull a corner. Everything on it grows and shrinks together.
 - **Hide it:** click PointSlate's icon in the tray. Another click brings it back.
 - **The tray icon's menu** (right click) has all of your slates, **Edit slates**, **About PointSlate**, which says the version you have, and **Quit**.
 - **Lost it?** Start PointSlate again, or click its icon: that shows the slate. **Reset size and position**, in the editing window, puts it back at the bottom right.
+
+### If you want it to stop at the edges of windows
+
+On Plasma, only KWin knows where windows are, and a Flatpak can't ask KWin unless you allow it. This does, from the next start of PointSlate on:
+
+    flatpak override --user --talk-name=org.kde.KWin com.dlnkd.PointSlate
+
+- **What PointSlate does with it:** each time you begin to drag the slate, it gives KWin a small script that answers with the places and sizes of the windows that you can see, and takes it out again. It gets no window's name and nothing of what is in one.
+- **What the permission allows is more than that.** A program that may talk to KWin can move and close windows, and read their titles. That is why PointSlate doesn't come with it.
+- **To take it back:** the same line with `--no-talk-name` in place of `--talk-name`.
+
+On Windows it works without any of this.
 
 ## Changing a slate
 
@@ -79,7 +92,7 @@ A media button shows the name of the player it is for, such as "Elisa", under it
 
 ## What it keeps and what it can reach
 
-PointSlate saves your slates and a copy of them from before the last save, the slate's place and size, the editing window's size, the colors that you saved, and copies of the images that you chose. It has no account, and it can't use the network. Of other programs it can only talk to media players. It can only open or write a file that you chose in your desktop's own window.
+PointSlate saves your slates and a copy of them from before the last save, the slate's place and size, the editing window's size, the colors that you saved, and copies of the images that you chose. It has no account, and it can't use the network. Of other programs it can only talk to media players, and to KWin if you allowed that. It can only open or write a file that you chose in your desktop's own window.
 
 It can't see which keys you type. Your desktop does tell it whether Shift, Ctrl, Alt or Meta is held down, so that it sends nothing then, and which keyboard layout is on.
 

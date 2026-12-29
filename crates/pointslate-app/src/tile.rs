@@ -148,6 +148,11 @@ impl TileView {
         Self { root, hint, line, cue }
     }
 
+    /// Whether the mouse is over it.
+    pub fn light(&self, on: bool) {
+        if on { self.root.add_css_class("over") } else { self.root.remove_css_class("over") }
+    }
+
     /// `off` means that the panel's mode lets no tile act. `player` is the media player that the panel's media buttons
     /// are for.
     pub fn draw(&self, button: &Button, off: bool, pressed: bool, trouble: Option<&Trouble>, player: Option<&str>) {

@@ -41,7 +41,15 @@ window.panel, window.message-window { background: none; border-radius: 0; box-sh
 .tile.bare.ink-dark .words { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 3px rgba(255, 255, 255, 0.7)); }
 /* One that can't act keeps what the user gave it, and has dashes around it in the color of its words. */
 .tile.blocked { outline: 2px dashed currentColor; outline-offset: -2px; }
-.tile.pressed { outline: 3px solid #ffffff; outline-offset: 0; }
+/* Under the mouse. Not with :hover, which GTK also leaves on a button that the mouse has left while it is held down, or that
+   was dragged away from under it: see Ui::light. The ring shows on every color, on an image and on a button that is hardly there. */
+.tile { transition: outline-color 120ms ease-out; }
+.tile .fill { transition: filter 120ms ease-out; }
+.tile.over { outline: 2px solid rgba(255, 255, 255, 0.65); outline-offset: 0; }
+.tile.over .fill { filter: brightness(1.1); }
+.tile.over.blocked { outline: 2px dashed currentColor; outline-offset: -2px; }
+/* A press shows at once. */
+.tile.pressed, .tile.over.pressed { outline: 3px solid #ffffff; outline-offset: 0; transition: none; }
 .tile .name { font-size: 15px; font-weight: bold; line-height: 1.1; margin: 0 4px; }
 .tile .hint { font-family: monospace; font-size: 12px; }
 .tile.named .hint { margin: 0 6px; }

@@ -6,5 +6,6 @@ pub mod palette;
 pub mod panel;
 pub mod placement;
 pub mod profile;
+pub mod snap;
 pub mod store;
 pub mod tap;

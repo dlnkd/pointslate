@@ -68,6 +68,8 @@ Flatpak keeps PointSlate in a sandbox. These are all of its permissions:
 | `--talk-name=org.mpris.MediaPlayer2.*` | To ask a media player to play, pause or change the track, for the media buttons |
 | `--talk-name=org.kde.StatusNotifierWatcher` | Its icon in the desktop's tray |
 
+- **One more, only if you add it:** `--talk-name=org.kde.KWin` lets the slate stop at the edges of other programs'
+  windows. [The guide](guide.md#if-you-want-it-to-stop-at-the-edges-of-windows) says how, and what else it allows.
 - **No network.** It has no way to reach one: in its sandbox there is no network device but the computer's own
   loopback.
 - **No files of yours.** It keeps its own settings in its own folder. To import or export a slate, or to choose an

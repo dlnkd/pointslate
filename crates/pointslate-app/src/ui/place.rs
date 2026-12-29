@@ -151,12 +151,15 @@ impl Ui {
 
     /// The panel has nothing on it that says so, so the pointer does: its corners can be pulled, and the rest of the space
     /// around the buttons drags it.
-    fn point(&self, position: (f64, f64)) {
-        let cursor = match self.any_tile_at(position.0, position.1) {
+    /// Returns the button there.
+    fn point(&self, position: (f64, f64)) -> Option<Tile> {
+        let tile = self.any_tile_at(position.0, position.1);
+        let cursor = match tile {
             Some(tile) => self.drags(tile).then_some(floating::GRAB),
             None => Some(self.grip_at(position).map_or(floating::GRAB, Grip::cursor)),
         };
         self.window.set_cursor_from_name(cursor);
+        tile
     }
 
     /// Moves the panel with the pointer or the finger that took hold of it where it has no button, or makes it larger and
@@ -187,10 +190,20 @@ impl Ui {
                     self.held.replace(Some(pressed));
                 }
                 self.hush();
+                self.light(None);
+                if pull.is_none() {
+                    self.look_around();
+                }
             }
             (tap::Event::Move(contact, _), Some(position)) => match drag {
                 Some(drag) if drag.contact == contact => self.drag_to(drag, position, event.time()),
-                None if self.floating => self.point(position),
+                None if self.floating => {
+                    let tile = self.point(position);
+                    // A finger isn't over anything once it is gone. And with the mouse held down, a button that wasn't
+                    // pressed, or that the mouse has left since, does nothing when it is let go there.
+                    let held = event.modifier_state().contains(gdk::ModifierType::BUTTON1_MASK);
+                    self.light(tile.filter(|_| contact == Contact::Mouse && (!held || tile == self.panel.borrow().pressed())));
+                }
                 _ => {}
             },
             (tap::Event::Release(contact, _) | tap::Event::Cancel(contact), position)
@@ -231,8 +244,12 @@ impl Ui {
             return;
         }
         let mut to = (drag.start.0 + by.0.round() as i32, drag.start.1 + by.1.round() as i32);
-        // On to the next screen, but not off all of them.
+        if to == at && !drag.moved {
+            return;
+        }
         if let Some(here) = self.screen_now() {
+            to = self.beside(&here, to);
+            // On to the next screen, but not off all of them.
             let (all, panel) = (all_screens(), self.spot.borrow().panel);
             let within = |to: i32, start: i32, long: i32, panel: i32| to.min(start + long - panel).max(start);
             to.0 = within(to.0, (all.x() - here.area.x()) / here.unit, all.width() / here.unit, panel.0);
@@ -247,6 +264,55 @@ impl Ui {
         (drag.waiting, drag.moved) = (true, true);
         self.drag.set(Some(drag));
         self.move_to(to);
+    }
+
+    /// Finds out where the other windows are, for the drag that has just begun. They hardly move while it lasts.
+    #[cfg(target_os = "linux")]
+    fn look_around(self: &Rc<Self>) {
+        // Not where they were the last time: until KWin answers, the panel stops nowhere.
+        self.neighbors.take();
+        let Some(bus) = self.bus.borrow().clone() else { return };
+        if self.looking.replace(true) {
+            return;
+        }
+        let ui = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            if let Err(error) = neighbors::ask(&bus).await {
+                println!("neighbors: KWin can't be asked: {error}");
+            }
+            if let Some(ui) = ui.upgrade() {
+                ui.looking.set(false);
+            }
+        });
+    }
+
+    #[cfg(windows)]
+    fn look_around(&self) {
+        self.neighbors.replace(neighbors::all());
+    }
+
+    /// Gets ready for KWin's answers.
+    #[cfg(target_os = "linux")]
+    pub(super) async fn hear_neighbors(bus: &crate::players::Bus) {
+        let tell = |areas: Vec<Area>| {
+            if let Some(ui) = UI.with_borrow(Clone::clone) {
+                println!("neighbors: {}", areas.len());
+                ui.neighbors.replace(areas);
+            }
+        };
+        if let Err(error) = neighbors::listen(bus, tell).await {
+            println!("neighbors: can't hear about them: {error}");
+        }
+    }
+
+    /// The place next to a window for a panel that was dragged near it, or else where it was dragged to.
+    fn beside(&self, here: &Screen, to: (i32, i32)) -> (i32, i32) {
+        let local = |area: &Area| {
+            let (x, y) = (|x: i32| (x - here.area.x()) / here.unit, |y: i32| (y - here.area.y()) / here.unit);
+            Area { left: x(area.left), top: y(area.top), right: x(area.right), bottom: y(area.bottom) }
+        };
+        let windows: Vec<_> = self.neighbors.borrow().iter().map(local).collect();
+        snap::snap(to, self.spot.borrow().panel, &windows, placement::enlarged(snap::REACH, self.percent.get()))
     }
 
     fn pull_to(&self, mut drag: Drag, (scale, to): (i32, (i32, i32))) {

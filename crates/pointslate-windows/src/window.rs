@@ -5,6 +5,7 @@
 use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWINDOWATTRIBUTE, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
     MONITORINFOEXW, MonitorFromWindow,
@@ -12,9 +13,10 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WINDOW_EX_STYLE,
-    WM_GETMINMAXINFO, WM_MOUSEACTIVATE, WM_POINTERACTIVATE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    EnumWindows, GWL_EXSTYLE, GetCursorPos, GetShellWindow, GetWindowLongPtrW, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic,
+    IsWindowVisible, MA_NOACTIVATE, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER,
+    SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, WINDOW_EX_STYLE, WM_GETMINMAXINFO, WM_MOUSEACTIVATE, WM_POINTERACTIVATE,
+    WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 use windows::core::BOOL;
 
@@ -95,6 +97,49 @@ pub fn pointer() -> Option<(i32, i32)> {
     // SAFETY: it writes to the point that it is given.
     unsafe { GetCursorPos(&mut pointer) }.ok()?;
     Some((pointer.x, pointer.y))
+}
+
+/// Where the ordinary windows are that can be seen: left, top, width and height among all screens, the uppermost first.
+/// PointSlate's floating ones aren't among them.
+pub fn others() -> Vec<(i32, i32, i32, i32)> {
+    unsafe extern "system" fn add(window: HWND, list: LPARAM) -> BOOL {
+        // SAFETY: this is the list below, which is there until all windows were told.
+        let list = unsafe { &mut *(list.0 as *mut Vec<HWND>) };
+        list.push(window);
+        true.into()
+    }
+    let mut found: Vec<HWND> = Vec::new();
+    // SAFETY: Windows calls `add` before this returns, with the list that it is given here.
+    let _ = unsafe { EnumWindows(Some(add), LPARAM(&raw mut found as isize)) };
+    // SAFETY: only a number comes out.
+    let desktop = unsafe { GetShellWindow() };
+    found.into_iter().filter(|&window| window != desktop).filter_map(seen).collect()
+}
+
+/// Where a window is, without the invisible border that Windows puts around it. None for one that can't be seen, that has
+/// no place in the taskbar, or that lets the mouse through.
+fn seen(window: HWND) -> Option<(i32, i32, i32, i32)> {
+    // SAFETY: a window that is gone is an error or a no, not a danger.
+    let (visible, small, style) =
+        unsafe { (IsWindowVisible(window), IsIconic(window), WINDOW_EX_STYLE(GetWindowLongPtrW(window, GWL_EXSTYLE) as u32)) };
+    if !visible.as_bool() || small.as_bool() || style.0 & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT).0 != 0 {
+        return None;
+    }
+    // Windows keeps some that aren't on the screen, such as those on another desktop.
+    if attribute::<u32>(window, DWMWA_CLOAKED).is_some_and(|cloaked| cloaked != 0) {
+        return None;
+    }
+    let area = attribute::<RECT>(window, DWMWA_EXTENDED_FRAME_BOUNDS)?;
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    (width > 1 && height > 1).then_some((area.left, area.top, width, height))
+}
+
+/// What the part of Windows that draws the desktop knows about a window. `T` has to be what it gives for that.
+fn attribute<T: Copy + Default>(window: HWND, which: DWMWINDOWATTRIBUTE) -> Option<T> {
+    let mut value = T::default();
+    // SAFETY: it writes to the place that it is given, whose size it is told.
+    unsafe { DwmGetWindowAttribute(window, which, (&raw mut value).cast(), size_of::<T>() as u32) }.ok()?;
+    Some(value)
 }
 
 const fn floating(style: WINDOW_EX_STYLE) -> WINDOW_EX_STYLE {
