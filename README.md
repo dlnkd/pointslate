@@ -81,8 +81,9 @@ That builds the last commit in a new container, without the network for the prog
 |---|---|
 | `crates/pointslate-core` | Slates, buttons and their rules, the file format, and where the slate goes. The code calls a slate a panel, from before it had this name. It has no display or desktop code, so it is tested without one. |
 | `crates/pointslate-app` | The program: the slate, the editing window, the tray icon, the keyboard through the portal, and media players |
+| `crates/pointslate-windows` | What the version for Windows asks of Windows. It isn't released yet: see [docs/windows.md](docs/windows.md). |
 | `packaging/` | The Flatpak: its manifest, the entry for the desktop's menu, the icon, and the list of crates with their checksums |
-| `tools/` | What builds and checks it. `tools/vm/` has the checks that drive a test VM, and `tools/receiver` is a window that reports the keys it gets. |
+| `tools/` | What builds and checks it. `tools/vm/` has the checks that drive a test VM, and `tools/receiver` is a window that reports the keys it gets, and `tools/windows/` builds the version for Windows. |
 | `docs/` | Installing, using and updating it, reporting a problem, the support matrix, the third-party notices, the file format in `format/`, the record of each task in `evidence/`, and the pictures for the project page in `site/` |
 
 ## License

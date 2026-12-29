@@ -1,6 +1,6 @@
 # Support matrix
 
-A working record. Last updated 2026-12-18 with P08, package of commit `972a14f`. Evidence: [P08](evidence/P08.md), and [P07](evidence/P07.md) for sleep.
+A working record. The first two tables were last updated 2026-12-18 with P08, package of commit `972a14f`. Evidence: [P08](evidence/P08.md), and [P07](evidence/P07.md) for sleep.
 
 On 2026-12-24 the Fedora column was repeated with the package of P22, commit `1504c1b`, with the computer off the internet for everything but the install ([P22](evidence/P22.md)): every row but the one for faults and crashes, which is for the build without a package. Kubuntu was not.
 
@@ -32,6 +32,26 @@ On 2026-12-27 the program got another design ([record](evidence/Redesign-2026-12
 | Nobara 44, Plasma 6.8.4, physical PC | The Flatpak of `e679289`, with a real mouse: T01 and T02 pass. Builds of the new design up to `466d0b6`, in daily use by dlnkd. `0e0943b`: T10 with a real monitor that is unplugged ([P16a](evidence/P16a.md)) | A real touchscreen, and the rest of the first table |
 | openSUSE Tumbleweed, Plasma 6.8.4 | Plain build of P07: sleep, with and without a lock, and the console switch pass | Everything else |
 | Arch Linux, Plasma 6.8.4 | Plain build of P02, the panel without shortcuts: pass | Everything else |
+
+## Windows, not released yet
+
+Tried on 2026-12-28 in one virtual machine with Windows 11, from the branch `windows`. See [PointSlate on Windows](windows.md).
+
+| | Windows 11, virtual machine |
+|---|---|
+| Install, update while it runs, remove | Pass |
+| Panel floats and never takes the focus, no taskbar button | Pass |
+| Exact shortcuts, one layout | Pass |
+| Nothing is sent while a modifier is held, or to an administrator's program | Pass |
+| Drag, resize, edit, save, export, import, images | Pass |
+| Record a shortcut, with Win+E and Alt+Tab | Pass |
+| Tray icon and its menu | Pass |
+| Media Player, two files after another | Pass |
+| Scaling changed while it runs, 100% and 125% | Pass |
+| Touch, simulated | Pass |
+| Unit tests | Pass |
+| Nothing is sent while locked | @LOCK@ |
+| Several layouts, several screens, sleep, a real touchscreen, a real PC | Untested |
 
 ## Not supported
 

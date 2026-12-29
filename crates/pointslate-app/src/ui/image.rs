@@ -15,8 +15,8 @@ impl Ui {
         let (pictures, all) = (gtk::FileFilter::new(), gtk::FileFilter::new());
         pictures.set_name(Some("Images"));
         if cfg!(windows) {
-            // Its window for files only knows their endings.
-            for ending in ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"] {
+            // Its window for files only knows their endings. These are what the libraries there can read: no WebP.
+            for ending in ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff"] {
                 pictures.add_suffix(ending);
             }
         } else {
