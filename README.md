@@ -1,6 +1,6 @@
 # PointSlate
 
-**Beta · for KDE Plasma 6 on Wayland · [download](https://github.com/dlnkd/pointslate/releases) · [dlnkd.com/pointslate](https://dlnkd.com/pointslate/)**
+**Beta · for KDE Plasma 6 on Wayland, and a first beta for Windows 11 · [download](https://github.com/dlnkd/pointslate/releases) · [dlnkd.com/pointslate](https://dlnkd.com/pointslate/)**
 
 PointSlate puts a small slate of buttons above your windows. A button presses a keyboard shortcut in the window you are working in, such as "reopen the closed tab", or asks your media player to play, pause or change the track. You use it with the mouse, without reaching for the keyboard, and the slate never takes the keyboard from the window you work in.
 

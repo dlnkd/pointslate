@@ -1,5 +1,7 @@
 # Installing PointSlate
 
+This is about Linux. For Windows 11, see [PointSlate on Windows](windows.md).
+
 PointSlate comes as one file, a Flatpak bundle. It is the whole program: there is no other edition, nothing to unlock,
 and nothing that it fetches later.
 

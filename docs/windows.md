@@ -1,6 +1,6 @@
 # PointSlate on Windows
 
-**A first beta.** [Download it here](https://github.com/dlnkd/pointslate/releases/tag/v0.1.3-windows). It was tried in one virtual machine with Windows 11, and on no real PC. Its code is on the branch `windows`.
+**A first beta.** [Download it here](https://github.com/dlnkd/pointslate/releases/tag/v0.1.3-windows). It was tried in one virtual machine with Windows 11, and on no real PC.
 
 It is the same program as on Linux: the same slates, editing window and file format, so that a slate exported on one can be imported on the other. The [guide](guide.md) is right for both, except for what is said here.
 
