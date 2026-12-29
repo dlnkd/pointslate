@@ -104,13 +104,22 @@ impl Layout {
         self.place(code) != 0
     }
 
-    /// The key that gives this sign when it is pressed alone.
+    /// The key that gives this sign when it is pressed alone. On most layouts, some signs only have one on the number pad.
     pub fn sign(self, sign: char) -> Option<Code> {
         let unit = u16::try_from(u32::from(sign)).ok()?;
         // SAFETY: only numbers go in and come out.
         let found = unsafe { VkKeyScanExW(unit, self.0) };
         // The upper half says what has to be held for it.
-        (found != -1 && found >> 8 == 0).then_some(Code((found & 0xff) as u16))
+        if found != -1 && found >> 8 == 0 {
+            return Some(Code((found & 0xff) as u16));
+        }
+        match sign {
+            '*' => Some(Code(VK_MULTIPLY.0)),
+            '+' => Some(Code(VK_ADD.0)),
+            '-' => Some(Code(VK_SUBTRACT.0)),
+            '/' => Some(Code(VK_DIVIDE.0)),
+            _ => None,
+        }
     }
 
     /// Where the key is on the keyboard. The upper half is there for the keys that came later, such as the arrows.

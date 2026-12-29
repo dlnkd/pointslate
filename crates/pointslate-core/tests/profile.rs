@@ -6,7 +6,7 @@ use std::io::{self, Read};
 use std::path::PathBuf;
 
 use pointslate_core::profile::{
-    Action, Chord, Color, Icon, Key, Letter, MAX_SIZE, Media, Paint, Profile, Reason, Refusal, Rgb, Slot, Span,
+    Action, Chord, Color, Icon, Key, Letter, MAX_SIZE, META, Media, Paint, Profile, Reason, Refusal, Rgb, Slot, Span,
 };
 use serde_json::{Value, json};
 
@@ -249,7 +249,7 @@ fn version_4_has_every_shortcut_and_color() {
     for (keys, shown) in fine {
         let panel = read(4, keys.clone(), "mint").expect("it is valid");
         let Action::Chord(chord) = panel.buttons()[0].action else { panic!("a shortcut") };
-        assert_eq!(chord.to_string(), shown);
+        assert_eq!(chord.to_string(), shown.replace("Meta", META));
         assert_eq!(value(&panel)["version"], json!(4));
         assert_eq!(Profile::from_json(panel.to_json().as_bytes()), Ok(panel));
         for older in [1, 3] {

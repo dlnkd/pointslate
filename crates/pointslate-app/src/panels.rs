@@ -63,10 +63,15 @@ impl Files for Folder {
 
     fn copy(&self, from: &str, to: &str) -> io::Result<()> {
         fs::copy(self.0.join(from), self.0.join(to))?;
-        File::open(self.0.join(to))?.sync_all()
+        // Windows only writes out a file that was opened for writing.
+        File::options().read(true).write(cfg!(windows)).open(self.0.join(to))?.sync_all()
     }
 
     fn sync(&self) -> io::Result<()> {
+        // Windows has no such thing for a folder, and keeps a record of its own of what files are called.
+        if cfg!(windows) {
+            return Ok(());
+        }
         File::open(&self.0)?.sync_all()
     }
 }
@@ -86,6 +91,7 @@ mod tests {
         // An interrupted save left its new file behind.
         fs::write(folder.0.join("panels.new.json"), "{\"vers").expect("the folder is there");
         let second = commit(&folder, Expected::Known(Some(&first)), &first).expect("it replaces the leftover");
+        folder.sync().expect("the names are written out");
         assert_eq!((load(&folder), backup(&folder)), (Loaded::Saved(second), Some(first)));
         let mut names: Vec<_> = fs::read_dir(&folder.0).expect("it is there").map(|entry| entry.expect("readable").file_name()).collect();
         names.sort();
