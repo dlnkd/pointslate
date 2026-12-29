@@ -33,7 +33,7 @@ On 2026-12-27 the program got another design ([record](evidence/Redesign-2026-12
 | openSUSE Tumbleweed, Plasma 6.8.4 | Plain build of P07: sleep, with and without a lock, and the console switch pass | Everything else |
 | Arch Linux, Plasma 6.8.4 | Plain build of P02, the panel without shortcuts: pass | Everything else |
 
-## Windows, not released yet
+## Windows, a first beta
 
 Tried on 2026-12-28 in one virtual machine with Windows 11, from the branch `windows`. See [PointSlate on Windows](windows.md).
 
