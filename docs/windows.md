@@ -33,7 +33,7 @@ Your slates and settings are in `%LOCALAPPDATA%\pointslate`, and so is `log.txt`
 
 - **A screen reader says nothing** about PointSlate's windows: GTK as it is built here has no support for it. On Linux it has.
 - **WebP images** can't be chosen. PNG, JPEG, GIF, BMP and TIFF can.
-- **Going to the edge of another window** when the slate is dragged there is new, and was not tried on Windows yet.
+- **Going to the edge of another window** when the slate is dragged there was tried on one screen at 100%. Other scales are untested.
 - **Several screens, sleep, and a real touchscreen** are untested. Touch was tried with simulated touches.
 - **A game that takes the whole screen for itself** may cover the slate. That is untested.
 
