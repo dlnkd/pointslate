@@ -224,10 +224,7 @@ impl Ui {
 
     /// The panel was clicked with the right button: that edits it, and the button that is there, if one is.
     pub(super) fn edit_at(self: &Rc<Self>, (x, y): (f64, f64)) {
-        let (width, height) = self.spot.borrow().panel;
-        let inside = (0.0..f64::from(width)).contains(&x) && (0.0..f64::from(height)).contains(&y);
-        // Not in the middle of a drag, and not if it was let go somewhere else.
-        if self.drag.get().is_some() || !inside {
+        if !self.is_clicked((x, y)) {
             return;
         }
         let button = self.any_tile_at(x, y).map(|tile| self.button(tile));

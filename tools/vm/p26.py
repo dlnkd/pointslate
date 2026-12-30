@@ -86,5 +86,22 @@ def hover():
     move(*s["play"]); time.sleep(.4); shot(f"{OUT}/p26-blocked.png")
     move(400, 200); time.sleep(.4); ok("and gone from the slate", look("gone"), (ring, fill))
 
+def middle():
+    """A click with the middle button hides the slate, wherever it is on it."""
+    def shown(): return log("^panel: \\(shown\\|hidden\\)")[-1:]
+    def back(): sh(RUN); time.sleep(1); return box()
+    fresh(); s = where(); request("allow"); click(400, 200); time.sleep(.3); n = recv()["losses"]
+    for place in ("next", "gap", "edge"):
+        click(*s[place], which="middle"); time.sleep(.6)
+        ok(f"on the {place}: it is hidden", (shown(), slate(Image.open(shot(f"{OUT}/p26-middle.png")).convert("RGB").crop((0, 0, W, H - 48)))), (["panel: hidden"], []))
+        ok("  and starting PointSlate again brings it back where it was", back(), s["box"]); move(400, 200); time.sleep(.2)
+    ok("nothing was tapped, and the keyboard stayed where it was", (taps(), recv()["losses"]), (0, n))
+    move(*s["next"]); time.sleep(.2); button(True, "middle"); time.sleep(.1); move(400, 200); time.sleep(.1); button(False, "middle"); time.sleep(.5); ok("let go somewhere else, it stays", box(), s["box"])
+    move(*s["next"]); time.sleep(.2); button(True); time.sleep(.1); button(True, "middle"); time.sleep(.1); button(False, "middle"); time.sleep(.4); there = box(); button(False); time.sleep(.4); ok("nor while a button is held, which then taps", (there, taps()), (s["box"], 1))
+    move(*s["gap"]); time.sleep(.2); button(True); move(s["gap"][0] - 100, s["gap"][1] - 60); time.sleep(.2); button(True, "middle"); time.sleep(.1); button(False, "middle"); time.sleep(.4); button(False); time.sleep(.4)
+    ok("nor while it is dragged", near(box()[:2], (s["box"][0] - 100, s["box"][1] - 60), 1), True)
+    s = where(); click(*s["find"], which="middle"); time.sleep(.6); back(); before = taps(); move(400, 200); time.sleep(.1); click(*s["find"]); time.sleep(.5); ok("after it came back a tap works", taps(), before + 1)
+    ok("GTK has no complaints", log("CRITICAL\\|panicked"), [])
+
 if __name__ == "__main__":
-    run({f.__name__: f for f in (snap, order, quiet, denied, allowed, hover)}, sys.argv[1:])
+    run({f.__name__: f for f in (snap, order, quiet, denied, allowed, hover, middle)}, sys.argv[1:])

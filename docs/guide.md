@@ -33,7 +33,7 @@ Tick **Don't ask again at the next start** in the window that explains the permi
 - **Move it:** drag it by any place that isn't a button, such as the edge or the gap between two buttons.
 - **Put it next to a window:** drag it near the edge of another program's window, and it goes to that edge. On Plasma you have to allow that first: see below.
 - **Make it larger or smaller:** pull a corner. Everything on it grows and shrinks together.
-- **Hide it:** click PointSlate's icon in the tray. Another click brings it back.
+- **Hide it:** click the slate with the middle mouse button, also on one of its buttons, or click PointSlate's icon in the tray. A click on the icon brings it back.
 - **The tray icon's menu** (right click) has all of your slates, **Edit slates**, **About PointSlate**, which says the version you have, and **Quit**.
 - **Lost it?** Start PointSlate again, or click its icon: that shows the slate. **Reset size and position**, in the editing window, puts it back at the bottom right.
 

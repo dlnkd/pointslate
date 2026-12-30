@@ -25,10 +25,11 @@ pub fn translate(event: &gdk::Event, tile_at: impl Fn(f64, f64) -> Option<Tile>)
     })
 }
 
-/// Where the right mouse button was let go, if this is that. It has no part in taps and drags.
-pub fn right_click(event: &gdk::Event) -> Option<(f64, f64)> {
-    let right = event.downcast_ref::<gdk::ButtonEvent>()?.button() == gdk::BUTTON_SECONDARY;
-    event.position().filter(|_| right && event.event_type() == gdk::EventType::ButtonRelease)
+/// Which of the other mouse buttons was let go, and where, if this is that. They have no part in taps and drags.
+pub fn other_click(event: &gdk::Event) -> Option<(u32, (f64, f64))> {
+    let button = event.downcast_ref::<gdk::ButtonEvent>()?.button();
+    let released = event.event_type() == gdk::EventType::ButtonRelease && button != gdk::BUTTON_PRIMARY;
+    event.position().filter(|_| released).map(|position| (button, position))
 }
 
 /// Whether the mouse pointer is where the last event said it was.

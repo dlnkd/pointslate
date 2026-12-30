@@ -513,8 +513,10 @@ impl Ui {
                 }
                 ui.follow_drag(tap, event);
             }
-            if let Some(at) = input::right_click(event) {
-                ui.edit_at(at);
+            match input::other_click(event) {
+                Some((gdk::BUTTON_SECONDARY, at)) => ui.edit_at(at),
+                Some((gdk::BUTTON_MIDDLE, at)) => ui.hide_at(at),
+                _ => {}
             }
             glib::Propagation::Proceed
         });
@@ -672,6 +674,29 @@ impl Ui {
             self.window.set_visible(shown);
         }
         println!("panel: {}", if shown { "shown" } else { "hidden" });
+    }
+
+    /// The panel was clicked with the middle button, on one of its buttons or anywhere else: that hides it.
+    fn hide_at(self: &Rc<Self>, at: (f64, f64)) {
+        // An ordinary window stays: there may be no tray icon that brings it back.
+        if !self.floating || !self.is_clicked(at) || self.panel.borrow().pressed().is_some() {
+            return;
+        }
+        // GTK can't have the window taken away while it handles the release.
+        let ui = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(ui) = ui.upgrade() {
+                ui.set_shown(false);
+            }
+        });
+    }
+
+    /// Whether another mouse button that was let go at this position clicked the panel: not in the middle of a drag, and
+    /// not if it was let go somewhere else.
+    fn is_clicked(&self, (x, y): (f64, f64)) -> bool {
+        let (width, height) = self.spot.borrow().panel;
+        let inside = (0.0..f64::from(width)).contains(&x) && (0.0..f64::from(height)).contains(&y);
+        inside && self.drag.get().is_none()
     }
 
     /// The desktop takes keys while the screen is locked too, and gives them to the lock screen. So the panel has to
